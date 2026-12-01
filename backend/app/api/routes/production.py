@@ -15,6 +15,7 @@ from app.models.production import Recipe, RecipeLine, ProductionBatch, PosProduc
 from app.schemas.production import *
 from app.services.controls import add_audit, add_notification, enqueue_event, next_document_number
 from app.services.inventory import InventoryError, post_document
+from app.services.recipe_validation import assert_acyclic_recipe
 from app.services.operational_authorization import visible_location_ids, require_scoped_locations, require_global_operational_access
 
 router=APIRouter(tags=['production'])
@@ -92,6 +93,8 @@ def create_recipe(p:RecipeCreate,db:Session=Depends(get_db),user:User=Depends(re
     ids=[x.ingredient_item_id for x in p.lines]
     if len(ids)!=len(set(ids)) or p.output_item_id in ids: fail(422,'Recipe ingredients must be unique and cannot equal output item')
     for item_id in ids:require_recipe_item(db,item_id,INGREDIENT_BEHAVIORS,'Ingredient')
+    try:assert_acyclic_recipe(db,p.output_item_id,ids)
+    except ValueError as exc:fail(422,str(exc))
     row=Recipe(code=p.code.upper().strip(),name=p.name.strip(),output_item_id=p.output_item_id,yield_quantity=p.yield_quantity,notes=p.notes,created_by_user_id=user.id)
     row.lines=[RecipeLine(**x.model_dump()) for x in p.lines]; db.add(row)
     try:
@@ -103,6 +106,9 @@ def approve_recipe(recipe_id:str,db:Session=Depends(get_db),user:User=Depends(re
     if not row: fail(404,'Recipe not found')
     if row.status!='draft': fail(409,'Only draft recipes can be approved')
     if row.created_by_user_id==user.id: fail(409,'Recipe creator cannot approve their own recipe')
+    try:assert_acyclic_recipe(db,row.output_item_id,[line.ingredient_item_id for line in row.lines])
+    except ValueError as exc:fail(422,str(exc))
+    if any(line.optional for line in row.lines):fail(422,'Resolve optional trial ingredients into a tested fixed formulation before approval')
     require_recipe_item(db,row.output_item_id,OUTPUT_BEHAVIORS,'Output item')
     for line in row.lines:require_recipe_item(db,line.ingredient_item_id,INGREDIENT_BEHAVIORS,'Ingredient')
     row.status='approved'; row.approved_by_user_id=user.id; row.approved_at=now(); add_audit(db,actor_user_id=user.id,action='recipe.approved',entity_type='recipe',entity_id=row.id); db.commit(); return load_recipe(db,row.id)

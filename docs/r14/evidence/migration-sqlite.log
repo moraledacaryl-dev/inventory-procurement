@@ -1,0 +1,63 @@
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, initial auth and audit tables
+INFO  [alembic.runtime.migration] Running upgrade 0001_initial -> 0002_inventory_core, pass 2 inventory core
+INFO  [alembic.runtime.migration] Running upgrade 0002_inventory_core -> 0003_procurement, pass 3 procurement
+INFO  [alembic.runtime.migration] Running upgrade 0003_procurement -> 0004_operations_hardening, pass 4 operations hardening
+INFO  [alembic.runtime.migration] Running upgrade 0004_operations_hardening -> 0005_integrations_controls, pass 5 integrations and controls
+INFO  [alembic.runtime.migration] Running upgrade 0005_integrations_controls -> 0006_inventory_operations, pass 7 inventory operations
+INFO  [alembic.runtime.migration] Running upgrade 0006_inventory_operations -> 0007_recipes_production_pos, pass 8 recipes production pos
+INFO  [alembic.runtime.migration] Running upgrade 0007_recipes_production_pos -> 0008_production_readiness, pass 9 production readiness
+INFO  [alembic.runtime.migration] Running upgrade 0008_production_readiness -> 0009_stabilization_rollout, pass 10 stabilization rollout
+INFO  [alembic.runtime.migration] Running upgrade 0009_stabilization_rollout -> 0010_operating_structure, pass 1 configurable operating structure
+INFO  [alembic.runtime.migration] Running upgrade 0010_operating_structure -> 0011_reusable_property, pass 3 reusable property and hotel pars
+INFO  [alembic.runtime.migration] Running upgrade 0011_reusable_property -> 0012_fixed_assets, pass 4 fixed assets and depreciation
+INFO  [alembic.runtime.migration] Running upgrade 0012_fixed_assets -> 0013_maintenance, pass 5 maintenance, purchase treatment, and accounting mappings
+INFO  [alembic.runtime.migration] Running upgrade 0013_maintenance -> 0014_final_controls, pass 6 final controls
+INFO  [alembic.runtime.migration] Running upgrade 0014_final_controls -> 0015_pos_sale_lifecycle, enforce POS sale lifecycle uniqueness
+INFO  [alembic.runtime.migration] Running upgrade 0015_pos_sale_lifecycle -> 0016_staff_meals, add staff meal consumption workflow
+INFO  [alembic.runtime.migration] Running upgrade 0016_staff_meals -> 0017_staff_identity, add Staff identity projection
+INFO  [alembic.runtime.migration] Running upgrade 0017_staff_identity -> 0018_fnb_menu_management, F&B menu management
+INFO  [alembic.runtime.migration] Running upgrade 0018_fnb_menu_management -> 0019_fnb_pos_rules, add POS pricing roles and modifier groups
+INFO  [alembic.runtime.migration] Running upgrade 0019_fnb_pos_rules -> 0020_generic_pos_rules, generic POS pricing rules and reusable modifiers
+INFO  [alembic.runtime.migration] Running upgrade 0020_generic_pos_rules -> 0021_pos_rule_priority, add deterministic POS pricing rule priority
+INFO  [alembic.runtime.migration] Running upgrade 0021_pos_rule_priority -> 0022_stock_request_fingerprint, Bind stock document idempotency keys to a canonical request fingerprint.
+INFO  [alembic.runtime.migration] Running upgrade 0022_stock_request_fingerprint -> 0023_stock_book_value_delta, Record true per-movement book-value deltas without rewriting historical stock.
+INFO  [alembic.runtime.migration] Running upgrade 0023_stock_book_value_delta -> 0024_requisition_location_owner, Add authoritative optional requisition location with no silent backfill.
+INFO  [alembic.runtime.migration] Running upgrade 0024_requisition_location_owner -> 0025_rejected_delivery_followup, Reopen received orders whose rejected deliveries still need replacement.
+INFO  [alembic.runtime.migration] Running upgrade 0025_rejected_delivery_followup -> 0026_count_exceptions, Count observations and independent entry attribution; no stock changes.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 0026_count_exceptions -> 0025_rejected_delivery_followup, Count observations and independent entry attribution; no stock changes.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 0025_rejected_delivery_followup -> 0026_count_exceptions, Count observations and independent entry attribution; no stock changes.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Generating static SQL
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, initial auth and audit tables
+INFO  [alembic.runtime.migration] Running upgrade 0001_initial -> 0002_inventory_core, pass 2 inventory core
+INFO  [alembic.runtime.migration] Running upgrade 0002_inventory_core -> 0003_procurement, pass 3 procurement
+INFO  [alembic.runtime.migration] Running upgrade 0003_procurement -> 0004_operations_hardening, pass 4 operations hardening
+INFO  [alembic.runtime.migration] Running upgrade 0004_operations_hardening -> 0005_integrations_controls, pass 5 integrations and controls
+INFO  [alembic.runtime.migration] Running upgrade 0005_integrations_controls -> 0006_inventory_operations, pass 7 inventory operations
+INFO  [alembic.runtime.migration] Running upgrade 0006_inventory_operations -> 0007_recipes_production_pos, pass 8 recipes production pos
+INFO  [alembic.runtime.migration] Running upgrade 0007_recipes_production_pos -> 0008_production_readiness, pass 9 production readiness
+INFO  [alembic.runtime.migration] Running upgrade 0008_production_readiness -> 0009_stabilization_rollout, pass 10 stabilization rollout
+INFO  [alembic.runtime.migration] Running upgrade 0009_stabilization_rollout -> 0010_operating_structure, pass 1 configurable operating structure
+INFO  [alembic.runtime.migration] Running upgrade 0010_operating_structure -> 0011_reusable_property, pass 3 reusable property and hotel pars
+INFO  [alembic.runtime.migration] Running upgrade 0011_reusable_property -> 0012_fixed_assets, pass 4 fixed assets and depreciation
+INFO  [alembic.runtime.migration] Running upgrade 0012_fixed_assets -> 0013_maintenance, pass 5 maintenance, purchase treatment, and accounting mappings
+INFO  [alembic.runtime.migration] Running upgrade 0013_maintenance -> 0014_final_controls, pass 6 final controls
+INFO  [alembic.runtime.migration] Running upgrade 0014_final_controls -> 0015_pos_sale_lifecycle, enforce POS sale lifecycle uniqueness
+INFO  [alembic.runtime.migration] Running upgrade 0015_pos_sale_lifecycle -> 0016_staff_meals, add staff meal consumption workflow
+INFO  [alembic.runtime.migration] Running upgrade 0016_staff_meals -> 0017_staff_identity, add Staff identity projection
+INFO  [alembic.runtime.migration] Running upgrade 0017_staff_identity -> 0018_fnb_menu_management, F&B menu management
+INFO  [alembic.runtime.migration] Running upgrade 0018_fnb_menu_management -> 0019_fnb_pos_rules, add POS pricing roles and modifier groups
+INFO  [alembic.runtime.migration] Running upgrade 0019_fnb_pos_rules -> 0020_generic_pos_rules, generic POS pricing rules and reusable modifiers
+INFO  [alembic.runtime.migration] Running upgrade 0020_generic_pos_rules -> 0021_pos_rule_priority, add deterministic POS pricing rule priority
+INFO  [alembic.runtime.migration] Running upgrade 0021_pos_rule_priority -> 0022_stock_request_fingerprint, Bind stock document idempotency keys to a canonical request fingerprint.
+INFO  [alembic.runtime.migration] Running upgrade 0022_stock_request_fingerprint -> 0023_stock_book_value_delta, Record true per-movement book-value deltas without rewriting historical stock.
+INFO  [alembic.runtime.migration] Running upgrade 0023_stock_book_value_delta -> 0024_requisition_location_owner, Add authoritative optional requisition location with no silent backfill.
+INFO  [alembic.runtime.migration] Running upgrade 0024_requisition_location_owner -> 0025_rejected_delivery_followup, Reopen received orders whose rejected deliveries still need replacement.
+INFO  [alembic.runtime.migration] Running upgrade 0025_rejected_delivery_followup -> 0026_count_exceptions, Count observations and independent entry attribution; no stock changes.

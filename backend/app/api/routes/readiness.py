@@ -19,6 +19,7 @@ from app.models.readiness import DataImportJob, AcceptanceRun
 from app.schemas.readiness import *
 from app.services.controls import add_audit, next_document_number
 from app.services.inventory import InventoryError, post_document
+from app.services.item_import import prepare_item_row
 from app.services.operational_authorization import require_global_operational_access, require_scoped_locations, require_requisition_location
 
 router=APIRouter(tags=['production-readiness'])
@@ -34,10 +35,9 @@ def validate_import(import_type:str,rows:list[dict],db:Session):
     for line,row in enumerate(rows,2):
         try:
             if import_type=='items':
-                sku=(row.get('sku') or '').upper().strip(); name=(row.get('name') or '').strip(); category=(row.get('category') or '').strip(); unit=(row.get('unit') or '').upper().strip()
-                if not sku or not name or not category or not unit: raise ValueError('sku, name, category, and unit are required')
+                prepared=prepare_item_row(db,row,normalized); sku=prepared['sku']
                 if sku in seen: raise ValueError('duplicate SKU in file')
-                seen.add(sku); normalized.append({'sku':sku,'name':name,'category':category,'unit':unit,'minimum_stock':str(decimal(row.get('minimum_stock'))),'standard_cost':str(decimal(row.get('standard_cost')))})
+                seen.add(sku); normalized.append(prepared)
             elif import_type=='suppliers':
                 code=(row.get('code') or '').upper().strip(); name=(row.get('name') or '').strip()
                 if not code or not name: raise ValueError('code and name are required')
@@ -62,7 +62,7 @@ async def validate_csv(import_type:str,file:UploadFile=File(...),db:Session=Depe
     except UnicodeDecodeError: fail(422,'CSV must be UTF-8 encoded')
     rows=list(csv.DictReader(io.StringIO(content))); normalized,errors=validate_import(import_type,rows,db)
     job=DataImportJob(import_type=import_type,filename=file.filename,status='invalid' if errors else 'validated',summary={'rows':normalized,'row_count':len(normalized)},errors=errors,created_by_user_id=user.id); db.add(job); db.flush(); add_audit(db,actor_user_id=user.id,action='migration.import_validated',entity_type='data_import_job',entity_id=job.id,details={'type':import_type,'rows':len(normalized),'errors':len(errors)}); db.commit()
-    return ImportValidationOut(job_id=job.id,import_type=import_type,filename=file.filename,status=job.status,summary={'row_count':len(normalized)},errors=errors)
+    return ImportValidationOut(job_id=job.id,import_type=import_type,filename=file.filename,status=job.status,summary={'row_count':len(normalized),'preview':normalized},errors=errors)
 
 @router.get('/migration/imports',response_model=list[ImportJobOut])
 def import_jobs(db:Session=Depends(get_db),user:User=Depends(require_permission('reports.read'))):
@@ -78,6 +78,14 @@ def apply_import(job_id:str,db:Session=Depends(get_db),user:User=Depends(require
     rows=job.summary.get('rows',[]); created=updated=0
     try:
         if job.import_type=='items':
+            # Serialize catalogue imports and revalidate against changes since
+            # preview. A second job can never create a second normalized name.
+            if db.bind.dialect.name=='postgresql':
+                db.execute(text("SELECT pg_advisory_xact_lock(hashtext('catalogue-import'))"))
+            refreshed=[]
+            for row in rows:
+                refreshed.append(prepare_item_row(db,row,refreshed))
+            rows=refreshed
             for row in rows:
                 category=db.scalar(select(Category).where(func.lower(Category.name)==row['category'].lower()))
                 if not category: category=Category(name=row['category']); db.add(category); db.flush()
@@ -85,8 +93,14 @@ def apply_import(job_id:str,db:Session=Depends(get_db),user:User=Depends(require
                 if not unit: unit=UnitOfMeasure(code=row['unit'],name=row['unit']); db.add(unit); db.flush()
                 item=db.scalar(select(Item).where(Item.sku==row['sku']))
                 if item:
-                    item.name=row['name']; item.category_id=category.id; item.base_unit_id=unit.id; item.minimum_stock=Decimal(row['minimum_stock']); item.standard_cost=Decimal(row['standard_cost']); updated+=1
-                else: db.add(Item(sku=row['sku'],name=row['name'],category_id=category.id,base_unit_id=unit.id,minimum_stock=Decimal(row['minimum_stock']),standard_cost=Decimal(row['standard_cost']))); created+=1
+                    item.name=row['name']; item.category_id=category.id
+                    if row['minimum_stock'] is not None: item.minimum_stock=Decimal(row['minimum_stock'])
+                    if row['standard_cost'] is not None: item.standard_cost=Decimal(row['standard_cost'])
+                    updated+=1
+                else:
+                    if row['standard_cost'] is None:
+                        fail(422,'New item cost is unknown. Verify it or create the item separately; CSV must not invent zero cost.')
+                    db.add(Item(sku=row['sku'],name=row['name'],category_id=category.id,base_unit_id=unit.id,minimum_stock=Decimal(row['minimum_stock'] or '0'),standard_cost=Decimal(row['standard_cost']))); created+=1
         elif job.import_type=='suppliers':
             for row in rows:
                 supplier=db.scalar(select(Supplier).where(Supplier.code==row['code']))
@@ -105,6 +119,7 @@ def apply_import(job_id:str,db:Session=Depends(get_db),user:User=Depends(require
             post_document(db,kind='opening_balance',actor_id=user.id,entries=entries,reference=job.id,idempotency_key=f'opening-balance:{job.id}',commit=False); created=len(entries)
         job.status='applied'; job.applied_at=now(); job.summary={**job.summary,'created':created,'updated':updated}; add_audit(db,actor_user_id=user.id,action='migration.import_applied',entity_type='data_import_job',entity_id=job.id,details={'created':created,'updated':updated}); db.commit(); return ImportApplyOut(job_id=job.id,status=job.status,summary={'created':created,'updated':updated},applied_at=job.applied_at)
     except InventoryError as exc: db.rollback(); fail(409,str(exc))
+    except ValueError as exc: db.rollback(); fail(409,str(exc))
     except IntegrityError as exc: db.rollback(); fail(409,f'Import could not be applied: {exc.orig}')
 
 @router.post('/requisitions/{document_id}/cancel')

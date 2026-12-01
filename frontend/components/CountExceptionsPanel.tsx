@@ -1,0 +1,37 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { Can } from "./SessionContext";
+import { api } from "../lib/api";
+
+export type CountObservation={id:string;item_name:string;category:string;brand_pack:string;observed_unit:string;count_note:string;status:string;resolution_note:string|null};
+
+export function CountExceptionsPanel({countId,rows,open,unsaved,onRefresh}:{countId:string;rows:CountObservation[];open:boolean;unsaved:boolean;onRefresh:()=>Promise<void>}) {
+  const [busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [requestKey,setRequestKey]=useState<string|null>(null);
+  async function report(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();const form=event.currentTarget;const fields=Object.fromEntries(new FormData(form));
+    const key=requestKey??crypto.randomUUID();setRequestKey(key);setBusy(true);setError("");
+    try {await api(`/counts/${countId}/exceptions`,{method:"POST",body:JSON.stringify({...fields,request_key:key})});form.reset();setRequestKey(null);await onRefresh();}
+    catch(exception){setError((exception as Error).message)}finally{setBusy(false)}
+  }
+  async function resolve(event:FormEvent<HTMLFormElement>,id:string) {
+    event.preventDefault();const fields=Object.fromEntries(new FormData(event.currentTarget));setBusy(true);setError("");
+    try {await api(`/counts/${countId}/exceptions/${id}/resolve`,{method:"POST",body:JSON.stringify({item_id:fields.item_id||null,reason:fields.reason})});await onRefresh();}
+    catch(exception){setError((exception as Error).message)}finally{setBusy(false)}
+  }
+  return <section className="card section-gap"><h2>Missing items and count observations</h2>
+    <p>Record an unknown item, unexpected lot, damaged pack or unclear unit here. Pending observations must be resolved by a supervisor before submission. No stock is posted from this form.</p>
+    {error?<p role="alert" className="field-error">{error}</p>:null}
+    {rows.map(row=><article className="count-observation" key={row.id}><h3>{row.item_name} — {row.status}</h3><p>{row.category} · {row.brand_pack} · {row.observed_unit}</p><p>{row.count_note}</p>{row.resolution_note?<p>Resolution: {row.resolution_note}</p>:null}
+      {open&&row.status==="pending"?<Can permission="counts.approve"><form onSubmit={event=>void resolve(event,row.id)}><label>Existing item ID after duplicate review<input name="item_id" placeholder="Leave blank only to exclude with a reason"/></label><label>Resolution reason<input name="reason" required maxLength={500}/></label><button className="secondary" disabled={busy||unsaved}>Resolve observation</button><p>Find the stable item ID in Items. Mapping clears that item’s count for a physical recount. Create any verified missing SKU through the existing item catalogue first.</p></form></Can>:null}</article>)}
+    {open?<Can permission="counts.create"><details><summary>Report a missing item or unclear count</summary><form onSubmit={event=>void report(event)} className="count-observation-form">
+      <label>Item name<input name="item_name" required maxLength={180}/></label>
+      <label>Category<input name="category" required maxLength={120}/></label>
+      <label>Brand and pack label<input name="brand_pack" required maxLength={180}/></label>
+      <label>Observed unit<input name="observed_unit" required maxLength={80}/></label>
+      <label>Count note<textarea name="count_note" required maxLength={500} placeholder="Actual quantity seen, physical shelf, lot/expiry if printed, and what needs checking"/></label>
+      <button className="secondary" disabled={busy||unsaved}>Save observation</button>{unsaved?<p>Save your count entries before adding an observation.</p>:null}
+    </form></details></Can>:null}
+  </section>;
+}

@@ -1,0 +1,19 @@
+
+> hidden-oasis-inventory-web@0.1.0 lint
+> eslint .
+
+
+<workspace>/frontend/app/hotel/property/page.tsx
+  20:49  warning  The 'reusableTypeIds' object construction makes the dependencies of useMemo Hook (at line 20) change on every render. Move it inside the useMemo callback. Alternatively, wrap the initialization of 'reusableTypeIds' in its own useMemo() Hook  react-hooks/exhaustive-deps
+
+<workspace>/frontend/app/reports/page.tsx
+  30:33  warning  Do not use `window.location.assign()` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+
+<workspace>/frontend/app/settings/classification/page.tsx
+  143:7  warning  React Hook useMemo has missing dependencies: 'dimensionName', 'toggle', and 'workspaceName'. Either include them or remove the dependency array  react-hooks/exhaustive-deps
+
+<workspace>/frontend/lib/api.ts
+  58:5   warning  Do not use `window.location.assign()` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+  72:38  warning  Do not use `window.location.assign()` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+
+✖ 5 problems (0 errors, 5 warnings)

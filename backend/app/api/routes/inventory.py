@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import require_permission
+from app.core.roles import has_permission
 from app.db.session import get_db
 from app.models.classification import ItemWorkspaceAssignment, OperationalDimension
 from app.models.inventory import Category, CountLine, CountSession, Item, Location, StockBalance, StockDocument, StockMovement, UnitOfMeasure
@@ -15,6 +16,7 @@ from app.schemas.inventory import *
 from app.services.controls import add_audit, next_document_number
 from app.services.inventory import InventoryError, assert_count_snapshot_current, count_requires_approval, issue_entries, post_document, receipt_entries, transfer_entries
 from app.services.operational_authorization import require_global_operational_access, require_scoped_locations, visible_location_ids
+from app.services.count_entry import checked_quantity, entered_by
 
 router = APIRouter(tags=["inventory"])
 
@@ -360,10 +362,10 @@ def finalize_count(db: Session, session: CountSession, user: User):
     add_audit(db, actor_user_id=user.id, action="count.posted", entity_type="count_session", entity_id=session.id, details={"line_count": len(entries)})
 
 
-def serialize_count_for_read(session: CountSession) -> CountOut:
+def serialize_count_for_read(session: CountSession, viewer: User) -> CountOut:
     """Keep blind-count snapshots out of every read and creation response."""
     result = CountOut.model_validate(session)
-    if session.blind_count and session.status in {"open", "pending_approval"}:
+    if not has_permission(viewer.role, "inventory.read") or session.blind_count and session.status in {"open", "pending_approval"}:
         for line in result.lines:
             line.system_quantity = None
     return result
@@ -371,12 +373,15 @@ def serialize_count_for_read(session: CountSession) -> CountOut:
 
 @router.post("/counts", response_model=CountOut, status_code=201)
 def create_count(p: CountCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.create"))):
-    if not db.get(Location, p.location_id): raise HTTPException(422, "Location not found")
+    location = db.get(Location, p.location_id)
+    if not location or not location.is_active: raise HTTPException(422, "Active location not found")
     require_scoped_locations(db, user, {p.location_id})
+    if not has_permission(user.role, "inventory.read"):
+        p.blind_count = True
     session = CountSession(count_number=next_document_number(db, "COUNT"), location_id=p.location_id, notes=p.notes, blind_count=p.blind_count, approval_threshold=p.approval_threshold, created_by_user_id=user.id); db.add(session); db.flush()
     items = db.scalars(select(Item).where(Item.is_active == True, Item.track_stock == True)).all(); balances = {b.item_id: b for b in db.scalars(select(StockBalance).where(StockBalance.location_id == p.location_id)).all()}
     for item in items: session.lines.append(CountLine(item_id=item.id, system_quantity=balances.get(item.id).quantity if balances.get(item.id) else 0))
-    add_audit(db, actor_user_id=user.id, action="count.created", entity_type="count_session", entity_id=session.id, details={"blind_count": p.blind_count, "approval_threshold": str(p.approval_threshold)}); db.commit(); db.refresh(session); return serialize_count_for_read(session)
+    add_audit(db, actor_user_id=user.id, action="count.created", entity_type="count_session", entity_id=session.id, details={"blind_count": p.blind_count, "approval_threshold": str(p.approval_threshold)}); db.commit(); db.refresh(session); return serialize_count_for_read(session, user)
 
 
 @router.get("/counts", response_model=list[CountOut])
@@ -385,7 +390,7 @@ def list_counts(db: Session = Depends(get_db), user: User = Depends(require_perm
     stmt = select(CountSession).options(selectinload(CountSession.lines))
     if allowed is not None:
         stmt = stmt.where(CountSession.location_id.in_(allowed))
-    return [serialize_count_for_read(session) for session in db.scalars(stmt.order_by(CountSession.created_at.desc())).unique().all()]
+    return [serialize_count_for_read(session, user) for session in db.scalars(stmt.order_by(CountSession.created_at.desc())).unique().all()]
 
 
 @router.get("/counts/{count_id}/worksheet", response_model=CountWorksheet)
@@ -410,7 +415,12 @@ def post_count(count_id: str, p: CountSubmit, db: Session = Depends(get_db), use
     max_variance = Decimal("0")
     for line in session.lines:
         entry = submitted[line.item_id]
+        try:
+            checked_quantity(entry.counted_quantity, db.get(UnitOfMeasure, db.get(Item, line.item_id).base_unit_id).precision)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
         line.counted_quantity = entry.counted_quantity
+        line.counted_by_user_id = user.id
         line.note = entry.note
         max_variance = max(max_variance, abs(Decimal(entry.counted_quantity) - Decimal(line.system_quantity)))
     try:
@@ -418,7 +428,7 @@ def post_count(count_id: str, p: CountSubmit, db: Session = Depends(get_db), use
         if count_requires_approval(role=user.role, max_variance=max_variance, approval_threshold=session.approval_threshold):
             session.status = "pending_approval"; add_audit(db, actor_user_id=user.id, action="count.approval_requested", entity_type="count_session", entity_id=session.id, details={"max_variance": str(max_variance)})
         else: finalize_count(db, session, user)
-        db.commit(); db.refresh(session); return serialize_count_for_read(session)
+        db.commit(); db.refresh(session); return serialize_count_for_read(session, user)
     except (InventoryError, IntegrityError) as exc:
         db.rollback(); conflict(exc if isinstance(exc, InventoryError) else "Count could not be posted")
 
@@ -429,8 +439,8 @@ def approve_count(count_id: str, db: Session = Depends(get_db), user: User = Dep
     if not session: raise HTTPException(404, "Count not found")
     require_scoped_locations(db, user, {session.location_id})
     if session.status != "pending_approval": conflict("Count is not pending approval")
-    if session.created_by_user_id == user.id: conflict("Count creator cannot approve their own variance")
+    if session.created_by_user_id == user.id or any(line.counted_by_user_id == user.id for line in session.lines) or entered_by(db, session.id, user.id): conflict("Count creator or entry operator cannot approve their own variance")
     try:
-        session.approved_by_user_id = user.id; session.approved_at = datetime.now(timezone.utc); finalize_count(db, session, user); add_audit(db, actor_user_id=user.id, action="count.approved", entity_type="count_session", entity_id=session.id); db.commit(); db.refresh(session); return serialize_count_for_read(session)
+        session.approved_by_user_id = user.id; session.approved_at = datetime.now(timezone.utc); finalize_count(db, session, user); add_audit(db, actor_user_id=user.id, action="count.approved", entity_type="count_session", entity_id=session.id); db.commit(); db.refresh(session); return serialize_count_for_read(session, user)
     except (InventoryError, IntegrityError) as exc:
         db.rollback(); conflict(exc if isinstance(exc, InventoryError) else "Count approval failed")

@@ -6,8 +6,8 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.roles import has_permission
-from app.models.inventory import CountSession, Item, Location, StockBalance, StockDocument, StockMovement
-from app.models.inventory_operations import StockReservation
+from app.models.inventory import CountException, CountSession, Item, Location, StockBalance, StockDocument, StockMovement
+from app.models.inventory_operations import InventoryLot, LotBalance, StockReservation
 from app.models.user import User
 from app.services.operational_authorization import require_scoped_locations
 from app.services.controls import add_audit, enqueue_event, next_document_number
@@ -125,10 +125,22 @@ def assert_count_snapshot_current(db: Session, session: CountSession) -> None:
     as every stock document. These locks must remain held until the caller
     commits both the physical-count status and its adjustment document.
     """
+    if db.scalar(select(CountException.id).where(CountException.count_session_id == session.id,
+                                                CountException.status == "pending").limit(1)):
+        raise InventoryError("Resolve missing-item observations before submitting this count")
     for line in sorted(session.lines, key=lambda row: row.item_id):
         if line.counted_quantity is None:
             continue
         balance = _balance(db, line.item_id, session.location_id)
+        # Aggregate counts cannot allocate a variance to a specific lot. Keep
+        # lot and stock ledgers intact; supervisor must reconcile observed lots
+        # through lot transactions, then start a fresh count.
+        if Decimal(line.counted_quantity) != Decimal(line.system_quantity) and db.scalar(
+            select(InventoryLot.id).join(LotBalance, LotBalance.lot_id == InventoryLot.id).where(
+                InventoryLot.item_id == line.item_id, LotBalance.location_id == session.location_id
+            ).limit(1)
+        ):
+            raise InventoryError("Lot-tracked variance needs supervisor lot reconciliation before a fresh count")
         if Decimal(balance.quantity) != Decimal(line.system_quantity):
             raise InventoryError(
                 "Stock changed since this count started; create a new physical count"

@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -47,6 +47,8 @@ class Item(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     sku: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(180), index=True)
+    material_kind: Mapped[str] = mapped_column(String(30), default="unspecified")
+    allergen_declaration: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     category_id: Mapped[str] = mapped_column(String(36), ForeignKey("categories.id"))
     base_unit_id: Mapped[str] = mapped_column(String(36), ForeignKey("units_of_measure.id"))
@@ -151,6 +153,7 @@ class CountException(Base):
     brand_pack: Mapped[str] = mapped_column(String(180))
     observed_unit: Mapped[str] = mapped_column(String(80))
     count_note: Mapped[str] = mapped_column(String(500))
+    physical_observation: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="pending")
     resolved_item_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("items.id"), nullable=True)
     resolution_note: Mapped[str | None] = mapped_column(String(500), nullable=True)

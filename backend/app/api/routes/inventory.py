@@ -150,6 +150,8 @@ def create_item(p: ItemCreate, db: Session = Depends(get_db), user: User = Depen
     if not db.get(Category, p.category_id) or not db.get(UnitOfMeasure, p.base_unit_id):
         raise HTTPException(422, "Category or unit not found")
     data = p.model_dump()
+    if p.material_kind=='non_stocked' and p.track_stock:
+        raise HTTPException(422,'On-demand components must not have physical stock balances')
     validate_item_classification(db, data)
     data["sku"] = p.sku.upper().strip()
     data["name"] = p.name.strip()
@@ -170,6 +172,7 @@ def paged_item_catalogue(
     page_size: int = Query(default=25, ge=1, le=100),
     q: str | None = Query(default=None, max_length=100),
     workspace_id: str | None = None,
+    material_kind: MaterialKind | None = None,
     include_inactive: bool = False,
     db: Session = Depends(get_db),
     _: User = Depends(require_permission("items.read")),
@@ -196,6 +199,7 @@ def paged_item_catalogue(
         ).where(*filters)
     ).one()
     search_filters = list(filters)
+    if material_kind:search_filters.append(Item.material_kind==material_kind)
     if q and q.strip():
         term = f"%{q.strip()}%"
         search_filters.append((Item.sku.ilike(term)) | (Item.name.ilike(term)))
@@ -254,6 +258,17 @@ def update_item(item_id: str, p: ItemUpdate, db: Session = Depends(get_db), user
     if not item:
         raise HTTPException(404, "Item not found")
     data = p.model_dump(exclude_unset=True)
+    if data.get('base_unit_id') and data['base_unit_id']!=item.base_unit_id:
+        from app.models.production import Recipe,RecipeLine
+        used=db.scalar(select(StockMovement.id).where(StockMovement.item_id==item.id).limit(1)) or db.scalar(
+            select(RecipeLine.id).where(RecipeLine.ingredient_item_id==item.id).limit(1)) or db.scalar(
+            select(Recipe.id).where(Recipe.output_item_id==item.id).limit(1))
+        co_product=any(p.get('item_id')==item.id for products in db.scalars(select(Recipe.co_products)).all() for p in products)
+        if used or co_product:conflict('An item referenced by stock history or a BOM cannot silently change base unit; use verified conversions or a controlled migration')
+    if data.get('track_stock') is False and item.track_stock and db.scalar(select(StockBalance.id).where(StockBalance.item_id==item.id,StockBalance.quantity!=0).limit(1)):
+        conflict('Reconcile physical stock before changing a stocked item to non-stocked')
+    if data.get('material_kind',item.material_kind)=='non_stocked' and data.get('track_stock',item.track_stock):
+        raise HTTPException(422,'On-demand components must not have physical stock balances')
     if data.get("category_id") and not db.get(Category, data["category_id"]):
         raise HTTPException(422, "Category not found")
     if data.get("base_unit_id") and not db.get(UnitOfMeasure, data["base_unit_id"]):

@@ -20,16 +20,17 @@ type Dimension = { id: string; dimension_type: string; code: string; name: strin
 type Bootstrap = { dimensions: Record<string, Dimension[]> };
 type Item = { id: string; sku: string; name: string; minimum_stock: string; standard_cost: string; is_active: boolean; track_stock: boolean; allow_negative_stock: boolean; primary_workspace_id?: string | null; item_type_id?: string | null; record_class_id?: string | null };
 type CataloguePage = { items: Item[]; summary: { catalogue_items:number;active_items:number;tracked_items:number;unclassified_items:number }; pagination: {page:number;page_size:number;total:number;has_previous:boolean;has_next:boolean} };
-type ItemDraft = { sku: string; name: string; category: string; unit: string; workspace: string; itemType: string; department: string; costCenter: string; defaultLocation: string; minimum: string; cost: string };
+type ItemDraft = { materialKind: string; sku: string; name: string; category: string; unit: string; workspace: string; itemType: string; department: string; costCenter: string; defaultLocation: string; minimum: string; cost: string };
 type Feedback = { tone: FeedbackTone; title: string; message?: string } | null;
 type FieldErrors = Partial<Record<keyof ItemDraft, string>>;
-const EMPTY_DRAFT: ItemDraft = { sku: "", name: "", category: "", unit: "", workspace: "", itemType: "", department: "", costCenter: "", defaultLocation: "", minimum: "0", cost: "0" };
+const EMPTY_DRAFT: ItemDraft = { materialKind: "unspecified", sku: "", name: "", category: "", unit: "", workspace: "", itemType: "", department: "", costCenter: "", defaultLocation: "", minimum: "0", cost: "0" };
 
 export default function Page() {
   const [items, setItems] = useState<Item[]>([]);
   const [summary, setSummary] = useState<CataloguePage["summary"] | null>(null);
   const [pagination, setPagination] = useState<CataloguePage["pagination"] | null>(null);
   const [page, setPage] = useState(1);
+  const [materialFilter,setMaterialFilter]=useState("");
   const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
   const latestLoad = useRef(0);
@@ -65,6 +66,7 @@ export default function Page() {
       });
       if(scope!==ALL_OPERATIONS)params.set("workspace_id",scope);
       if(search)params.set("q",search);
+      if(materialFilter)params.set("material_kind",materialFilter);
       const [catalogue, categoryRecords, unitRecords, locationRecords, structure] = await Promise.all([
         api<CataloguePage>(`/items/catalogue-workspace?${params}`),
         api<Ref[]>("/categories"), api<Ref[]>("/units"), api<Ref[]>("/locations"),
@@ -76,7 +78,7 @@ export default function Page() {
       if(!draft.workspace && scope!==ALL_OPERATIONS)setDraft(current=>({...current,workspace:scope}));
     }catch(error){if(request===latestLoad.current)setLoadError((error as Error).message)}
     finally{if(request===latestLoad.current)setLoading(false)}
-  },[showInactive,scope,search,page,draft.workspace,setDraft]);
+  },[showInactive,scope,search,page,draft.workspace,setDraft,materialFilter]);
   useEffect(() => { void load(); }, [load]);
 
   const workspaces = (dimensions.workspace || []).filter(row => row.is_active);
@@ -112,7 +114,7 @@ export default function Page() {
     setSaving(true); setFeedback(null);
     try {
       await api("/items", { method: "POST", body: JSON.stringify({
-        sku: draft.sku.trim(), name: draft.name.trim(), category_id: draft.category, base_unit_id: draft.unit,
+        material_kind: draft.materialKind||"unspecified", track_stock:!["non_stocked","menu"].includes(draft.materialKind), sku: draft.sku.trim(), name: draft.name.trim(), category_id: draft.category, base_unit_id: draft.unit,
         primary_workspace_id: draft.workspace, item_type_id: draft.itemType,
         department_id: draft.department || null, cost_center_id: draft.costCenter || null,
         default_location_id: draft.defaultLocation || null,
@@ -129,7 +131,7 @@ export default function Page() {
     {feedback ? <FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message} /> : null}    <section className="card"><div className="topline"><div><h2>Item catalogue</h2><p>{scope === ALL_OPERATIONS ? "Showing all operations." : `Scoped to ${names[scope] || "the selected workspace"}.`}</p></div><div className="menu-list-actions"><button type="button" className="primary compact" onClick={() => setEditorOpen(true)}>+ Add item</button><label className="catalogue-toggle"><input type="checkbox" checked={showInactive} onChange={event => { setShowInactive(event.target.checked);setPage(1); }} /><span>Include inactive</span></label></div></div>
       <form className="count-search-form" role="search" onSubmit={event=>{event.preventDefault();setPage(1);setSearch(searchDraft.trim())}}>
         <label><span>Find item by SKU or name</span><input aria-label="Search items by name or SKU" value={searchDraft} onChange={event=>setSearchDraft(event.target.value)} maxLength={100} placeholder="Item name or code"/></label>
-        <button className="secondary" type="submit">Search</button>
+        <label>Physical material form<select value={materialFilter} onChange={event=>{setMaterialFilter(event.target.value);setPage(1)}}><option value="">All forms</option>{["purchased","semi_finished","menu","non_stocked","packaging","utility","unspecified"].map(kind=><option key={kind}>{kind}</option>)}</select></label><button className="secondary" type="submit">Search</button>
         {search?<button className="text-button" type="button" onClick={()=>{setSearchDraft("");setSearch("");setPage(1)}}>Clear search</button>:null}
       </form>
       <DataTable columns={["SKU", "Name", "Workspace", "Item type", "Minimum", "Standard cost", "Status"]} rows={items.map(item => [<Link key={item.id} className="catalogue-link" href={`/items/${item.id}`}>{item.sku}</Link>, <Link key={`${item.id}-name`} className="catalogue-link" href={`/items/${item.id}`}>{item.name}</Link>, item.primary_workspace_id ? names[item.primary_workspace_id] || "Classified" : <span key={`${item.id}-workspace`} className="badge warning">Unclassified</span>, item.item_type_id ? names[item.item_type_id] || "—" : "—", formatQuantity(item.minimum_stock), formatMoney(item.standard_cost), <StatusBadge key={`${item.id}-status`} status={item.is_active ? "active" : "inactive"} />])} rowIds={items.map(item => item.id)} loading={loading} error={loadError} onRetry={() => void load()} searchable={false} sortable={false} paginated={false} exportFileName="hidden-oasis-items-current-page" caption="Hidden Oasis item master" emptyTitle="No items found" emptyMessage={showInactive ? "No catalogue records are available in this workspace." : "Create the first item, change workspace, or include inactive records."} />
@@ -137,7 +139,7 @@ export default function Page() {
     </section>
     {editorOpen ? <section className="card section-gap"><div className="topline"><div><h2>Create item</h2><p>Set up the item’s identity and stock defaults.</p></div>{restored && isDirty ? <span className="badge warning">Draft saved</span> : null}</div>
       <form onSubmit={submit} noValidate>
-        <FormSection title="Operational identity" description="The item type drives its behavior. There is no separate recipe-eligibility setting.">
+        <label>Physical material form<select value={draft.materialKind||"unspecified"} onChange={event=>update("materialKind",event.target.value)}>{["unspecified","purchased","semi_finished","menu","non_stocked","packaging","utility"].map(kind=><option key={kind}>{kind}</option>)}</select></label><FormSection title="Operational identity" description="The item type drives its behavior. There is no separate recipe-eligibility setting.">
           <FormField label="Workspace" name="item-workspace" required error={fieldErrors.workspace}><select value={draft.workspace} onChange={event => update("workspace", event.target.value)}><option value="">Select workspace</option>{workspaces.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></FormField>
           <FormField label="Item type" name="item-type" required error={fieldErrors.itemType} hint={derivedRecordClass ? `Record class: ${derivedRecordClass}` : "The record class is derived automatically."}><select value={draft.itemType} disabled={!draft.workspace} onChange={event => update("itemType", event.target.value)}><option value="">Select item type</option>{itemTypes.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></FormField>
           <FormField label="Department or outlet" name="item-department" hint="Optional. Use when the item primarily belongs to one team."><select value={draft.department} disabled={!draft.workspace} onChange={event => update("department", event.target.value)}><option value="">Not assigned</option>{departments.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></FormField>

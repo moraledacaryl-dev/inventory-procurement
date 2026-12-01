@@ -44,6 +44,8 @@ def validate_import(import_type:str,rows:list[dict],db:Session):
                 if code in seen: raise ValueError('duplicate supplier code in file')
                 seen.add(code); normalized.append({'code':code,'name':name,'contact_name':(row.get('contact_name') or '').strip() or None,'email':(row.get('email') or '').strip() or None,'phone':(row.get('phone') or '').strip() or None,'payment_terms_days':int(row.get('payment_terms_days') or 0)})
             elif import_type=='opening_balances':
+                if any(row.get(key) is None or not str(row[key]).strip() for key in ['quantity','average_cost']):
+                    raise ValueError('Verified quantity and average_cost are required; blank means unknown, not zero')
                 sku=(row.get('sku') or '').upper().strip(); location=(row.get('location') or '').upper().strip(); quantity=decimal(row.get('quantity')); average_cost=decimal(row.get('average_cost'))
                 if not sku or not location: raise ValueError('sku and location are required')
                 if quantity<0 or average_cost<0: raise ValueError('quantity and average_cost cannot be negative')

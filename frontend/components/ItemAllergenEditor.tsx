@@ -1,0 +1,11 @@
+"use client";
+import { FormEvent, useState } from "react";
+import { Can } from "./SessionContext";
+import { api } from "../lib/api";
+
+type Declaration={contains:string[];may_contain:string[];verified:boolean;supplier_or_batch_evidence:string};
+export function ItemAllergenEditor({itemId,declaration}:{itemId:string;declaration:Declaration|null}){
+  const [message,setMessage]=useState(""),[busy,setBusy]=useState(false);
+  async function save(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);const data=new FormData(e.currentTarget);const values=(name:string)=>String(data.get(name)||"").split(",").map(x=>x.trim()).filter(Boolean);try{await api(`/items/${itemId}`,{method:"PATCH",body:JSON.stringify({allergen_declaration:{contains:values("contains"),may_contain:values("may_contain"),verified:data.get("verified")==="on",supplier_or_batch_evidence:data.get("evidence")}})});setMessage("Allergen declaration saved with its evidence.")}catch(error){setMessage((error as Error).message)}finally{setBusy(false)}}
+  return <section className="card section-gap"><h2>Supplier or batch allergen evidence</h2><p>Copy the current product label or verified preparation record. An unknown declaration is kept unknown; a recipe name does not establish that it is allergen-free.</p><Can permission="items.*" fallback={<p>{declaration?.verified?`Contains: ${declaration.contains.join(", ")||"none declared"}; may contain: ${declaration.may_contain.join(", ")||"none declared"}`:"Verification pending"}</p>}><form onSubmit={e=>void save(e)} className="count-observation-form"><label>Contains (comma-separated)<input name="contains" defaultValue={declaration?.contains.join(", ")??""}/></label><label>May contain (comma-separated)<input name="may_contain" defaultValue={declaration?.may_contain.join(", ")??""}/></label><label>Product label or preparation evidence<textarea name="evidence" minLength={5} maxLength={1000} required defaultValue={declaration?.supplier_or_batch_evidence??""}/></label><label><input name="verified" type="checkbox" defaultChecked={declaration?.verified??false}/> I checked the actual supplier label or batch formulation</label><button className="secondary" disabled={busy}>Save allergen evidence</button></form></Can>{message?<p role="status">{message}</p>:null}</section>;
+}

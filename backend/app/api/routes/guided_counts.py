@@ -1,8 +1,8 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, model_validator, field_serializer
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -403,7 +403,20 @@ def cancel_guided_count(count_id: str, db: Session = Depends(get_db), user: User
     return serialize_session(db, session, user)
 
 
+class PhysicalObservation(BaseModel):
+    quantity:Decimal|None=Field(default=None,ge=0,max_digits=18,decimal_places=4)
+    stock_form:str=Field(min_length=1,max_length=80)
+    batch_label:str|None=Field(default=None,max_length=100)
+    lot_number:str|None=Field(default=None,max_length=100)
+    expiry_date:date|None=None
+
+    @field_serializer('quantity')
+    def serialize_quantity(self,value):
+        return str(value.normalize()) if value is not None else None
+
+
 class ExceptionCreate(BaseModel):
+    physical_observation:PhysicalObservation|None=None
     request_key: str = Field(min_length=1, max_length=80)
     item_name: str = Field(min_length=1, max_length=180)
     category: str = Field(min_length=1, max_length=120)
@@ -420,7 +433,7 @@ class ExceptionResolve(BaseModel):
 def exception_payload(row: CountException) -> dict:
     return {field: getattr(row, field) for field in (
         "id", "item_name", "category", "brand_pack", "observed_unit", "count_note",
-        "status", "resolved_item_id", "resolution_note"
+        "status", "resolved_item_id", "resolution_note", "physical_observation"
     )}
 
 
@@ -434,14 +447,14 @@ def report_count_exception(count_id: str, payload: ExceptionCreate, db: Session 
     existing = db.scalar(select(CountException).where(CountException.count_session_id == count_id,
         CountException.request_key == payload.request_key))
     if existing:
-        if any(getattr(existing, field) != value for field, value in payload.model_dump().items()):
+        if any(getattr(existing, field) != value for field, value in payload.model_dump(mode='json').items()):
             fail(409, "Request key already used for a different observation")
         return serialize_session(db, session, user)
     if session.status != "open":
         fail(409, "Only open counts accept observations")
-    if any(not value.strip() for value in payload.model_dump().values()):
+    if any(not value.strip() for value in payload.model_dump().values() if isinstance(value,str)):
         fail(422, "Observation fields cannot be blank")
-    row = CountException(count_session_id=count_id, created_by_user_id=user.id, **payload.model_dump())
+    row = CountException(count_session_id=count_id, created_by_user_id=user.id, **payload.model_dump(mode='json'))
     db.add(row)
     db.flush()
     add_audit(db, actor_user_id=user.id, action="count.exception_reported", entity_type="count_session",

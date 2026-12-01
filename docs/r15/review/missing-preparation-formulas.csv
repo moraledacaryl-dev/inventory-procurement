@@ -1,0 +1,7 @@
+item_id,name,kind,category,base_unit,storage,status,source,notes,live_activation
+SM-FC-KOREAN,Korean fried chicken sauce,STOCKED_SEMI,Kitchen preparation,g,FREEZER,HOLD_FORMULA,R14 p184 references earlier recipes; owner cube plan,Formula not recovered on detailed card; Codex must reconcile original source and approved quantities; do not post,NO
+SM-FC-SOY,Soy garlic fried chicken sauce,STOCKED_SEMI,Kitchen preparation,g,FREEZER,HOLD_FORMULA,R14 p184 references earlier recipes; owner cube plan,Formula not recovered on detailed card; Codex must reconcile original source and approved quantities; do not post,NO
+SM-FC-HONEY,Honey mustard fried chicken sauce,STOCKED_SEMI,Kitchen preparation,g,FREEZER,HOLD_FORMULA,R14 p184 references earlier recipes; owner cube plan,Formula not recovered on detailed card; Codex must reconcile original source and approved quantities; do not post,NO
+SM-FC-GARLIC,Signature fried chicken garlic butter finish,STOCKED_SEMI,Kitchen preparation,g,VERIFY_STORAGE,HOLD_FORMULA,Owner/menu discussion; exact formula pending,Not confirmed as active variant; do not create live SKU until verified,NO
+SM-WING-GARPARM,Wings garlic Parmesan sauce,STOCKED_SEMI,Kitchen preparation,g,VERIFY_STORAGE,HOLD_FORMULA,Owner/menu discussion; exact formula pending,Not confirmed as active variant; do not create live SKU until verified,NO
+SM-WING-SALTED-EGG,Wings salted egg sauce,STOCKED_SEMI,Kitchen preparation,g,VERIFY_STORAGE,HOLD_FORMULA,Owner/menu discussion; exact formula pending,Not confirmed as active variant; do not create live SKU until verified,NO

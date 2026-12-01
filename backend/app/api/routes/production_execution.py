@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -9,12 +9,16 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import require_permission
 from app.db.session import get_db
-from app.models.inventory import Item, StockBalance
-from app.models.production import ProductionBatch, Recipe
+from app.models.inventory import Item, UnitOfMeasure, StockBalance, StockDocument, StockMovement
+from app.models.inventory_operations import InventoryLot, LotBalance
+from app.models.production import ProductionBatch, ProductionLotMovement, Recipe
 from app.models.user import User
 from app.services.controls import add_audit, add_notification, enqueue_event
 from app.services.inventory import InventoryError, post_document
 from app.services.operational_authorization import require_scoped_locations
+from app.services.material_bom import physical_requirements
+from app.services.batch_execution import execute_actual, fingerprint
+from app.services.inventory import _balance
 
 router = APIRouter(tags=["production-execution"])
 
@@ -46,15 +50,38 @@ def item_cost(db: Session, item_id: str, location_id: str) -> Decimal:
     return Decimal(item.standard_cost if item else 0)
 
 
+class LotActual(BaseModel):
+    lot_id: str
+    quantity: Decimal = Field(gt=0)
+
+
+class BatchOutput(BaseModel):
+    item_id: str
+    quantity: Decimal = Field(gt=0)
+    waste_quantity: Decimal = Field(default=Decimal('0'),ge=0)
+    unit_id: str | None = None
+    lot_number: str | None = Field(default=None,min_length=1,max_length=100)
+    manufactured_date: date | None = None
+    expiry_date: date | None = None
+
+
 class MaterialActual(BaseModel):
     item_id: str
     actual_quantity: Decimal = Field(ge=0)
+    unit_id: str | None = None
+    lots: list[LotActual] = Field(default_factory=list,max_length=100)
+    zero_cost_evidence: str | None = Field(default=None,min_length=5,max_length=500)
 
 
 class ExecuteProduction(BaseModel):
     actual_output_quantity: Decimal = Field(gt=0, description="Total output before rejected/waste output")
-    output_waste_quantity: Decimal = Field(default=0, ge=0)
+    output_waste_quantity: Decimal = Field(default=Decimal('0'), ge=0)
     materials: list[MaterialActual]
+    output_unit_id: str | None = None
+    output_lot_number: str | None = Field(default=None,min_length=1,max_length=100)
+    manufactured_date: date | None = None
+    expiry_date: date | None = None
+    co_products: list[BatchOutput] = Field(default_factory=list,max_length=20)
     notes: str | None = None
 
 
@@ -70,17 +97,18 @@ def execution_snapshot(db: Session, batch: ProductionBatch) -> dict:
     factor = Decimal(batch.planned_quantity) / Decimal(recipe.yield_quantity)
     materials = []
     total_planned_cost = Decimal("0")
-    for line in recipe.lines:
-        planned = Decimal(line.quantity) * factor * (Decimal("1") + Decimal(line.waste_factor))
-        cost = item_cost(db, line.ingredient_item_id, batch.location_id)
-        total_planned_cost += planned * cost
-        materials.append({
-            "item_id": line.ingredient_item_id,
-            "planned_quantity": planned,
-            "unit_cost": cost,
-            "planned_cost": planned * cost,
-            "optional": line.optional,
-        })
+    frozen={m['item_id']:m for m in (batch.execution_details or {}).get('materials',[])}
+    requirements={item_id:Decimal(row['planned_quantity']) for item_id,row in frozen.items()} if frozen else physical_requirements(db,recipe,batch.planned_quantity)
+    for item_id,planned in requirements.items():
+        cost=Decimal(frozen[item_id]['unit_cost']) if frozen else item_cost(db,item_id,batch.location_id)
+        total_planned_cost+=planned*cost
+        item=db.get(Item,item_id)
+        lots=db.execute(select(LotBalance,InventoryLot).join(InventoryLot,InventoryLot.id==LotBalance.lot_id).where(
+            InventoryLot.item_id==item_id,LotBalance.location_id==batch.location_id,LotBalance.quantity>0)).all()
+        materials.append({'item_id':item_id,'item_name':item.name,'base_unit_id':item.base_unit_id,
+            'base_unit_code':db.get(UnitOfMeasure,item.base_unit_id).code,
+            'lots':[{'lot_id':lot.id,'lot_number':lot.lot_number,'quantity':balance.quantity,'expiry_date':lot.expiry_date,'status':lot.status} for balance,lot in lots],
+            'planned_quantity':planned,'unit_cost':cost,'planned_cost':planned*cost,'optional':False})
     return {
         "batch": {
             "id": batch.id,
@@ -94,6 +122,9 @@ def execution_snapshot(db: Session, batch: ProductionBatch) -> dict:
             "stock_document_id": batch.stock_document_id,
             "created_at": batch.created_at,
             "completed_at": batch.completed_at,
+            "completed_by_name":db.get(User,batch.completed_by_user_id).full_name if batch.completed_by_user_id else None,
+            "execution_details":batch.execution_details,
+            "reversal_document_id":batch.reversal_document_id,
         },
         "recipe": {
             "id": recipe.id,
@@ -102,6 +133,9 @@ def execution_snapshot(db: Session, batch: ProductionBatch) -> dict:
             "version": recipe.version,
             "output_item_id": recipe.output_item_id,
             "yield_quantity": recipe.yield_quantity,
+            "base_unit_code":db.get(UnitOfMeasure,db.get(Item,recipe.output_item_id).base_unit_id).code,
+            "material_kind":db.get(Item,recipe.output_item_id).material_kind,
+            "co_products":[{**p,'name':db.get(Item,p['item_id']).name,'base_unit_code':db.get(UnitOfMeasure,db.get(Item,p['item_id']).base_unit_id).code} for p in recipe.co_products or []],
         },
         "materials": materials,
         "planned_total_cost": total_planned_cost,
@@ -115,7 +149,8 @@ def get_execution_detail(batch_id: str, db: Session = Depends(get_db), user: Use
     if not batch:
         fail(404, "Production batch not found")
     require_scoped_locations(db, user, {batch.location_id})
-    return execution_snapshot(db, batch)
+    try:return execution_snapshot(db, batch)
+    except InventoryError as exc:fail(409,str(exc))
 
 
 @router.post("/production-batches/{batch_id}/start")
@@ -129,6 +164,8 @@ def start_batch(batch_id: str, db: Session = Depends(get_db), user: User = Depen
     recipe = load_recipe(db, batch.recipe_id)
     if not recipe or recipe.status != "approved":
         fail(409, "The approved recipe version is no longer available")
+    try:physical_requirements(db,recipe,batch.planned_quantity)
+    except InventoryError as exc:fail(409,str(exc))
     batch.status = "in_progress"
     add_audit(db, actor_user_id=user.id, action="production.started", entity_type="production_batch", entity_id=batch.id, details={"batch_number": batch.batch_number})
     db.commit()
@@ -141,100 +178,38 @@ def execute_batch(batch_id: str, payload: ExecuteProduction, db: Session = Depen
     if not batch:
         fail(404, "Production batch not found")
     require_scoped_locations(db, user, {batch.location_id})
+    if batch.status == 'completed' and batch.execution_fingerprint:
+        if batch.execution_fingerprint!=fingerprint(payload):fail(409,'Batch already completed with different actuals')
+        return {'execution':execution_snapshot(db,batch),'variance':batch.execution_details}
     if batch.status != "in_progress":
         fail(409, "Only in-progress batches can be completed")
     recipe = load_recipe(db, batch.recipe_id)
     if not recipe:
         fail(409, "Batch recipe is unavailable")
 
-    supplied = {line.item_id: Decimal(line.actual_quantity) for line in payload.materials}
-    if len(supplied) != len(payload.materials):
-        fail(422, "Actual material lines must be unique")
-    recipe_ids = {line.ingredient_item_id for line in recipe.lines}
-    if set(supplied) != recipe_ids:
-        missing = recipe_ids - set(supplied)
-        unknown = set(supplied) - recipe_ids
-        fail(422, f"Actual quantities are required for every recipe material; missing={sorted(missing)}, unknown={sorted(unknown)}")
-
-    planned_factor = Decimal(batch.planned_quantity) / Decimal(recipe.yield_quantity)
-    entries = []
-    variances = []
-    total_actual_cost = Decimal("0")
-    for line in recipe.lines:
-        planned_quantity = Decimal(line.quantity) * planned_factor * (Decimal("1") + Decimal(line.waste_factor))
-        actual_quantity = supplied[line.ingredient_item_id]
-        if not line.optional and actual_quantity <= 0:
-            fail(422, "Required recipe materials must have a positive actual quantity")
-        cost = item_cost(db, line.ingredient_item_id, batch.location_id)
-        actual_cost = actual_quantity * cost
-        total_actual_cost += actual_cost
-        if actual_quantity > 0:
-            entries.append({"item_id": line.ingredient_item_id, "location_id": batch.location_id, "quantity": -actual_quantity, "unit_cost": cost, "reason": "production actual consumption"})
-        variances.append({
-            "item_id": line.ingredient_item_id,
-            "planned_quantity": str(planned_quantity),
-            "actual_quantity": str(actual_quantity),
-            "quantity_variance": str(actual_quantity - planned_quantity),
-            "unit_cost": str(cost),
-            "actual_cost": str(actual_cost),
-        })
-
-    total_output = Decimal(payload.actual_output_quantity)
-    output_waste = Decimal(payload.output_waste_quantity)
-    good_output = total_output - output_waste
-    if output_waste >= total_output:
-        fail(422, "Waste output must be lower than total output")
-    entries.append({
-        "item_id": recipe.output_item_id,
-        "location_id": batch.location_id,
-        "quantity": good_output,
-        "unit_cost": total_actual_cost / good_output,
-        "reason": "production good output",
-    })
-
-    yield_variance = good_output - Decimal(batch.planned_quantity)
+    if recipe.status != 'approved' or recipe.release_blockers:
+        fail(409,'The resolved approved recipe version is no longer available')
     try:
-        document = post_document(
-            db,
-            kind="production",
-            actor_id=user.id,
-            entries=entries,
-            reference=batch.batch_number,
-            notes=payload.notes or batch.notes,
-            idempotency_key=f"production-execution:{batch.id}",
-            commit=False,
-        )
-        batch.actual_quantity = good_output
-        batch.status = "completed"
-        batch.completed_by_user_id = user.id
-        batch.completed_at = utcnow()
-        batch.stock_document_id = document.id
-        details = {
-            "total_output_quantity": str(total_output),
-            "good_output_quantity": str(good_output),
-            "output_waste_quantity": str(output_waste),
-            "yield_variance": str(yield_variance),
-            "total_actual_cost": str(total_actual_cost),
-            "cost_per_good_output_unit": str(total_actual_cost / good_output),
-            "materials": variances,
-        }
-        add_audit(db, actor_user_id=user.id, action="production.executed", entity_type="production_batch", entity_id=batch.id, details=details)
-        enqueue_event(
-            db,
-            destination_system="accounting",
-            event_type="inventory.production.executed",
-            aggregate_type="production_batch",
-            aggregate_id=batch.id,
-            idempotency_key=f"production-executed:{batch.id}",
-            payload={"batch_id": batch.id, "batch_number": batch.batch_number, "stock_document_id": document.id, **details},
-        )
-        if yield_variance < 0 or output_waste > 0:
-            add_notification(db, user_id=user.id, title="Production variance recorded", body=f"{batch.batch_number} completed with yield variance {yield_variance} and waste {output_waste}.", severity="warning")
+        required=physical_requirements(db,recipe,batch.planned_quantity)
+        if len({m.item_id for m in payload.materials})!=len(payload.materials) or {m.item_id for m in payload.materials}!=set(required):
+            fail(422,'Actual quantities are required for every immediate physical material exactly once')
+        main=BatchOutput(item_id=recipe.output_item_id,quantity=payload.actual_output_quantity,
+            waste_quantity=payload.output_waste_quantity,unit_id=payload.output_unit_id,
+            lot_number=payload.output_lot_number,manufactured_date=payload.manufactured_date,expiry_date=payload.expiry_date)
+        document,details=execute_actual(db,batch,recipe,payload,user.id,main)
+        batch.actual_quantity=Decimal(details['good_output_quantity'])
+        batch.status='completed';batch.completed_by_user_id=user.id;batch.completed_at=utcnow()
+        batch.stock_document_id=document.id;batch.execution_details=details;batch.execution_fingerprint=fingerprint(payload)
+        add_audit(db,actor_user_id=user.id,action='production.executed',entity_type='production_batch',entity_id=batch.id,details=details)
+        enqueue_event(db,destination_system='accounting',event_type='inventory.production.executed',aggregate_type='production_batch',
+            aggregate_id=batch.id,idempotency_key=f'production-executed:{batch.id}',
+            payload={'batch_id':batch.id,'batch_number':batch.batch_number,'stock_document_id':document.id,**details})
+        if Decimal(details['yield_variance'])<0 or payload.output_waste_quantity>0:
+            add_notification(db,user_id=user.id,title='Production variance recorded',message=f'{batch.batch_number} has recorded yield or waste variance.',severity='warning')
         db.commit()
-        return {"execution": execution_snapshot(db, batch), "variance": details}
-    except (InventoryError, IntegrityError) as exc:
-        db.rollback()
-        fail(409, str(exc))
+        return {'execution':execution_snapshot(db,batch),'variance':details}
+    except (InventoryError,IntegrityError,ValueError) as exc:
+        db.rollback();fail(409,str(exc))
 
 
 @router.post("/production-batches/{batch_id}/cancel")
@@ -252,3 +227,50 @@ def cancel_batch(batch_id: str, payload: CancelProduction, db: Session = Depends
     add_audit(db, actor_user_id=user.id, action="production.cancelled", entity_type="production_batch", entity_id=batch.id, details={"previous_status": previous, "reason": payload.reason, "material_disposition": payload.material_disposition})
     db.commit()
     return execution_snapshot(db, batch)
+
+
+class ReverseProduction(BaseModel):
+    reason:str=Field(min_length=5,max_length=500)
+    physical_recording_error_verified:bool
+
+
+@router.post('/production-batches/{batch_id}/reverse')
+def reverse_batch(batch_id:str,payload:ReverseProduction,db:Session=Depends(get_db),user:User=Depends(require_permission('inventory.*'))):
+    if user.role!='owner':fail(403,'Production recording reversals require the owner')
+    batch=load_batch(db,batch_id,lock=True)
+    if not batch:fail(404,'Production batch not found')
+    require_scoped_locations(db,user,{batch.location_id})
+    if not payload.physical_recording_error_verified:fail(422,'Verify a recording error; cooked ingredients cannot be restored by cancelling a real batch')
+    if batch.status=='reversed':
+        if (batch.execution_details or {}).get('reversal_reason')!=payload.reason:fail(409,'Reversal already recorded with different evidence')
+        return execution_snapshot(db,batch)
+    if batch.status!='completed' or not batch.stock_document_id:fail(409,'Only completed recorded batches can be reversed')
+    original=db.get(StockDocument,batch.stock_document_id)
+    movements=db.scalars(select(StockMovement).where(StockMovement.document_id==original.id).order_by(StockMovement.line_number)).all()
+    for item_id,location_id in sorted({(m.item_id,m.location_id) for m in movements}):_balance(db,item_id,location_id)
+    try:
+        for movement in movements:
+            if movement.quantity<=0:continue
+            later=db.scalar(select(StockMovement.id).where(StockMovement.item_id==movement.item_id,
+                StockMovement.location_id==movement.location_id,StockMovement.document_id!=original.id,
+                StockMovement.created_at>=movement.created_at).limit(1))
+            balance=_balance(db,movement.item_id,movement.location_id)
+            if later or Decimal(balance.average_cost)!=Decimal(movement.unit_cost):
+                raise InventoryError('Output has subsequent movements or mixed valuation; use a reviewed stock correction')
+        lot_rows=db.scalars(select(ProductionLotMovement).where(ProductionLotMovement.batch_id==batch.id).order_by(ProductionLotMovement.lot_id)).all()
+        for movement in lot_rows:
+            balance=db.scalar(select(LotBalance).where(LotBalance.lot_id==movement.lot_id,LotBalance.location_id==movement.location_id).with_for_update())
+            if not balance or Decimal(balance.quantity)-Decimal(movement.quantity)<0:raise InventoryError('Produced lot has been consumed; reversal is blocked')
+            balance.quantity=Decimal(balance.quantity)-Decimal(movement.quantity)
+        document=post_document(db,kind='production_reversal',actor_id=user.id,
+            entries=[{'item_id':m.item_id,'location_id':m.location_id,'quantity':-Decimal(m.quantity),
+                      'unit_cost':Decimal(m.unit_cost),'reason':'verified production recording correction','lot_managed_externally':True} for m in movements],
+            reference=batch.batch_number,notes=payload.reason,idempotency_key=f'production-reversal:{batch.id}',commit=False)
+        document.reversed_document_id=original.id
+        batch.reversal_document_id=document.id;batch.status='reversed'
+        batch.execution_details={**(batch.execution_details or {}),'reversal_reason':payload.reason}
+        add_audit(db,actor_user_id=user.id,action='production.recording_reversed',entity_type='production_batch',entity_id=batch.id,
+            details={'reason':payload.reason,'document_id':document.id,'original_document_id':original.id})
+        db.commit();return execution_snapshot(db,batch)
+    except (InventoryError,IntegrityError) as exc:
+        db.rollback();fail(409,str(exc))

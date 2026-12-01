@@ -1,0 +1,7 @@
+"use client";
+
+type RecordData={recipe_version:number;formulation_role:string;total_actual_cost:string;yield_variance:string;
+  outputs:{item_id:string;total_quantity:string;good_quantity:string;waste_quantity:string;allocated_cost:string;cost_per_unit:string;lot:{lot_number:string;manufactured_date:string;expiry_date:string|null}|null}[]};
+export function ProductionExecutionRecord({record,worker,completedAt,itemName}:{record:RecordData;worker:string|null;completedAt:string|null;itemName:(id:string)=>string}){
+  return <section className="card section-gap"><h2>Posted production record</h2><p>Recipe version {record.recipe_version} · {record.formulation_role} · completed by {worker??"recorded operator"} · {completedAt??"time recorded in ledger"}</p><p>Actual input cost: PHP {record.total_actual_cost}. Primary yield variance: {record.yield_variance} base units.</p><div className="table-wrap"><table><thead><tr><th>Output</th><th>Good / rejected quantity</th><th>Allocated cost / unit cost</th><th>Batch label</th><th>Manufactured / expiry</th></tr></thead><tbody>{record.outputs.map(output=><tr key={output.item_id}><td>{itemName(output.item_id)}</td><td>{output.good_quantity} / {output.waste_quantity}</td><td>PHP {output.allocated_cost} / PHP {output.cost_per_unit}</td><td>{output.lot?.lot_number??"Not lot-labelled"}</td><td>{output.lot?.manufactured_date??"—"} / {output.lot?.expiry_date??"Not verified"}</td></tr>)}</tbody></table></div></section>;
+}

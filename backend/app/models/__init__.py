@@ -4,7 +4,7 @@ from app.models.inventory import Category, UnitOfMeasure, Location, Item, StockD
 from app.models.procurement import Supplier, SupplierItem, PurchaseRequisition, PurchaseRequisitionLine, SupplierQuotation, SupplierQuotationLine, PurchaseOrder, PurchaseOrderLine, GoodsReceipt, GoodsReceiptLine, PurchaseReturn
 from app.models.operations import Notification, NotificationRead, IntegrationEvent, DocumentSequence, BackupRecord
 from app.models.inventory_operations import ItemBarcode, UnitConversion, ItemLocationSetting, InventoryLot, LotBalance, StockReservation, TransferOrder, TransferOrderLine, CycleCountSchedule
-from app.models.production import Recipe, RecipeLine, ProductionBatch, PosProductMapping, PosSaleEvent
+from app.models.production import Recipe, RecipeLine, ProductionBatch, ProductionLotMovement, PosProductMapping, PosSaleEvent
 from app.models.readiness import DataImportJob, AcceptanceRun
 from app.models.stabilization import StaffFeedback, OperationalIncident
 from app.models.classification import OperationalDimension, ItemWorkspaceAssignment

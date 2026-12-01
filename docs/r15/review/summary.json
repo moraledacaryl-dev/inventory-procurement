@@ -1,0 +1,40 @@
+{
+  "RAW_PURCHASED": 213,
+  "UTILITY": 2,
+  "PACKAGING": 6,
+  "STOCKED_SEMI": 125,
+  "ON_DEMAND_COMPONENT": 11,
+  "FINISHED_MENU": 56,
+  "review_items": 413,
+  "formula_headers": 200,
+  "bom_lines": 1541,
+  "menu_variants": 63,
+  "live_items": 0,
+  "mapped_items": 0,
+  "exact_name_candidates": 0,
+  "unmatched_items": 413,
+  "excluded_or_reference_candidates": 0,
+  "blocked_formulas": 200,
+  "line_errors": 551,
+  "raw_no_direct_use": 17,
+  "semi_without_formula_inputs": 6,
+  "alternative_routes": 20,
+  "modifier_candidates": 14,
+  "formula_statuses": {
+    "DRAFT_TRIAL": 176,
+    "HOLD_DILUTION": 4,
+    "CONTROL_REVIEW": 9,
+    "HOLD_ADDITIVE": 1,
+    "HOLD_ORIGINAL": 4,
+    "HOLD_FORMULA": 6
+  },
+  "line_issue_counts": {
+    "MEASURED_ITEM_CONVERSION_REQUIRED": 279,
+    "QUANTITY_OR_VARIANT_REQUIRES_REVIEW": 136,
+    "SOURCE_LINE_REQUIRES_REVIEW": 136
+  },
+  "package_files_read": 25,
+  "potential_cycle_items": [],
+  "csv_json_identical": true,
+  "where_used_identical": true
+}

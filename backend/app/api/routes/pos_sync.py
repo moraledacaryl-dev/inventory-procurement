@@ -1,4 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from decimal import Decimal
 import json
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, selectinload
@@ -104,7 +106,7 @@ def pos_workspace(db: Session = Depends(get_db), user: User = Depends(require_pe
     mapping_rows = []
     # Resolve mapped recipes in one SQL query, avoiding N+1 lookups as the
     # catalogue grows while preserving authorization-scoped mapping rows.
-    recipe_ids = {row.recipe_id for row in mappings}
+    recipe_ids = {row.recipe_id for row in mappings} | {recipe_id for row in mappings for recipe_id in row.modifier_recipe_ids.values()}
     recipes = {
         recipe.id: recipe for recipe in db.scalars(
             select(Recipe).where(Recipe.id.in_(recipe_ids))
@@ -112,7 +114,8 @@ def pos_workspace(db: Session = Depends(get_db), user: User = Depends(require_pe
     } if recipe_ids else {}
     for row in mappings:
         recipe = recipes.get(row.recipe_id)
-        healthy = bool(row.is_active and recipe and recipe.status == "approved")
+        selected=[recipes.get(recipe_id) for recipe_id in [row.recipe_id,*row.modifier_recipe_ids.values()]]
+        healthy = bool(row.is_active and all(r and r.status=='approved' and not r.release_blockers for r in selected))
         if row.is_active and not healthy:
             stale += 1
         mapping_rows.append({
@@ -123,6 +126,8 @@ def pos_workspace(db: Session = Depends(get_db), user: User = Depends(require_pe
             "location_id": row.location_id,
             "is_active": row.is_active,
             "recipe_status": recipe.status if recipe else "missing",
+            "quantity_multiplier":row.quantity_multiplier,
+            "modifier_recipe_ids":row.modifier_recipe_ids,
             "healthy": healthy,
         })
     return {
@@ -159,6 +164,9 @@ def activate_mapping(mapping_id: str, db: Session = Depends(get_db), user: User 
     recipe = db.get(Recipe, row.recipe_id)
     if not recipe or recipe.status != "approved":
         fail(409, "Only mappings to approved recipes can be activated")
+    for recipe_id in [row.recipe_id,*row.modifier_recipe_ids.values()]:
+        selected=db.get(Recipe,recipe_id)
+        if not selected or selected.status!='approved' or selected.release_blockers:fail(409,'Every selected modifier route requires a resolved approved recipe')
     row.is_active = True
     add_audit(db, actor_user_id=user.id, action="pos.mapping_activated", entity_type="pos_product_mapping", entity_id=row.id)
     db.commit()
@@ -175,3 +183,25 @@ def deactivate_mapping(mapping_id: str, db: Session = Depends(get_db), user: Use
     add_audit(db, actor_user_id=user.id, action="pos.mapping_deactivated", entity_type="pos_product_mapping", entity_id=row.id)
     db.commit()
     return {"id": row.id, "is_active": row.is_active}
+
+
+class MappingRecipeRevision(BaseModel):
+    expected_recipe_id:str
+    recipe_id:str
+    quantity_multiplier:Decimal=Field(gt=0,le=1000)
+    reason:str=Field(min_length=5,max_length=1000)
+
+
+@router.patch('/pos-mappings/{mapping_id}/recipe')
+def revise_mapping(mapping_id:str,payload:MappingRecipeRevision,db:Session=Depends(get_db),user:User=Depends(require_permission('integrations.*'))):
+    row=db.scalar(select(PosProductMapping).where(PosProductMapping.id==mapping_id).with_for_update())
+    if not row:fail(404,'POS mapping not found')
+    require_scoped_locations(db,user,{row.location_id})
+    if row.recipe_id!=payload.expected_recipe_id:fail(409,'Mapping changed; reload before reviewing the replacement')
+    replacement=db.get(Recipe,payload.recipe_id)
+    if not replacement or replacement.status!='approved' or replacement.release_blockers:fail(422,'Select a resolved approved replacement recipe')
+    previous={'recipe_id':row.recipe_id,'quantity_multiplier':str(row.quantity_multiplier)}
+    row.recipe_id=replacement.id;row.quantity_multiplier=payload.quantity_multiplier
+    add_audit(db,actor_user_id=user.id,action='pos.mapping_recipe_revised',entity_type='pos_product_mapping',entity_id=row.id,
+        details={'previous':previous,'replacement_recipe_id':replacement.id,'quantity_multiplier':str(payload.quantity_multiplier),'reason':payload.reason})
+    db.commit();return {'id':row.id,'recipe_id':row.recipe_id,'quantity_multiplier':row.quantity_multiplier,'historical_sales_reprocessed':False}

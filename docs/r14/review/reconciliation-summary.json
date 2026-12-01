@@ -1,0 +1,26 @@
+{
+  "source_checksums_verified": true,
+  "pdf_text_pages": 342,
+  "curated_rows": 209,
+  "formula_rows": 1465,
+  "distinct_source_labels": 452,
+  "recipe_ids": 56,
+  "production_snapshot_at": "20261201T110821Z",
+  "existing_items": 0,
+  "canonical_mappings_approved": 0,
+  "production_items_created": 0,
+  "stock_posted": 0,
+  "recipes_activated": 0,
+  "candidate_dispositions": {
+    "VERIFY_NEW_PHYSICAL_SKU": 718,
+    "UNRESOLVED_SOURCE_LABEL": 413,
+    "INTERMEDIATE_REVIEW": 117,
+    "NON_STOCK_OR_PROCESS_INPUT_REVIEW": 33,
+    "OPTIONAL_OR_PENDING_TRIAL": 62,
+    "KNORR_FORMULATION_REVIEW": 18,
+    "EGG_FORM_REVIEW": 18,
+    "NON_INGREDIENT_EXTRACTION": 39,
+    "HOLD_ORIGINAL": 47
+  },
+  "scope_limit": "Coverage is complete for supplied review tables. Unresolved labels and zero-row formula pages remain explicit exceptions; this is not an approved complete BOM or a staff pilot."
+}

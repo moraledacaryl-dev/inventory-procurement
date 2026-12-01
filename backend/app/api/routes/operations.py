@@ -87,15 +87,7 @@ def export_balances(db:Session=Depends(get_db),user:User=Depends(require_permiss
 @router.post('/imports/items.csv')
 async def import_items(file:UploadFile=File(...),db:Session=Depends(get_db),user:User=Depends(require_permission('items.*'))):
     require_global_operational_access(db,user)
-    content=(await file.read()).decode('utf-8-sig'); reader=csv.DictReader(io.StringIO(content)); created=0; skipped=0; errors=[]
-    for index,row in enumerate(reader,2):
-        try:
-            if db.scalar(select(Item).where(Item.sku==row['sku'].upper().strip())): skipped+=1; continue
-            if not db.get(Category,row['category_id']) or not db.get(UnitOfMeasure,row['base_unit_id']): raise ValueError('Unknown category or unit')
-            db.add(Item(sku=row['sku'].upper().strip(),name=row['name'].strip(),category_id=row['category_id'],base_unit_id=row['base_unit_id'],minimum_stock=row.get('minimum_stock') or 0,standard_cost=row.get('standard_cost') or 0)); created+=1
-        except Exception as exc: errors.append({'line':index,'error':str(exc)})
-    if errors: db.rollback(); raise HTTPException(422,{'errors':errors})
-    add_audit(db,actor_user_id=user.id,action='items.imported',entity_type='item',details={'created':created,'skipped':skipped}); db.commit(); return {'created':created,'skipped':skipped}
+    raise HTTPException(422, 'Use the staged /migration/imports/items/validate workflow, inspect its preview, then explicitly apply the validated job')
 
 @router.get('/backups',response_model=list[BackupOut])
 def backups(db:Session=Depends(get_db),user:User=Depends(require_permission('reports.read'))):

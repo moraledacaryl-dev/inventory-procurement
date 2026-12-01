@@ -13,6 +13,7 @@ from app.models.production import Recipe, RecipeLine
 from app.models.user import User
 from app.services.controls import add_audit
 from app.services.operational_authorization import require_scoped_locations
+from app.services.recipe_validation import assert_acyclic_recipe
 
 router = APIRouter(tags=["recipe-costing"])
 
@@ -169,6 +170,10 @@ def revise_recipe(recipe_id: str, payload: RecipeRevisionCreate, db: Session = D
     for item_id in ids:
         if not db.get(Item, item_id):
             fail(422, "Ingredient item not found")
+    try:
+        assert_acyclic_recipe(db,current.output_item_id,ids)
+    except ValueError as exc:
+        fail(422,str(exc))
     version = current.version + 1
     base_code = current.code.rsplit("-V", 1)[0] if "-V" in current.code else current.code
     row = Recipe(

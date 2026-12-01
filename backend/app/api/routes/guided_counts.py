@@ -10,19 +10,29 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.deps import require_permission
 from app.core.roles import has_permission
 from app.db.session import get_db
-from app.models.inventory import CountLine, CountSession, Item, Location, StockBalance
+from app.models.inventory import CountException, CountLine, CountSession, Item, Location, StockBalance, UnitOfMeasure
+from app.models.inventory_operations import InventoryLot, LotBalance, ItemBarcode
 from app.models.user import User
 from app.services.controls import add_audit, add_notification
 from app.services.inventory import InventoryError, assert_count_snapshot_current, count_requires_approval, post_document
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids
+from app.services.count_entry import checked_quantity, count_unit_choices, entered_by
 
 router = APIRouter(prefix="/counts", tags=["guided-counts"])
 
 
+class CountComponent(BaseModel):
+    unit_id: str
+    quantity: Decimal = Field(ge=0)
+
+
 class CountEntryUpdate(BaseModel):
     item_id: str
-    counted_quantity: Decimal = Field(ge=0)
+    counted_quantity: Decimal | None = Field(default=None, ge=0)
+    components: list[CountComponent] | None = Field(default=None, min_length=1, max_length=20)
     note: str | None = Field(default=None, max_length=240)
+    previous_quantity: Decimal | None = None
+    previous_note: str | None = None
 
 
 class CountEntriesUpdate(BaseModel):
@@ -64,13 +74,24 @@ def serialize_session(db: Session, session: CountSession, viewer: User) -> dict:
     item_ids = {line.item_id for line in session.lines}
     items = {row.id: row for row in db.scalars(select(Item).where(Item.id.in_(item_ids))).all()} if item_ids else {}
     current = live_balances(db, session.location_id)
+    units = {row.id: row for row in db.scalars(select(UnitOfMeasure)).all()}
+    choices = count_unit_choices(db, list(items.values()))
+    barcodes: dict[str, list[str]] = {}
+    for row in db.scalars(select(ItemBarcode).where(ItemBarcode.item_id.in_(item_ids))).all():
+        barcodes.setdefault(row.item_id, []).append(row.barcode)
+    lots: dict[str, list[dict]] = {}
+    for lot in db.scalars(select(InventoryLot).join(LotBalance, LotBalance.lot_id == InventoryLot.id).where(
+        LotBalance.location_id == session.location_id, InventoryLot.item_id.in_(item_ids)
+    )).all():
+        lots.setdefault(lot.item_id, []).append({"lot_number": lot.lot_number,
+            "expiry_date": lot.expiry_date.isoformat() if lot.expiry_date else None, "status": lot.status})
     counted = 0
     variance_lines = 0
     absolute_variance = Decimal("0")
     value_variance = Decimal("0")
     # Always hide blind results while a count is open. During approval, only
     # an explicitly authorized approver receives the snapshot and variances.
-    hide_blind_values = session.blind_count and (
+    hide_blind_values = not has_permission(viewer.role, "inventory.read") or session.blind_count and (
         session.status == "open"
         or (session.status == "pending_approval" and not has_permission(viewer.role, "counts.approve"))
     )
@@ -93,6 +114,10 @@ def serialize_session(db: Session, session: CountSession, viewer: User) -> dict:
             "item_id": line.item_id,
             "sku": item.sku if item else line.item_id,
             "item_name": item.name if item else "Unknown item",
+            "base_unit_code": units[item.base_unit_id].code if item else "",
+            "unit_choices": choices.get(line.item_id, []),
+            "barcodes": barcodes.get(line.item_id, []),
+            "lots": lots.get(line.item_id, []),
             "system_quantity": None if hide_blind_values else str(snapshot),
             "snapshot_quantity": None if hide_blind_values else str(snapshot),
             "live_quantity": None if hide_blind_values else str(live),
@@ -127,6 +152,8 @@ def serialize_session(db: Session, session: CountSession, viewer: User) -> dict:
             "live_drift_lines": None if hide_blind_values else sum(1 for row in lines if Decimal(row["live_drift_quantity"]) != 0),
         },
         "lines": lines,
+        "exceptions": [exception_payload(row) for row in db.scalars(select(CountException).where(
+            CountException.count_session_id == session.id)).all()],
     }
 
 
@@ -190,7 +217,7 @@ def count_workspace(
     rows = []
     for session in sessions:
         lines = session.lines
-        hide = session.blind_count and (
+        hide = not has_permission(user.role, "inventory.read") or session.blind_count and (
             session.status == "open"
             or (session.status == "pending_approval" and not has_permission(user.role, "counts.approve"))
         )
@@ -259,9 +286,27 @@ def save_count_entries(count_id: str, payload: CountEntriesUpdate, db: Session =
         fail(422, "One or more items do not belong to this count session")
     for entry in payload.lines:
         row = by_item[entry.item_id]
-        row.counted_quantity = entry.counted_quantity
+        if "previous_quantity" in entry.model_fields_set and (
+            row.counted_quantity != entry.previous_quantity or row.note != entry.previous_note
+        ):
+            fail(409, "Another operator changed this count. Reload before saving.")
+        item = db.get(Item, entry.item_id)
+        unit = db.get(UnitOfMeasure, item.base_unit_id)
+        quantity = entry.counted_quantity
+        if entry.components is not None:
+            if quantity is not None:
+                fail(422, "Supply either a base quantity or components")
+            choices = {choice["unit_id"]: Decimal(choice["multiplier"]) for choice in count_unit_choices(db, [item])[item.id]}
+            if any(part.unit_id not in choices for part in entry.components):
+                fail(422, "Unit conversion is not verified for this item")
+            quantity = sum((part.quantity * choices[part.unit_id] for part in entry.components), Decimal("0"))
+        try:
+            row.counted_quantity = checked_quantity(quantity, unit.precision)
+        except ValueError as exc:
+            fail(422, str(exc))
+        row.counted_by_user_id = user.id
         row.note = entry.note.strip() if entry.note else None
-    add_audit(db, actor_user_id=user.id, action="count.entries_saved", entity_type="count_session", entity_id=session.id, details={"saved_lines": len(payload.lines)})
+    add_audit(db, actor_user_id=user.id, action="count.entries_saved", entity_type="count_session", entity_id=session.id, details={"saved_lines": len(payload.lines), "entries": payload.model_dump(mode="json")})
     db.commit()
     return serialize_session(db, session, user)
 
@@ -272,8 +317,12 @@ def submit_count(count_id: str, db: Session = Depends(get_db), user: User = Depe
     if not session:
         fail(404, "Count session not found")
     require_scoped_locations(db, user, {session.location_id})
+    if session.status in {"pending_approval", "posted"}:
+        return serialize_session(db, session, user)
     if session.status != "open":
         fail(409, "Only open count sessions can be submitted")
+    if not session.lines:
+        fail(422, "No catalogue lines yet. Save physical observations for supervisor item mapping first.")
     missing = [line.item_id for line in session.lines if line.counted_quantity is None]
     if missing:
         fail(422, f"Count is incomplete: {len(missing)} item(s) remain uncounted")
@@ -322,10 +371,12 @@ def approve_guided_count(count_id: str, db: Session = Depends(get_db), user: Use
     if not session:
         fail(404, "Count session not found")
     require_scoped_locations(db, user, {session.location_id})
+    if session.status == "posted":
+        return serialize_session(db, session, user)
     if session.status != "pending_approval":
         fail(409, "Count is not pending approval")
-    if session.created_by_user_id == user.id:
-        fail(409, "Count creator cannot approve their own variance")
+    if session.created_by_user_id == user.id or any(line.counted_by_user_id == user.id for line in session.lines) or entered_by(db, session.id, user.id):
+        fail(409, "Count creator or entry operator cannot approve their own variance")
     try:
         session.approved_by_user_id = user.id
         session.approved_at = datetime.now(timezone.utc)
@@ -348,5 +399,92 @@ def cancel_guided_count(count_id: str, db: Session = Depends(get_db), user: User
         fail(409, "Only open or pending counts can be cancelled")
     session.status = "cancelled"
     add_audit(db, actor_user_id=user.id, action="count.cancelled", entity_type="count_session", entity_id=session.id)
+    db.commit()
+    return serialize_session(db, session, user)
+
+
+class ExceptionCreate(BaseModel):
+    request_key: str = Field(min_length=1, max_length=80)
+    item_name: str = Field(min_length=1, max_length=180)
+    category: str = Field(min_length=1, max_length=120)
+    brand_pack: str = Field(min_length=1, max_length=180)
+    observed_unit: str = Field(min_length=1, max_length=80)
+    count_note: str = Field(min_length=1, max_length=500)
+
+
+class ExceptionResolve(BaseModel):
+    item_id: str | None = None
+    reason: str = Field(min_length=1, max_length=500)
+
+
+def exception_payload(row: CountException) -> dict:
+    return {field: getattr(row, field) for field in (
+        "id", "item_name", "category", "brand_pack", "observed_unit", "count_note",
+        "status", "resolved_item_id", "resolution_note"
+    )}
+
+
+@router.post("/{count_id}/exceptions", status_code=201)
+def report_count_exception(count_id: str, payload: ExceptionCreate, db: Session = Depends(get_db),
+                           user: User = Depends(require_permission("counts.create"))):
+    session = session_row(db, count_id, lock=True)
+    if not session:
+        fail(404, "Count session not found")
+    require_scoped_locations(db, user, {session.location_id})
+    existing = db.scalar(select(CountException).where(CountException.count_session_id == count_id,
+        CountException.request_key == payload.request_key))
+    if existing:
+        if any(getattr(existing, field) != value for field, value in payload.model_dump().items()):
+            fail(409, "Request key already used for a different observation")
+        return serialize_session(db, session, user)
+    if session.status != "open":
+        fail(409, "Only open counts accept observations")
+    if any(not value.strip() for value in payload.model_dump().values()):
+        fail(422, "Observation fields cannot be blank")
+    row = CountException(count_session_id=count_id, created_by_user_id=user.id, **payload.model_dump())
+    db.add(row)
+    db.flush()
+    add_audit(db, actor_user_id=user.id, action="count.exception_reported", entity_type="count_session",
+              entity_id=count_id, details={"exception_id": row.id})
+    db.commit()
+    return serialize_session(db, session, user)
+
+
+@router.post("/{count_id}/exceptions/{exception_id}/resolve")
+def resolve_count_exception(count_id: str, exception_id: str, payload: ExceptionResolve,
+                            db: Session = Depends(get_db), user: User = Depends(require_permission("counts.approve"))):
+    session = session_row(db, count_id, lock=True)
+    if not session:
+        fail(404, "Count session not found")
+    require_scoped_locations(db, user, {session.location_id})
+    row = db.get(CountException, exception_id)
+    if not row or row.count_session_id != count_id:
+        fail(404, "Count observation not found")
+    if session.status != "open" or row.status != "pending":
+        fail(409, "Only pending observations in open counts can be resolved")
+    if not payload.reason.strip():
+        fail(422, "Resolution reason is required")
+    if payload.item_id:
+        item = db.get(Item, payload.item_id)
+        if not item or not item.is_active or not item.track_stock:
+            fail(422, "Select an existing active stock item after duplicate review")
+        line = next((line for line in session.lines if line.item_id == item.id), None)
+        if line is None:
+            balance = db.scalar(select(StockBalance).where(StockBalance.item_id == item.id,
+                StockBalance.location_id == session.location_id))
+            line = CountLine(item_id=item.id, system_quantity=balance.quantity if balance else 0)
+            session.lines.append(line)
+        # The observation never silently becomes stock. Staff must explicitly
+        # recount the canonical line, including any quantity already entered.
+        line.counted_quantity = None
+        line.note = "Recount including resolved observation: " + row.item_name[:160]
+        row.status = "mapped"
+        row.resolved_item_id = item.id
+    else:
+        row.status = "excluded"
+    row.resolution_note = payload.reason.strip()
+    row.resolved_by_user_id = user.id
+    add_audit(db, actor_user_id=user.id, action="count.exception_resolved", entity_type="count_session",
+              entity_id=count_id, details={"exception_id": row.id, "item_id": payload.item_id, "reason": payload.reason})
     db.commit()
     return serialize_session(db, session, user)

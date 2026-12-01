@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 from app.api.routes import accounting_integration, assets, auth, catalogue_configuration, classification, controlled_inventory, controlled_inventory_compat, dashboard, dashboard_exceptions, final_assurance, guided_counts, health, location_controls, menu, modules, inventory, procurement, procurement_planning, quotation_po_workspace, receiving_workspace, recipe_costing, operations, inventory_operations, operational_integrations, pass5_operations, pass6_controls, pos_rules, pos_sync, production, production_execution, property_operations, readiness, shared_master_data, stabilization, stock_ledger, supplier_360, staff_identity_integration, staff_meals
 api_router = APIRouter()
+from app.api.routes import users
+api_router.include_router(users.router)
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(dashboard.router)

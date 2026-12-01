@@ -1,0 +1,42 @@
+(node:47348) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+Running 24 tests using 1 worker
+
+(node:47349) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:47349) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:47349) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [desktop-chromium] › e2e/group-g-readiness-rollout.spec.ts:14:5 › CSV validation uses authenticated same-origin API rather than stale localStorage (1.2s)
+  ✓   2 [desktop-chromium] › e2e/group-g-readiness-rollout.spec.ts:55:5 › scoped staff can submit rollout feedback without viewing global incident data (1.3s)
+  ✓   3 [desktop-chromium] › e2e/item-settings-and-maintenance.spec.ts:29:5 › an existing conversion is edited in place and rejects identical units (1.4s)
+  ✓   4 [desktop-chromium] › e2e/item-settings-and-maintenance.spec.ts:48:5 › policy edits preserve entered values after a failed save and keep a blank maximum (1.5s)
+  ✓   5 [desktop-chromium] › e2e/item-settings-and-maintenance.spec.ts:67:5 › barcode and supplier edits retain the original record identities (1.2s)
+  ✓   6 [desktop-chromium] › e2e/item-settings-and-maintenance.spec.ts:87:5 › maintenance completion requires explicit costs and retains them after a failed save (1.3s)
+  ✓   7 [desktop-chromium] › e2e/phase34-guided-workflows.spec.ts:14:5 › receiving shows choose, count and review steps without posting stock (910ms)
+  ✓   8 [desktop-chromium] › e2e/phase34-guided-workflows.spec.ts:30:5 › purchasing tabs work with left/right keyboard arrows (823ms)
+  ✓   9 [desktop-chromium] › e2e/phase34-guided-workflows.spec.ts:43:5 › stock modal keeps keyboard focus and restores the previous button (2.4s)
+  ✓  10 [desktop-chromium] › e2e/phase34-guided-workflows.spec.ts:63:5 › a blind count hides live quantities and prevents submitting unsaved changes (861ms)
+  -  11 [desktop-chromium] › e2e/phase34-guided-workflows.spec.ts:88:5 › mobile receiving item rows show readable labels and fit the viewport
+  ✓  12 [desktop-chromium] › e2e/r14-physical-count.spec.ts:14:5 › physical count saves packs, clears entries, recounts and posts once with independent review (6.2s)
+(node:47458) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:47458) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:47458) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  13 [mobile-chromium] › e2e/group-g-readiness-rollout.spec.ts:14:5 › CSV validation uses authenticated same-origin API rather than stale localStorage (1.1s)
+  ✓  14 [mobile-chromium] › e2e/group-g-readiness-rollout.spec.ts:55:5 › scoped staff can submit rollout feedback without viewing global incident data (1.0s)
+  ✓  15 [mobile-chromium] › e2e/item-settings-and-maintenance.spec.ts:29:5 › an existing conversion is edited in place and rejects identical units (1.4s)
+  ✓  16 [mobile-chromium] › e2e/item-settings-and-maintenance.spec.ts:48:5 › policy edits preserve entered values after a failed save and keep a blank maximum (1.2s)
+  ✓  17 [mobile-chromium] › e2e/item-settings-and-maintenance.spec.ts:67:5 › barcode and supplier edits retain the original record identities (1.4s)
+  ✓  18 [mobile-chromium] › e2e/item-settings-and-maintenance.spec.ts:87:5 › maintenance completion requires explicit costs and retains them after a failed save (1.3s)
+  ✓  19 [mobile-chromium] › e2e/phase34-guided-workflows.spec.ts:14:5 › receiving shows choose, count and review steps without posting stock (1.1s)
+  ✓  20 [mobile-chromium] › e2e/phase34-guided-workflows.spec.ts:30:5 › purchasing tabs work with left/right keyboard arrows (797ms)
+  ✓  21 [mobile-chromium] › e2e/phase34-guided-workflows.spec.ts:43:5 › stock modal keeps keyboard focus and restores the previous button (3.2s)
+  ✓  22 [mobile-chromium] › e2e/phase34-guided-workflows.spec.ts:63:5 › a blind count hides live quantities and prevents submitting unsaved changes (855ms)
+  ✓  23 [mobile-chromium] › e2e/phase34-guided-workflows.spec.ts:88:5 › mobile receiving item rows show readable labels and fit the viewport (663ms)
+  ✓  24 [mobile-chromium] › e2e/r14-physical-count.spec.ts:14:5 › physical count saves packs, clears entries, recounts and posts once with independent review (5.5s)
+
+  1 skipped
+  23 passed (39.8s)

@@ -1,0 +1,69 @@
+
+> hidden-oasis-inventory-web@0.1.0 build
+> next build
+
+▲ Next.js 16.4.6 (Turbopack)
+⚠ Warning: Next.js ignored package-lock.json in /Users/caryl because it is outside the current Git repository (<workspace>).
+ To use this directory, set `turbopack.root` in your Next.js config.
+
+✓ Running next.config.mjs took 6ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 295ms
+  Running TypeScript ...
+  Finished TypeScript in 796ms ...
+  Collecting page data using 9 workers ...
+  Generating static pages using 9 workers (0/35) ...
+  Generating static pages using 9 workers (8/35)
+  Generating static pages using 9 workers (17/35)
+  Generating static pages using 9 workers (26/35)
+✓ Generating static pages using 9 workers (35/35) in 194ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ○ /assets
+├ ○ /assets/maintenance
+├ ○ /counts
+├ ƒ /counts/[id]
+├ ○ /dashboard
+├ ○ /fnb
+├ ○ /fnb/menu
+├ ○ /fnb/selling-rules
+├ ○ /fnb/staff-meals
+├ ○ /hotel
+├ ○ /hotel/property
+├ ○ /integrations
+├ ○ /integrations/accounting
+├ ○ /integrations/master-data
+├ ○ /integrations/operations
+├ ○ /integrations/pos
+├ ○ /inventory-operations
+├ ○ /items
+├ ƒ /items/[id]
+├ ○ /locations
+├ ƒ /locations/[id]
+├ ○ /login
+├ ○ /production
+├ ƒ /production/batches/[id]
+├ ƒ /production/recipes/[id]
+├ ○ /purchasing
+├ ƒ /purchasing/orders/[id]
+├ ○ /readiness
+├ ○ /receiving
+├ ○ /reports
+├ ○ /reports/final-assurance
+├ ○ /reports/operations
+├ ○ /rollout
+├ ○ /settings/access-scopes
+├ ○ /settings/classification
+├ ○ /stock
+├ ƒ /stock/documents/[id]
+├ ○ /suppliers
+├ ƒ /suppliers/[id]
+└ ○ /users
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand

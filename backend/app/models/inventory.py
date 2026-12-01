@@ -136,4 +136,24 @@ class CountLine(Base):
     system_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=0)
     counted_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
     note: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    counted_by_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True)
     session: Mapped[CountSession] = relationship(back_populates="lines")
+
+
+class CountException(Base):
+    __tablename__ = "count_exceptions"
+    __table_args__ = (UniqueConstraint("count_session_id", "request_key", name="uq_count_exception_request"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    count_session_id: Mapped[str] = mapped_column(String(36), ForeignKey("count_sessions.id"), index=True)
+    request_key: Mapped[str] = mapped_column(String(80))
+    item_name: Mapped[str] = mapped_column(String(180))
+    category: Mapped[str] = mapped_column(String(120))
+    brand_pack: Mapped[str] = mapped_column(String(180))
+    observed_unit: Mapped[str] = mapped_column(String(80))
+    count_note: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(30), default="pending")
+    resolved_item_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("items.id"), nullable=True)
+    resolution_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_by_user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"))
+    resolved_by_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

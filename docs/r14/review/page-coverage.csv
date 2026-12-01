@@ -1,0 +1,343 @@
+pdf_page,heading,text_characters,candidate_rows,verification
+1,R14 / START HERE / The culinary handbook / Hidden Oasis Resort & Restaurant | Recipe development and seven-day execution,2055,0,source text indexed; quantities remain unverified and unapproved
+2,"R14 / EXECUTION / Seven-day kitchen sprint / Suggested schedule: Day 1–7, flexible dates. Start freezer retention samples as early as possible.",2554,0,source text indexed; quantities remain unverified and unapproved
+3,R14 / RELEASE RULES / How to decide what is ready / Priority system,2003,0,source text indexed; quantities remain unverified and unapproved
+4,R14 / SAFETY / Shared kitchen standards / R13 technical benchmarks retained; local Philippine requirements and supplier directions govern.,2404,0,source text indexed; quantities remain unverified and unapproved
+5,R14 / OVERRIDES / Revision and decision register / Area                        Use this decision,2148,0,source text indexed; quantities remain unverified and unapproved
+6,A37 / R05 / Aglio Olio with Mushrooms / Latest conversation formulation; original source and earlier R01 remain in R13.,2524,18,source text indexed; quantities remain unverified and unapproved
+7,A38 / R01 working candidate / Filipino Spaghetti Bolognese / Eight sauce portions; original Restaurant-Recipe PDFs p. 10 retained as control in handoff.,3106,28,source text indexed; quantities remain unverified and unapproved
+8,"A39 / working candidate / Creamy Carbonara / Original Restaurant-Recipe PDFs p. 9: bacon, cream, evaporated milk, quickmelt, Parmesan and yolk.",2410,17,source text indexed; quantities remain unverified and unapproved
+9,A40 / working candidate / Chicken Alfredo / Filipino creamy garlic Parmesan style; no sliced mushrooms. Dedicated original not confirmed.,2779,23,source text indexed; quantities remain unverified and unapproved
+10,A41 / R05 / Seafood Marinara / Filipino sweet-savory tomato sauce; shucked mussel meat rather than shells.,3366,33,source text indexed; quantities remain unverified and unapproved
+11,"M-BASE / SHARED / Garlic, onions & boneless chicken / M-GAR-01 roasted garlic paste",2270,13,source text indexed; quantities remain unverified and unapproved
+12,M-BEEF-01 / R04 / Shared juicy beef patty / One 1 kg mixture; Junior & Duo use identical 75 g units.,2311,13,source text indexed; quantities remain unverified and unapproved
+13,A42 / R05 / Cheeseburger Junior & Duo / Proposed Junior PHP 125; Duo PHP 215. Same inventory unit for both.,2566,19,source text indexed; quantities remain unverified and unapproved
+14,A43 / R03 / Mushroom Burger Junior & Duo / Proposed Junior PHP 135; Duo PHP 230. Same 75 g patty and 55 g milk bread bun as A42.,3088,26,source text indexed; quantities remain unverified and unapproved
+15,A44 / working candidate / Crispy Chicken Sandwich / Proposed 140 g boneless thigh; historical price PHP 205. Dedicated original unavailable.,2915,26,source text indexed; quantities remain unverified and unapproved
+16,A45 / working candidate / Hotdog Sandwich & pickles / Historical price PHP 125. Keep ingredients simple and use shared bread.,2759,19,source text indexed; quantities remain unverified and unapproved
+17,"M-PIZ-01 / CURRENT / Pizza dough: keep original / Source: Pizza-Dough.pdf, pp. 1–4. Actual refrigerated dough, not normally frozen.",2566,7,source text indexed; quantities remain unverified and unapproved
+18,"M-PIZ-02 / R03 / Filipino tomato sauce & cheese / One mellow, garlicky, slightly sweet tomato sauce for four red pizzas.",3120,20,source text indexed; quantities remain unverified and unapproved
+19,A46–A50 / CURRENT / Pizza portion chart / All weights g; each cell 9-inch / 12-inch. Source control: Pizza-Portions.pdf. Prices historical.,3329,18,source text indexed; quantities remain unverified and unapproved
+20,A46–A50 / SERVICE / Distinct pizza flavors / Hawaiian & Pepperoni,2601,8,source text indexed; quantities remain unverified and unapproved
+21,A51 / R01 / Signature baked cheesecake / Prime Slice Master Cheesecake v6 source; highest-numbered version found. Historical PHP 210/slice.,2623,10,source text indexed; quantities remain unverified and unapproved
+22,S51 / SHARED / Cheesecake & dessert toppings / S51-01 blueberry • 20 g per slice,3093,22,source text indexed; quantities remain unverified and unapproved
+23,A52 / R01 / Brownies à la Mode / Historical PHP 149. New candidate; original dedicated brownie recipe unavailable.,3048,24,source text indexed; quantities remain unverified and unapproved
+24,A53 / R03 SELECTED / Signature Sikwate Lava Cake / Single selected scientifically informed candidate; historical PHP 199. No competing formulas initially.,3079,20,source text indexed; quantities remain unverified and unapproved
+25,"A54 / R01 / Signature garlic rice / Master rice used for plain rice, garlic rice and selected fried rice.",2319,11,source text indexed; quantities remain unverified and unapproved
+26,"A55 / R02 / Signature creamy mashed potatoes / Source: Mashed-Potatoes.pdf (uploaded 1 Dec), 2 pages; original premium approach preserved.",2261,9,source text indexed; quantities remain unverified and unapproved
+27,"M-BRD-01 / R01 / Signature tangzhong milk bread / One dough for buns, rolls, breakfast toast and A56. 500 g flour pilot is recommended.",2580,12,source text indexed; quantities remain unverified and unapproved
+28,"M-BRD-01 / SERVICE / Shaping, baking & toasted buns / Product                             Raw dough                             Bake conventional 175°C",2202,9,source text indexed; quantities remain unverified and unapproved
+29,"A56 / R02 / Cheesy milk bread / Replaces Corn Muffins; proposed PHP 175–195, cost pending.",2444,16,source text indexed; quantities remain unverified and unapproved
+30,R14 / MASTER CONTROL / Shared production and purchasing / Component                       Use / control,2338,0,source text indexed; quantities remain unverified and unapproved
+31,R14 / PRINTABLE / Kitchen trial record / Print or duplicate for each batch. Use one candidate per dish and current kitchen control if available.,1827,0,source text indexed; quantities remain unverified and unapproved
+32,R14 / OPEN ITEMS / What remains after seven days / Open item                          Action / owner,2458,0,source text indexed; quantities remain unverified and unapproved
+33,R12 | PROTEIN ATLAS > / RESORT & RESTAURANT / The culinary,1583,0,source text indexed; quantities remain unverified and unapproved
+34,NAVIGATION / NAVIGATION / Recipe index,2562,0,source text indexed; quantities remain unverified and unapproved
+35,NAVIGATION / NAVIGATION / Recipe index,2472,0,source text indexed; quantities remain unverified and unapproved
+36,SHARED KITCHEN STANDARDS / Food safety standards / Conservative technical benchmark; Philippine requirements govern.,2607,0,source text indexed; quantities remain unverified and unapproved
+37,R12 / ONE-LOOK PROTEIN ATLAS / START HERE / Protein atlas,2272,0,source text indexed; quantities remain unverified and unapproved
+38,R12 / ONE-LOOK PROTEIN ATLAS / SEAFOOD / Q01 / Shrimp,2615,1,source text indexed; quantities remain unverified and unapproved
+39,R12 / ONE-LOOK PROTEIN ATLAS / SEAFOOD / Q02 / Squid,2090,0,source text indexed; quantities remain unverified and unapproved
+40,R12 / ONE-LOOK PROTEIN ATLAS / SEAFOOD / Q03 / Cream dory,2752,0,source text indexed; quantities remain unverified and unapproved
+41,R12 / ONE-LOOK PROTEIN ATLAS / SEAFOOD / Q04 / Bangus,2191,2,source text indexed; quantities remain unverified and unapproved
+42,R12 / ONE-LOOK PROTEIN ATLAS / POULTRY / Q05 / Chicken breast,2196,2,source text indexed; quantities remain unverified and unapproved
+43,R12 / ONE-LOOK PROTEIN ATLAS / POULTRY / Q06 / Boneless chicken thigh,2602,1,source text indexed; quantities remain unverified and unapproved
+44,R12 / ONE-LOOK PROTEIN ATLAS / POULTRY / Q07 / Bone-in chicken,2505,2,source text indexed; quantities remain unverified and unapproved
+45,R12 / ONE-LOOK PROTEIN ATLAS / BEEF & PORK / Q08 / Ground meat,2671,3,source text indexed; quantities remain unverified and unapproved
+46,R12 / ONE-LOOK PROTEIN ATLAS / BEEF / Q09 / Beef chuck & shank,2265,2,source text indexed; quantities remain unverified and unapproved
+47,"R12 / ONE-LOOK PROTEIN ATLAS / PORK / Q10 / Pork shoulder, belly & maskara",2567,2,source text indexed; quantities remain unverified and unapproved
+48,R12 / ONE-LOOK PROTEIN ATLAS / PORK / Q11 / Whole pork pata,1942,0,source text indexed; quantities remain unverified and unapproved
+49,"R12 / ONE-LOOK PROTEIN ATLAS / PROCESSED PROTEINS / Q12 / Ham, sausage & bacon",2783,0,source text indexed; quantities remain unverified and unapproved
+50,"R12 / ONE-LOOK PROTEIN ATLAS / EGGS & DAIRY / Q13 / Eggs, cheese & batters",3047,1,source text indexed; quantities remain unverified and unapproved
+51,"QUICK REFERENCE / 01 / Poultry / Breast, thigh and bone-in cuts are shared purchases, not interchangeable prepared inventory.",2481,4,source text indexed; quantities remain unverified and unapproved
+52,"QUICK REFERENCE / 02 / Beef & pork / Choose connective tissue, fat and cut thickness for the intended cooking method.",2764,2,source text indexed; quantities remain unverified and unapproved
+53,"QUICK REFERENCE / 03 / Seafood / Separate species, sizes and shell-on versus peeled stock; weigh net fish, not ice.",2533,1,source text indexed; quantities remain unverified and unapproved
+54,"QUICK REFERENCE / 04 / Processed proteins & breakfast / Keep eggs and dairy fresh, and use supplier-specific instructions for processed proteins.",2310,1,source text indexed; quantities remain unverified and unapproved
+55,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Master protein,2923,1,source text indexed; quantities remain unverified and unapproved
+56,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Chicken | breast,2809,1,source text indexed; quantities remain unverified and unapproved
+57,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Chicken | boneless,3473,1,source text indexed; quantities remain unverified and unapproved
+58,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Chicken | bone-in,3411,1,source text indexed; quantities remain unverified and unapproved
+59,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Ground meat,3426,1,source text indexed; quantities remain unverified and unapproved
+60,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Beef | braising,2796,1,source text indexed; quantities remain unverified and unapproved
+61,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Pork | shoulder,3391,1,source text indexed; quantities remain unverified and unapproved
+62,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Pork | pata,3158,1,source text indexed; quantities remain unverified and unapproved
+63,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Seafood | squid,3460,1,source text indexed; quantities remain unverified and unapproved
+64,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Seafood | dory,3065,1,source text indexed; quantities remain unverified and unapproved
+65,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Seafood | bangus,3574,1,source text indexed; quantities remain unverified and unapproved
+66,"PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Eggs, dairy",3278,4,source text indexed; quantities remain unverified and unapproved
+67,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Breakfast | |batters,2856,0,source text indexed; quantities remain unverified and unapproved
+68,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Vegetable-only dishes,2138,1,source text indexed; quantities remain unverified and unapproved
+69,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Cut board | poultry / Order these raw cuts by name. Each is processed separately before freezing.,1384,0,source text indexed; quantities remain unverified and unapproved
+70,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Cut board | beef and pork / Choose meat structure for the cooking method rather than purchasing one generic cut.,1387,0,source text indexed; quantities remain unverified and unapproved
+71,PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Cut board | seafood / Use net deglazed weight. Remove reduced-oxygen packaging before thawing.,1315,1,source text indexed; quantities remain unverified and unapproved
+72,"PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / PROTEIN REFERENCE / CUTS • TREATMENT • STORAGE / Receiving, yield",2696,0,source text indexed; quantities remain unverified and unapproved
+73,PROTEIN / HIDDEN  REFERENCE / OASIS         / CUTS,2840,0,source text indexed; quantities remain unverified and unapproved
+74,SHARED KITCHEN STANDARDS / Freezer-to-order system / Shared protocol for all applicable recipes.,2118,0,source text indexed; quantities remain unverified and unapproved
+75,SHARED KITCHEN STANDARDS / SHARED KITCHEN STANDARDS / A29-S01 //master,3172,0,source text indexed; quantities remain unverified and unapproved
+76,SHARED KITCHEN STANDARDS / SHARED KITCHEN STANDARDS / A31-S01 //master,3294,0,source text indexed; quantities remain unverified and unapproved
+77,SHARED KITCHEN STANDARDS / Station setup & ingredient rules / Shared protocol for all applicable recipes.,2895,0,source text indexed; quantities remain unverified and unapproved
+78,SHARED REFERENCE / SHARED REFERENCE / Functional ingredient playbook,2944,0,source text indexed; quantities remain unverified and unapproved
+79,SHARED REFERENCE / SHARED REFERENCE / Production planning,3165,0,source text indexed; quantities remain unverified and unapproved
+80,SHARED REFERENCE / SHARED REFERENCE / Equipment calibration,2930,0,source text indexed; quantities remain unverified and unapproved
+81,SHARED REFERENCE / SHARED REFERENCE / Controlled trial,3158,0,source text indexed; quantities remain unverified and unapproved
+82,VISUAL TECHNIQUE 01 / Freeze and store / Separate the inventory by dish. Do not apply a universal treatment to different cuts.,1491,0,source text indexed; quantities remain unverified and unapproved
+83,VISUAL TECHNIQUE 02 / Thawing and deglazing / Cream dory and shrimp require different handling. Preserve texture without compromising cold-chain control.,1576,0,source text indexed; quantities remain unverified and unapproved
+84,VISUAL TECHNIQUE 03 / Coating and crispness / Keep wet and dry stations distinct. A coating cannot correct an icy center or an underheated fryer.,1572,0,source text indexed; quantities remain unverified and unapproved
+85,"VISUAL TECHNIQUE 04 / Cook, cool and reheat / Temperature records are mandatory. Use a calibrated thin-tip probe and validated equipment settings.",1544,0,source text indexed; quantities remain unverified and unapproved
+86,I / Small plates / APPETIZERS,824,0,source text indexed; quantities remain unverified and unapproved
+87,A01 / 01 / STAFF SERVICE CARD / Calamares / APPETIZERS • PHP 350,2000,0,source text indexed; quantities remain unverified and unapproved
+88,A01 / 02 / BATCH FORMULA / Calamares / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2718,26,source text indexed; quantities remain unverified and unapproved
+89,A01 / 03 / BATCH PRODUCTION & STORAGE / Calamares / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1535,0,source text indexed; quantities remain unverified and unapproved
+90,A01 / 04 / DEVELOPMENT TRIALS / A01 / 04 / DEVELOPMENT TRIALS / Calamares,3655,0,source text indexed; quantities remain unverified and unapproved
+91,A01 / 05 / TRIAL RECORD & APPROVAL / A01 / 05 / TRIAL RECORD & APPROVAL / Calamares,3720,0,source text indexed; quantities remain unverified and unapproved
+92,A02 / 01 / STAFF SERVICE CARD / Lumpiang Shanghai / APPETIZERS • Price: verify current menu,1938,0,source text indexed; quantities remain unverified and unapproved
+93,A02 / 02 / BATCH FORMULA / Lumpiang Shanghai / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2167,15,source text indexed; quantities remain unverified and unapproved
+94,A02 / 03 / BATCH PRODUCTION & STORAGE / Lumpiang Shanghai / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1178,0,source text indexed; quantities remain unverified and unapproved
+95,A02 / 04 / DEVELOPMENT TRIALS / A02 / 04 / DEVELOPMENT TRIALS / Lumpiang Shanghai,2817,0,source text indexed; quantities remain unverified and unapproved
+96,A02 / 05 / TRIAL RECORD & APPROVAL / A02 / 05 / TRIAL RECORD & APPROVAL / Lumpiang Shanghai,3738,0,source text indexed; quantities remain unverified and unapproved
+97,A03 / 01 / STAFF SERVICE CARD / Chicken & Cheese Croquettes / APPETIZERS • Price: verify current menu,1917,0,source text indexed; quantities remain unverified and unapproved
+98,A03 / 02 / BATCH FORMULA / Chicken & Cheese Croquettes / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2171,17,source text indexed; quantities remain unverified and unapproved
+99,A03 / 03 / BATCH PRODUCTION & STORAGE / Chicken & Cheese Croquettes / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1366,0,source text indexed; quantities remain unverified and unapproved
+100,A03 / 04 / DEVELOPMENT TRIALS / A03 / 04 / DEVELOPMENT TRIALS / Chicken &&,2935,0,source text indexed; quantities remain unverified and unapproved
+101,A03 / 05 / TRIAL RECORD & APPROVAL / A03 / 05 / TRIAL RECORD & APPROVAL / Chicken &&,3768,0,source text indexed; quantities remain unverified and unapproved
+102,A04 / 01 / STAFF SERVICE CARD / Loaded Beef Nachos / APPETIZERS • PHP 295,2246,0,source text indexed; quantities remain unverified and unapproved
+103,A04 / 02 / BATCH FORMULA / Loaded Beef Nachos / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3659,31,source text indexed; quantities remain unverified and unapproved
+104,A04 / 03 / BATCH PRODUCTION & STORAGE / Loaded Beef Nachos / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1872,0,source text indexed; quantities remain unverified and unapproved
+105,A04 / 04 / DEVELOPMENT TRIALS / A04 / 04 / DEVELOPMENT TRIALS / Loaded Beef,3159,0,source text indexed; quantities remain unverified and unapproved
+106,A04 / 05 / TRIAL RECORD & APPROVAL / A04 / 05 / TRIAL RECORD & APPROVAL / Loaded Beef,3751,0,source text indexed; quantities remain unverified and unapproved
+107,A05 / 01 / STAFF SERVICE CARD / Mozzarella Sticks / APPETIZERS • PHP 275,1834,0,source text indexed; quantities remain unverified and unapproved
+108,A05 / 02 / BATCH FORMULA / Mozzarella Sticks / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,1967,16,source text indexed; quantities remain unverified and unapproved
+109,A05 / 03 / BATCH PRODUCTION & STORAGE / Mozzarella Sticks / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1226,0,source text indexed; quantities remain unverified and unapproved
+110,A05 / 04 / DEVELOPMENT TRIALS / A05 / 04 / DEVELOPMENT TRIALS / Mozzarella Sticks,2724,0,source text indexed; quantities remain unverified and unapproved
+111,A05 / 05 / TRIAL RECORD & APPROVAL / A05 / 05 / TRIAL RECORD & APPROVAL / Mozzarella Sticks,3738,0,source text indexed; quantities remain unverified and unapproved
+112,A06 / 01 / STAFF SERVICE CARD / French Fries / APPETIZERS • Price: verify current menu,1658,0,source text indexed; quantities remain unverified and unapproved
+113,A06 / 02 / BATCH FORMULA / French Fries / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,948,0,source text indexed; quantities remain unverified and unapproved
+114,A06 / 03 / BATCH PRODUCTION & STORAGE / French Fries / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1002,0,source text indexed; quantities remain unverified and unapproved
+115,A06 / 04 / DEVELOPMENT TRIALS / A06 / 04 / DEVELOPMENT TRIALS / French Fries,2170,0,source text indexed; quantities remain unverified and unapproved
+116,A06 / 05 / TRIAL RECORD & APPROVAL / A06 / 05 / TRIAL RECORD & APPROVAL / French Fries,3727,0,source text indexed; quantities remain unverified and unapproved
+117,II / Morning table / BREAKFAST & SANDWICHES,1051,0,source text indexed; quantities remain unverified and unapproved
+118,A07 / 01 / STAFF SERVICE CARD / Monte Cristo / BREAKFAST & SANDWICHES • Price: verify current menu,1788,0,source text indexed; quantities remain unverified and unapproved
+119,A07 / 02 / BATCH FORMULA / Monte Cristo / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,1114,0,source text indexed; quantities remain unverified and unapproved
+120,A07 / 03 / BATCH PRODUCTION & STORAGE / Monte Cristo / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1236,0,source text indexed; quantities remain unverified and unapproved
+121,A07 / 04 / DEVELOPMENT TRIALS / A07 / 04 / DEVELOPMENT TRIALS / Monte Cristo,2114,0,source text indexed; quantities remain unverified and unapproved
+122,A07 / 05 / TRIAL RECORD & APPROVAL / A07 / 05 / TRIAL RECORD & APPROVAL / Monte Cristo,3727,0,source text indexed; quantities remain unverified and unapproved
+123,A08 / 01 / STAFF SERVICE CARD / Sausage & Cheese Roll / BREAKFAST & SANDWICHES • Price: verify current menu,1719,0,source text indexed; quantities remain unverified and unapproved
+124,A08 / 02 / BATCH FORMULA / Sausage & Cheese Roll / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,1288,10,source text indexed; quantities remain unverified and unapproved
+125,A08 / 03 / BATCH PRODUCTION & STORAGE / Sausage & Cheese Roll / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1249,0,source text indexed; quantities remain unverified and unapproved
+126,A08 / 04 / DEVELOPMENT TRIALS / A08 / 04 / DEVELOPMENT TRIALS / Sausage &&,2165,0,source text indexed; quantities remain unverified and unapproved
+127,A08 / 05 / TRIAL RECORD & APPROVAL / A08 / 05 / TRIAL RECORD & APPROVAL / Sausage &&,3754,0,source text indexed; quantities remain unverified and unapproved
+128,A09 / 01 / STAFF SERVICE CARD / Scrambled Egg Toast / BREAKFAST & SANDWICHES • Price: verify current menu,1711,0,source text indexed; quantities remain unverified and unapproved
+129,A09 / 02 / BATCH FORMULA / Scrambled Egg Toast / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,1402,11,source text indexed; quantities remain unverified and unapproved
+130,A09 / 03 / BATCH PRODUCTION & STORAGE / Scrambled Egg Toast / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1179,0,source text indexed; quantities remain unverified and unapproved
+131,A09 / 04 / DEVELOPMENT TRIALS / A09 / 04 / DEVELOPMENT TRIALS / Scrambled Egg,2250,0,source text indexed; quantities remain unverified and unapproved
+132,A09 / 05 / TRIAL RECORD & APPROVAL / A09 / 05 / TRIAL RECORD & APPROVAL / Scrambled Egg,3756,0,source text indexed; quantities remain unverified and unapproved
+133,A10 / 01 / STAFF SERVICE CARD / Sunshine Toast / BREAKFAST & SANDWICHES • Price: verify current menu,1841,0,source text indexed; quantities remain unverified and unapproved
+134,A10 / 02 / BATCH FORMULA / Sunshine Toast / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,939,0,source text indexed; quantities remain unverified and unapproved
+135,A10 / 03 / BATCH PRODUCTION & STORAGE / Sunshine Toast / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1033,0,source text indexed; quantities remain unverified and unapproved
+136,A10 / 04 / DEVELOPMENT TRIALS / A10 / 04 / DEVELOPMENT TRIALS / Sunshine Toast,2188,0,source text indexed; quantities remain unverified and unapproved
+137,A10 / 05 / TRIAL RECORD & APPROVAL / A10 / 05 / TRIAL RECORD & APPROVAL / Sunshine Toast,3731,0,source text indexed; quantities remain unverified and unapproved
+138,A11 / 01 / STAFF SERVICE CARD / Breakfast Waffles / BREAKFAST & SANDWICHES • Price: verify current menu,1773,0,source text indexed; quantities remain unverified and unapproved
+139,A11 / 02 / BATCH FORMULA / Breakfast Waffles / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,1307,12,source text indexed; quantities remain unverified and unapproved
+140,A11 / 03 / BATCH PRODUCTION & STORAGE / Breakfast Waffles / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1453,0,source text indexed; quantities remain unverified and unapproved
+141,A11 / 04 / DEVELOPMENT TRIALS / A11 / 04 / DEVELOPMENT TRIALS / Breakfast Waffles,2762,0,source text indexed; quantities remain unverified and unapproved
+142,A11 / 05 / TRIAL RECORD & APPROVAL / A11 / 05 / TRIAL RECORD & APPROVAL / Breakfast Waffles,3737,0,source text indexed; quantities remain unverified and unapproved
+143,A12 / 01 / STAFF SERVICE CARD / Classic Pancakes / BREAKFAST & SANDWICHES • Price: verify current menu,1789,0,source text indexed; quantities remain unverified and unapproved
+144,A12 / 02 / BATCH FORMULA / Classic Pancakes / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,1392,11,source text indexed; quantities remain unverified and unapproved
+145,A12 / 03 / BATCH PRODUCTION & STORAGE / Classic Pancakes / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1438,0,source text indexed; quantities remain unverified and unapproved
+146,A12 / 04 / DEVELOPMENT TRIALS / A12 / 04 / DEVELOPMENT TRIALS / Classic Pancakes,3093,0,source text indexed; quantities remain unverified and unapproved
+147,A12 / 05 / TRIAL RECORD & APPROVAL / A12 / 05 / TRIAL RECORD & APPROVAL / Classic Pancakes,3735,0,source text indexed; quantities remain unverified and unapproved
+148,A13 / 01 / STAFF SERVICE CARD / Chicken & Waffles / BREAKFAST & SANDWICHES • PHP 195 (verify),1950,0,source text indexed; quantities remain unverified and unapproved
+149,A13 / 02 / BATCH FORMULA / Chicken & Waffles / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2098,19,source text indexed; quantities remain unverified and unapproved
+150,A13 / 03 / BATCH PRODUCTION & STORAGE / Chicken & Waffles / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1722,0,source text indexed; quantities remain unverified and unapproved
+151,A13 / 04 / DEVELOPMENT TRIALS / A13 / 04 / DEVELOPMENT TRIALS / Chicken &&,2585,0,source text indexed; quantities remain unverified and unapproved
+152,A13 / 05 / TRIAL RECORD & APPROVAL / A13 / 05 / TRIAL RECORD & APPROVAL / Chicken &&,3747,0,source text indexed; quantities remain unverified and unapproved
+153,A14 / 01 / STAFF SERVICE CARD / Cheesy Mushroom Omelette / BREAKFAST & SANDWICHES • Price: verify current menu,1828,0,source text indexed; quantities remain unverified and unapproved
+154,A14 / 02 / BATCH FORMULA / Cheesy Mushroom Omelette / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2179,16,source text indexed; quantities remain unverified and unapproved
+155,A14 / 03 / BATCH PRODUCTION & STORAGE / Cheesy Mushroom Omelette / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1257,0,source text indexed; quantities remain unverified and unapproved
+156,A14 / 04 / DEVELOPMENT TRIALS / A14 / 04 / DEVELOPMENT TRIALS / Cheesy Mushroom,2171,0,source text indexed; quantities remain unverified and unapproved
+157,A14 / 05 / TRIAL RECORD & APPROVAL / A14 / 05 / TRIAL RECORD & APPROVAL / Cheesy Mushroom,3768,0,source text indexed; quantities remain unverified and unapproved
+158,A15 / 01 / STAFF SERVICE CARD / Breakfast Platter / BREAKFAST & SANDWICHES • Price: verify current menu,2069,0,source text indexed; quantities remain unverified and unapproved
+159,A15 / 02 / BATCH FORMULA / Breakfast Platter / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2089,13,source text indexed; quantities remain unverified and unapproved
+160,A15 / 03 / BATCH PRODUCTION & STORAGE / Breakfast Platter / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1306,0,source text indexed; quantities remain unverified and unapproved
+161,A15 / 04 / DEVELOPMENT TRIALS / A15 / 04 / DEVELOPMENT TRIALS / Breakfast Platter,2221,0,source text indexed; quantities remain unverified and unapproved
+162,A15 / 05 / TRIAL RECORD & APPROVAL / A15 / 05 / TRIAL RECORD & APPROVAL / Breakfast Platter,3737,0,source text indexed; quantities remain unverified and unapproved
+163,III / Poultry / CHICKEN,652,0,source text indexed; quantities remain unverified and unapproved
+164,A16 / 01 / STAFF SERVICE CARD / Parmesan Chicken / CHICKEN • PHP 280,2073,0,source text indexed; quantities remain unverified and unapproved
+165,A16 / 02 / BATCH FORMULA / Parmesan Chicken / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3855,34,source text indexed; quantities remain unverified and unapproved
+166,A16 / 02 / BATCH FORMULA / CONTINUED / Parmesan Chicken / All amounts are inputs; trial-only ingredients must be assigned.,385,0,source text indexed; quantities remain unverified and unapproved
+167,A16 / 03 / BATCH PRODUCTION & STORAGE / Parmesan Chicken / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1728,0,source text indexed; quantities remain unverified and unapproved
+168,A16 / 04 / DEVELOPMENT TRIALS / A16 / 04 / DEVELOPMENT TRIALS / Parmesan Chicken,4183,0,source text indexed; quantities remain unverified and unapproved
+169,A16 / 05 / TRIAL RECORD & APPROVAL / A16 / 05 / TRIAL RECORD & APPROVAL / Parmesan Chicken,3735,0,source text indexed; quantities remain unverified and unapproved
+170,A17 / 01 / STAFF SERVICE CARD / Coconut Cream Chicken / CHICKEN • PHP 265,2168,0,source text indexed; quantities remain unverified and unapproved
+171,A17 / 02 / BATCH FORMULA / Coconut Cream Chicken / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3118,31,source text indexed; quantities remain unverified and unapproved
+172,A17 / 03 / BATCH PRODUCTION & STORAGE / Coconut Cream Chicken / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1671,0,source text indexed; quantities remain unverified and unapproved
+173,A17 / 04 / DEVELOPMENT TRIALS / A17 / 04 / DEVELOPMENT TRIALS / Coconut Cream,4226,0,source text indexed; quantities remain unverified and unapproved
+174,A17 / 04 / DEVELOPMENT TRIALS / CONTINUED / Coconut Cream Chicken / A17 / 04 / DEVELOPMENT TRIALS / CONTINUED,1061,0,source text indexed; quantities remain unverified and unapproved
+175,A17 / 05 / TRIAL RECORD & APPROVAL / A17 / 05 / TRIAL RECORD & APPROVAL / Coconut Cream,3760,0,source text indexed; quantities remain unverified and unapproved
+176,A18 / 01 / STAFF SERVICE CARD / Chicken Inasal / CHICKEN • Price: verify current menu,2114,0,source text indexed; quantities remain unverified and unapproved
+177,A18 / 02 / BATCH FORMULA / Chicken Inasal / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3316,44,source text indexed; quantities remain unverified and unapproved
+178,A18 / 02 / BATCH FORMULA / CONTINUED / Chicken Inasal / All amounts are inputs; trial-only ingredients must be assigned.,517,0,source text indexed; quantities remain unverified and unapproved
+179,A18 / 03 / BATCH PRODUCTION & STORAGE / Chicken Inasal / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1523,0,source text indexed; quantities remain unverified and unapproved
+180,A18 / 04 / DEVELOPMENT TRIALS / A18 / 04 / DEVELOPMENT TRIALS / Chicken Inasal,3431,0,source text indexed; quantities remain unverified and unapproved
+181,A18 / 05 / TRIAL RECORD & APPROVAL / A18 / 05 / TRIAL RECORD & APPROVAL / Chicken Inasal,3732,0,source text indexed; quantities remain unverified and unapproved
+182,A19 / 01 / STAFF SERVICE CARD / Signature Fried Chicken / CHICKEN • PHP 225 original; variants verify,2007,0,source text indexed; quantities remain unverified and unapproved
+183,A19 / 02 / BATCH FORMULA / Signature Fried Chicken / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3633,49,source text indexed; quantities remain unverified and unapproved
+184,A19 / 02 / BATCH FORMULA / CONTINUED / Signature Fried Chicken / All amounts are inputs; trial-only ingredients must be assigned.,1303,8,source text indexed; quantities remain unverified and unapproved
+185,A19 / 03 / BATCH PRODUCTION & STORAGE / Signature Fried Chicken / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1556,0,source text indexed; quantities remain unverified and unapproved
+186,A19 / 04 / DEVELOPMENT TRIALS / A19 / 04 / DEVELOPMENT TRIALS / Signature Fried,3317,0,source text indexed; quantities remain unverified and unapproved
+187,A19 / 05 / TRIAL RECORD & APPROVAL / A19 / 05 / TRIAL RECORD & APPROVAL / Signature Fried,3767,0,source text indexed; quantities remain unverified and unapproved
+188,A20 / 01 / STAFF SERVICE CARD / Chicken Wings / CHICKEN • PHP Variant prices: verify,1912,0,source text indexed; quantities remain unverified and unapproved
+189,A20 / 02 / BATCH FORMULA / Chicken Wings / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3330,32,source text indexed; quantities remain unverified and unapproved
+190,A20 / 03 / BATCH PRODUCTION & STORAGE / Chicken Wings / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1391,0,source text indexed; quantities remain unverified and unapproved
+191,A20 / 04 / DEVELOPMENT TRIALS / A20 / 04 / DEVELOPMENT TRIALS / Chicken Wings,2999,0,source text indexed; quantities remain unverified and unapproved
+192,A20 / 05 / TRIAL RECORD & APPROVAL / A20 / 05 / TRIAL RECORD & APPROVAL / Chicken Wings,3729,0,source text indexed; quantities remain unverified and unapproved
+193,IV / From the land / BEEF & PORK,780,0,source text indexed; quantities remain unverified and unapproved
+194,A21 / 01 / STAFF SERVICE CARD / Salisbury Steak / BEEF & PORK • PHP 255,2032,0,source text indexed; quantities remain unverified and unapproved
+195,A21 / 02 / BATCH FORMULA / Salisbury Steak / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3721,44,source text indexed; quantities remain unverified and unapproved
+196,A21 / 03 / BATCH PRODUCTION & STORAGE / Salisbury Steak / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1428,0,source text indexed; quantities remain unverified and unapproved
+197,A21 / 04 / DEVELOPMENT TRIALS / A21 / 04 / DEVELOPMENT TRIALS / Salisbury Steak,2754,0,source text indexed; quantities remain unverified and unapproved
+198,A21 / 05 / TRIAL RECORD & APPROVAL / A21 / 05 / TRIAL RECORD & APPROVAL / Salisbury Steak,3734,0,source text indexed; quantities remain unverified and unapproved
+199,A22 / 01 / STAFF SERVICE CARD / Red Wine Braised Beef / BEEF & PORK • PHP 375,2058,0,source text indexed; quantities remain unverified and unapproved
+200,A22 / 02 / BATCH FORMULA / Red Wine Braised Beef / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3192,37,source text indexed; quantities remain unverified and unapproved
+201,A22 / 03 / BATCH PRODUCTION & STORAGE / Red Wine Braised Beef / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1538,0,source text indexed; quantities remain unverified and unapproved
+202,A22 / 04 / DEVELOPMENT TRIALS / A22 / 04 / DEVELOPMENT TRIALS / Red Wine,2983,0,source text indexed; quantities remain unverified and unapproved
+203,A22 / 05 / TRIAL RECORD & APPROVAL / A22 / 05 / TRIAL RECORD & APPROVAL / Red Wine,3769,0,source text indexed; quantities remain unverified and unapproved
+204,A23 / 01 / STAFF SERVICE CARD / Mushroom Pork Steak / BEEF & PORK • PHP 265,2041,0,source text indexed; quantities remain unverified and unapproved
+205,A23 / 02 / BATCH FORMULA / Mushroom Pork Steak / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3469,44,source text indexed; quantities remain unverified and unapproved
+206,A23 / 03 / BATCH PRODUCTION & STORAGE / Mushroom Pork Steak / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1424,0,source text indexed; quantities remain unverified and unapproved
+207,A23 / 04 / DEVELOPMENT TRIALS / A23 / 04 / DEVELOPMENT TRIALS / Mushroom Pork,2998,0,source text indexed; quantities remain unverified and unapproved
+208,A23 / 05 / TRIAL RECORD & APPROVAL / A23 / 05 / TRIAL RECORD & APPROVAL / Mushroom Pork,3756,0,source text indexed; quantities remain unverified and unapproved
+209,A24 / 01 / STAFF SERVICE CARD / Pork Sisig / BEEF & PORK • PHP 225,2038,0,source text indexed; quantities remain unverified and unapproved
+210,A24 / 02 / BATCH FORMULA / Pork Sisig / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2425,28,source text indexed; quantities remain unverified and unapproved
+211,A24 / 03 / BATCH PRODUCTION & STORAGE / Pork Sisig / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1366,0,source text indexed; quantities remain unverified and unapproved
+212,A24 / 04 / DEVELOPMENT TRIALS / A24 / 04 / DEVELOPMENT TRIALS / Pork Sisig,2666,0,source text indexed; quantities remain unverified and unapproved
+213,A24 / 05 / TRIAL RECORD & APPROVAL / A24 / 05 / TRIAL RECORD & APPROVAL / Pork Sisig,3723,0,source text indexed; quantities remain unverified and unapproved
+214,A25 / 01 / STAFF SERVICE CARD / Grilled Liempo / BEEF & PORK • PHP 220 meal / 650 platter,2003,0,source text indexed; quantities remain unverified and unapproved
+215,A25 / 02 / BATCH FORMULA / Grilled Liempo / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3164,48,source text indexed; quantities remain unverified and unapproved
+216,A25 / 02 / BATCH FORMULA / CONTINUED / Grilled Liempo / All amounts are inputs; trial-only ingredients must be assigned.,406,2,source text indexed; quantities remain unverified and unapproved
+217,A25 / 03 / BATCH PRODUCTION & STORAGE / Grilled Liempo / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1451,0,source text indexed; quantities remain unverified and unapproved
+218,A25 / 04 / DEVELOPMENT TRIALS / A25 / 04 / DEVELOPMENT TRIALS / Grilled Liempo,2487,0,source text indexed; quantities remain unverified and unapproved
+219,A25 / 05 / TRIAL RECORD & APPROVAL / A25 / 05 / TRIAL RECORD & APPROVAL / Grilled Liempo,3731,0,source text indexed; quantities remain unverified and unapproved
+220,A26 / 01 / STAFF SERVICE CARD / Bulalo / BEEF & PORK • Price: verify current menu,2034,0,source text indexed; quantities remain unverified and unapproved
+221,A26 / 02 / BATCH FORMULA / Bulalo / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2836,34,source text indexed; quantities remain unverified and unapproved
+222,A26 / 03 / BATCH PRODUCTION & STORAGE / Bulalo / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1406,0,source text indexed; quantities remain unverified and unapproved
+223,A26 / 04 / DEVELOPMENT TRIALS / A26 / 04 / DEVELOPMENT TRIALS / Bulalo,2743,0,source text indexed; quantities remain unverified and unapproved
+224,A26 / 05 / TRIAL RECORD & APPROVAL / A26 / 05 / TRIAL RECORD & APPROVAL / Bulalo,3714,0,source text indexed; quantities remain unverified and unapproved
+225,A27 / 01 / STAFF SERVICE CARD / Crispy Pata / BEEF & PORK • Price: verify current menu,2031,0,source text indexed; quantities remain unverified and unapproved
+226,A27 / 02 / BATCH FORMULA / Crispy Pata / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3039,28,source text indexed; quantities remain unverified and unapproved
+227,A27 / 03 / BATCH PRODUCTION & STORAGE / Crispy Pata / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1528,0,source text indexed; quantities remain unverified and unapproved
+228,A27 / 04 / DEVELOPMENT TRIALS / A27 / 04 / DEVELOPMENT TRIALS / Crispy Pata,2645,0,source text indexed; quantities remain unverified and unapproved
+229,A27 / 05 / TRIAL RECORD & APPROVAL / A27 / 05 / TRIAL RECORD & APPROVAL / Crispy Pata,3725,0,source text indexed; quantities remain unverified and unapproved
+230,V / From the sea / SEAFOOD,877,0,source text indexed; quantities remain unverified and unapproved
+231,A28 / 01 / STAFF SERVICE CARD / Grilled Whole Boneless Bangus / SEAFOOD • Price: verify current menu,1967,0,source text indexed; quantities remain unverified and unapproved
+232,A28 / 02 / BATCH FORMULA / Grilled Whole Boneless Bangus / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3059,31,source text indexed; quantities remain unverified and unapproved
+233,A28 / 03 / BATCH PRODUCTION & STORAGE / Grilled Whole Boneless Bangus / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1233,0,source text indexed; quantities remain unverified and unapproved
+234,A28 / 04 / DEVELOPMENT TRIALS / A28 / 04 / DEVELOPMENT TRIALS / Grilled Whole,2682,0,source text indexed; quantities remain unverified and unapproved
+235,A28 / 05 / TRIAL RECORD & APPROVAL / A28 / 05 / TRIAL RECORD & APPROVAL / Grilled Whole,3777,0,source text indexed; quantities remain unverified and unapproved
+236,A29 / 01 / STAFF SERVICE CARD / Seafood Fried Rice / SEAFOOD • PHP 449,2047,0,source text indexed; quantities remain unverified and unapproved
+237,A29 / 02 / BATCH FORMULA / Seafood Fried Rice / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2922,37,source text indexed; quantities remain unverified and unapproved
+238,A29 / 03 / BATCH PRODUCTION & STORAGE / Seafood Fried Rice / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1663,0,source text indexed; quantities remain unverified and unapproved
+239,A29 / 04 / DEVELOPMENT TRIALS / A29 / 04 / DEVELOPMENT TRIALS / Seafood Fried,2744,0,source text indexed; quantities remain unverified and unapproved
+240,A29 / 05 / TRIAL RECORD & APPROVAL / A29 / 05 / TRIAL RECORD & APPROVAL / Seafood Fried,3754,0,source text indexed; quantities remain unverified and unapproved
+241,A30 / 01 / STAFF SERVICE CARD / Creamy Garlic Butter Shrimp / SEAFOOD • PHP 265,2153,0,source text indexed; quantities remain unverified and unapproved
+242,A30 / 02 / BATCH FORMULA / Creamy Garlic Butter Shrimp / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2365,20,source text indexed; quantities remain unverified and unapproved
+243,A30 / 03 / BATCH PRODUCTION & STORAGE / Creamy Garlic Butter Shrimp / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1439,0,source text indexed; quantities remain unverified and unapproved
+244,A30 / 04 / DEVELOPMENT TRIALS / A30 / 04 / DEVELOPMENT TRIALS / Creamy Garlic,2770,0,source text indexed; quantities remain unverified and unapproved
+245,A30 / 05 / TRIAL RECORD & APPROVAL / A30 / 05 / TRIAL RECORD & APPROVAL / Creamy Garlic,3774,0,source text indexed; quantities remain unverified and unapproved
+246,A31 / 01 / STAFF SERVICE CARD / Sweet & Sour Fish Fillet / SEAFOOD • PHP 195,2194,0,source text indexed; quantities remain unverified and unapproved
+247,A31 / 02 / BATCH FORMULA / Sweet & Sour Fish Fillet / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3890,41,source text indexed; quantities remain unverified and unapproved
+248,A31 / 02 / BATCH FORMULA / CONTINUED / Sweet & Sour Fish Fillet / All amounts are inputs; trial-only ingredients must be assigned.,477,0,source text indexed; quantities remain unverified and unapproved
+249,A31 / 03 / BATCH PRODUCTION & STORAGE / Sweet & Sour Fish Fillet / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1523,0,source text indexed; quantities remain unverified and unapproved
+250,A31 / 04 / DEVELOPMENT TRIALS / A31 / 04 / DEVELOPMENT TRIALS / Sweet &&Sour,3735,0,source text indexed; quantities remain unverified and unapproved
+251,A31 / 05 / TRIAL RECORD & APPROVAL / A31 / 05 / TRIAL RECORD & APPROVAL / Sweet &&Sour,3768,0,source text indexed; quantities remain unverified and unapproved
+252,A32 / 01 / STAFF SERVICE CARD / Fish & Chips / SEAFOOD • PHP 195,2078,0,source text indexed; quantities remain unverified and unapproved
+253,A32 / 02 / BATCH FORMULA / Fish & Chips / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,4008,44,source text indexed; quantities remain unverified and unapproved
+254,A32 / 02 / BATCH FORMULA / CONTINUED / Fish & Chips / All amounts are inputs; trial-only ingredients must be assigned.,1132,8,source text indexed; quantities remain unverified and unapproved
+255,A32 / 03 / BATCH PRODUCTION & STORAGE / Fish & Chips / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1498,0,source text indexed; quantities remain unverified and unapproved
+256,A32 / 04 / DEVELOPMENT TRIALS / A32 / 04 / DEVELOPMENT TRIALS / Fish &&Chips,3851,0,source text indexed; quantities remain unverified and unapproved
+257,A32 / 05 / TRIAL RECORD & APPROVAL / A32 / 05 / TRIAL RECORD & APPROVAL / Fish &&Chips,3727,0,source text indexed; quantities remain unverified and unapproved
+258,A33 / 01 / STAFF SERVICE CARD / Spanish-Style Bangus / SEAFOOD • PHP 195,2174,0,source text indexed; quantities remain unverified and unapproved
+259,A33 / 02 / BATCH FORMULA / Spanish-Style Bangus / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2505,31,source text indexed; quantities remain unverified and unapproved
+260,A33 / 03 / BATCH PRODUCTION & STORAGE / Spanish-Style Bangus / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1751,0,source text indexed; quantities remain unverified and unapproved
+261,A33 / 04 / DEVELOPMENT TRIALS / A33 / 04 / DEVELOPMENT TRIALS / Spanish-Style Bangus,2924,0,source text indexed; quantities remain unverified and unapproved
+262,A33 / 05 / TRIAL RECORD & APPROVAL / A33 / 05 / TRIAL RECORD & APPROVAL / Spanish-Style Bangus,3744,0,source text indexed; quantities remain unverified and unapproved
+263,VI / Garden table / SALADS,528,0,source text indexed; quantities remain unverified and unapproved
+264,A34 / 01 / STAFF SERVICE CARD / Chicken Caesar Salad / SALADS • PHP 255,2291,0,source text indexed; quantities remain unverified and unapproved
+265,A34 / 02 / BATCH FORMULA / Chicken Caesar Salad / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3198,49,source text indexed; quantities remain unverified and unapproved
+266,A34 / 02 / BATCH FORMULA / CONTINUED / Chicken Caesar Salad / All amounts are inputs; trial-only ingredients must be assigned.,887,11,source text indexed; quantities remain unverified and unapproved
+267,A34 / 03 / BATCH PRODUCTION & STORAGE / Chicken Caesar Salad / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1702,0,source text indexed; quantities remain unverified and unapproved
+268,A34 / 04 / DEVELOPMENT TRIALS / A34 / 04 / DEVELOPMENT TRIALS / Chicken Caesar,3841,0,source text indexed; quantities remain unverified and unapproved
+269,A34 / 05 / TRIAL RECORD & APPROVAL / A34 / 05 / TRIAL RECORD & APPROVAL / Chicken Caesar,3760,0,source text indexed; quantities remain unverified and unapproved
+270,A35 / 01 / STAFF SERVICE CARD / Garden Salad / SALADS • PHP 215,1950,0,source text indexed; quantities remain unverified and unapproved
+271,A35 / 02 / BATCH FORMULA / Garden Salad / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,2158,25,source text indexed; quantities remain unverified and unapproved
+272,A35 / 03 / BATCH PRODUCTION & STORAGE / Garden Salad / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1153,0,source text indexed; quantities remain unverified and unapproved
+273,A35 / 04 / DEVELOPMENT TRIALS / A35 / 04 / DEVELOPMENT TRIALS / Garden Salad,2636,0,source text indexed; quantities remain unverified and unapproved
+274,A35 / 05 / TRIAL RECORD & APPROVAL / A35 / 05 / TRIAL RECORD & APPROVAL / Garden Salad,3727,0,source text indexed; quantities remain unverified and unapproved
+275,A36 / 01 / STAFF SERVICE CARD / Oasis Signature Salad / SALADS • PHP 285 proposed,2471,0,source text indexed; quantities remain unverified and unapproved
+276,A36 / 02 / BATCH FORMULA / Oasis Signature Salad / Weights in grams unless stated. Use one assigned trial arm only; weigh actual cooked yield and coating pickup.,3568,42,source text indexed; quantities remain unverified and unapproved
+277,A36 / 02 / BATCH FORMULA / CONTINUED / Oasis Signature Salad / All amounts are inputs; trial-only ingredients must be assigned.,1105,4,source text indexed; quantities remain unverified and unapproved
+278,A36 / 03 / BATCH PRODUCTION & STORAGE / Oasis Signature Salad / Follow the current assigned formulation. Timings are initial trials; confirm measured temperature and yield.,1941,0,source text indexed; quantities remain unverified and unapproved
+279,A36 / 04 / DEVELOPMENT TRIALS / A36 / 04 / DEVELOPMENT TRIALS / Oasis Signature,4007,0,source text indexed; quantities remain unverified and unapproved
+280,A36 / 05 / TRIAL RECORD & APPROVAL / A36 / 05 / TRIAL RECORD & APPROVAL / Oasis Signature,3763,0,source text indexed; quantities remain unverified and unapproved
+281,R13 / PROPOSED KITCHEN TRIAL / A37 / 01 / STAFF SERVICE CARD / Aglio e Olio with Mushrooms,2411,0,source text indexed; quantities remain unverified and unapproved
+282,R13 / PROPOSED KITCHEN TRIAL / A37 / 02 / SOURCE & CONTROL / Aglio e Olio with Mushrooms,2406,0,source text indexed; quantities remain unverified and unapproved
+283,R13 / PROPOSED KITCHEN TRIAL / A37 / 03 / FORMULA & PROCUREMENT / Aglio e Olio with Mushrooms,2728,0,source text indexed; quantities remain unverified and unapproved
+284,R13 / PROPOSED KITCHEN TRIAL / A37 / 04 / PRODUCTION & COLD CHAIN / Aglio e Olio with Mushrooms,2643,0,source text indexed; quantities remain unverified and unapproved
+285,"R13 / PROPOSED KITCHEN TRIAL / A37 / 05 / MUSHROOMS, GARLIC & SERVICE / Aglio e Olio with Mushrooms",2634,0,source text indexed; quantities remain unverified and unapproved
+286,R13 / PROPOSED KITCHEN TRIAL / A37 / 06 / CONTROLLED DEVELOPMENT / Aglio e Olio with Mushrooms,2647,0,source text indexed; quantities remain unverified and unapproved
+287,R13 / PROPOSED KITCHEN TRIAL / A37 / 07 / SCIENTIFIC CONFIDENCE / Aglio e Olio with Mushrooms,2959,0,source text indexed; quantities remain unverified and unapproved
+288,R13 / PROPOSED KITCHEN TRIAL / A37 / 08 / STORAGE TRIAL & APPROVAL / Aglio e Olio with Mushrooms,2838,0,source text indexed; quantities remain unverified and unapproved
+289,MASTER WORKSHEETS / MASTER WORKSHEETS / Yield &&food,3290,0,source text indexed; quantities remain unverified and unapproved
+290,MASTER WORKSHEETS / MASTER WORKSHEETS / Master approval tracker,2935,0,source text indexed; quantities remain unverified and unapproved
+291,MASTER WORKSHEETS / CONTINUED / MASTER WORKSHEETS / CONTINUED / Master approval tracker,2561,0,source text indexed; quantities remain unverified and unapproved
+292,SHARED REFERENCE / SHARED REFERENCE / Allergen and cross-contact matrix,2617,0,source text indexed; quantities remain unverified and unapproved
+293,SHARED REFERENCE / CONTINUED / SHARED REFERENCE / CONTINUED / Allergen and cross-contact matrix,2561,0,source text indexed; quantities remain unverified and unapproved
+294,REFERENCE / REFERENCE / Source register,3349,0,source text indexed; quantities remain unverified and unapproved
+295,R09 / READ FIRST / READ FIRST / How to read scientific confidence,3419,0,source text indexed; quantities remain unverified and unapproved
+296,A01 / EVIDENCE REGISTER / Calamares / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2364,0,source text indexed; quantities remain unverified and unapproved
+297,A02 / EVIDENCE REGISTER / Lumpiang Shanghai / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1806,0,source text indexed; quantities remain unverified and unapproved
+298,A03 / EVIDENCE REGISTER / Chicken & Cheese Croquettes / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2108,0,source text indexed; quantities remain unverified and unapproved
+299,A04 / EVIDENCE REGISTER / Loaded Beef Nachos / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1989,0,source text indexed; quantities remain unverified and unapproved
+300,A05 / EVIDENCE REGISTER / Mozzarella Sticks / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1711,0,source text indexed; quantities remain unverified and unapproved
+301,A06 / EVIDENCE REGISTER / French Fries / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1622,0,source text indexed; quantities remain unverified and unapproved
+302,A07 / EVIDENCE REGISTER / Monte Cristo / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1439,0,source text indexed; quantities remain unverified and unapproved
+303,A08 / EVIDENCE REGISTER / Sausage & Cheese Roll / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1482,0,source text indexed; quantities remain unverified and unapproved
+304,A09 / EVIDENCE REGISTER / Scrambled Egg Toast / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1501,0,source text indexed; quantities remain unverified and unapproved
+305,A10 / EVIDENCE REGISTER / Sunshine Toast / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1564,0,source text indexed; quantities remain unverified and unapproved
+306,A11 / EVIDENCE REGISTER / Breakfast Waffles / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1867,0,source text indexed; quantities remain unverified and unapproved
+307,A12 / EVIDENCE REGISTER / Classic Pancakes / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1801,0,source text indexed; quantities remain unverified and unapproved
+308,A13 / EVIDENCE REGISTER / Chicken & Waffles / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1843,0,source text indexed; quantities remain unverified and unapproved
+309,A14 / EVIDENCE REGISTER / Cheesy Mushroom Omelette / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1468,0,source text indexed; quantities remain unverified and unapproved
+310,A15 / EVIDENCE REGISTER / Breakfast Platter / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1471,0,source text indexed; quantities remain unverified and unapproved
+311,A16 / EVIDENCE REGISTER / Parmesan Chicken / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1805,0,source text indexed; quantities remain unverified and unapproved
+312,A17 / EVIDENCE REGISTER / Coconut Cream Chicken / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2032,0,source text indexed; quantities remain unverified and unapproved
+313,A18 / EVIDENCE REGISTER / Chicken Inasal / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1835,0,source text indexed; quantities remain unverified and unapproved
+314,A19 / EVIDENCE REGISTER / Signature Fried Chicken / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2108,0,source text indexed; quantities remain unverified and unapproved
+315,A20 / EVIDENCE REGISTER / Chicken Wings / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1736,0,source text indexed; quantities remain unverified and unapproved
+316,A21 / EVIDENCE REGISTER / Salisbury Steak / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2011,0,source text indexed; quantities remain unverified and unapproved
+317,A22 / EVIDENCE REGISTER / Red Wine Braised Beef / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1997,0,source text indexed; quantities remain unverified and unapproved
+318,A23 / EVIDENCE REGISTER / Mushroom Pork Steak / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2074,0,source text indexed; quantities remain unverified and unapproved
+319,A24 / EVIDENCE REGISTER / Pork Sisig / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1785,0,source text indexed; quantities remain unverified and unapproved
+320,A25 / EVIDENCE REGISTER / Grilled Liempo / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1804,0,source text indexed; quantities remain unverified and unapproved
+321,A26 / EVIDENCE REGISTER / Bulalo / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1849,0,source text indexed; quantities remain unverified and unapproved
+322,A27 / EVIDENCE REGISTER / Crispy Pata / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1919,0,source text indexed; quantities remain unverified and unapproved
+323,A28 / EVIDENCE REGISTER / Grilled Whole Boneless Bangus / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1846,0,source text indexed; quantities remain unverified and unapproved
+324,A29 / EVIDENCE REGISTER / Seafood Fried Rice / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1870,0,source text indexed; quantities remain unverified and unapproved
+325,A30 / EVIDENCE REGISTER / Creamy Garlic Butter Shrimp / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1998,0,source text indexed; quantities remain unverified and unapproved
+326,A31 / EVIDENCE REGISTER / Sweet & Sour Fish Fillet / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2265,0,source text indexed; quantities remain unverified and unapproved
+327,A32 / EVIDENCE REGISTER / Fish & Chips / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2170,0,source text indexed; quantities remain unverified and unapproved
+328,A33 / EVIDENCE REGISTER / Spanish-Style Bangus / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1904,0,source text indexed; quantities remain unverified and unapproved
+329,A34 / EVIDENCE REGISTER / Chicken Caesar Salad / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2298,0,source text indexed; quantities remain unverified and unapproved
+330,A35 / EVIDENCE REGISTER / Garden Salad / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,1704,0,source text indexed; quantities remain unverified and unapproved
+331,A36 / EVIDENCE REGISTER / Oasis Signature Salad / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2360,0,source text indexed; quantities remain unverified and unapproved
+332,A29-S01 / EVIDENCE REGISTER / Master shrimp treatments / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2352,0,source text indexed; quantities remain unverified and unapproved
+333,A31-S01 / EVIDENCE REGISTER / Master cream dory treatments / Ratings = mechanism / transfer. Read alongside the existing development-trial quantities. Source identifiers resolve in,2640,0,source text indexed; quantities remain unverified and unapproved
+334,R09 / SOURCE / SOURCE        REGISTER / REGISTER,2972,0,source text indexed; quantities remain unverified and unapproved
+335,R09 / SOURCE / SOURCE        REGISTER / REGISTER,2990,0,source text indexed; quantities remain unverified and unapproved
+336,R09 / SOURCE / SOURCE        REGISTER / REGISTER,3200,0,source text indexed; quantities remain unverified and unapproved
+337,I. FORMULA / o 60% Pizza (00) Flour / o 40% Bread Flour,750,0,source text indexed; quantities remain unverified and unapproved
+338,IV. FULL SOP / DAY 1 – MORNING / 1. Autolyse (20–30 min),935,0,source text indexed; quantities remain unverified and unapproved
+339,5. Bulk Ferment (Cold) / o      Transfer dough as ONE large mass into a container / o      Lightly oil top,703,0,source text indexed; quantities remain unverified and unapproved
+340,V. DOUGH ROTATION POLICY / o Warm once per day only / o If unused → fridge → next day dough,411,0,source text indexed; quantities remain unverified and unapproved
+341,MASHED POTATOES / Yield / • 1 kg raw potatoes → ~4–5 portions (180 g per portion),862,0,source text indexed; quantities remain unverified and unapproved
+342,3. Pass Through Fine Mesh Sieve / •    Push riced potatoes gently through a fine mesh sieve / •    Use a bench scraper or spatula,646,0,source text indexed; quantities remain unverified and unapproved

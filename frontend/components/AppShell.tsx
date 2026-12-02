@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ScrollableRegionA11y } from "./ScrollableRegionA11y";
 import { usePathname } from "next/navigation";
-import { MouseEvent, ReactNode, useEffect, useMemo, useState } from "react";
+import { MouseEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthenticatedUserMenu } from "./AuthenticatedUserMenu";
 import { GlobalSearch } from "./GlobalSearch";
 import { HelpPanel } from "./HelpPanel";
@@ -64,18 +64,48 @@ function Icon({name}:{name:IconName}){
  return <svg {...common}>{paths[name]}</svg>;
 }
 
+const SIDEBAR_PREFERENCE = "hidden-oasis:sidebar-collapsed";
+let rememberedSidebarCollapsed = false;
+let sidebarStorageAvailable = true;
+
+function readSidebarPreference() {
+ if(!sidebarStorageAvailable)return rememberedSidebarCollapsed;
+ try { return window.localStorage.getItem(SIDEBAR_PREFERENCE) === "true"; }
+ catch { sidebarStorageAvailable=false;return rememberedSidebarCollapsed; }
+}
+
 function AppShellContent({title,children,description}:{title:string;children:ReactNode;description?:string}){
- const pathname=usePathname();const[open,setOpen]=useState(false);const[collapsed,setCollapsed]=useState(false);const[scope,setScope]=useState(cachedWorkspaceBehavior);const[navigating,setNavigating]=useState(false);const{loading,canAccessModule}=useSession();
+ const pathname=usePathname();const[open,setOpen]=useState(false);const[collapsed,setCollapsed]=useState(()=>rememberedSidebarCollapsed);const[scope,setScope]=useState(cachedWorkspaceBehavior);const[navigating,setNavigating]=useState(false);const{loading,canAccessModule}=useSession();
+ const mobileMenuRef=useRef<HTMLButtonElement>(null);
+ const closeMobile=useCallback(()=>{setOpen(false);mobileMenuRef.current?.focus()},[]);
+ function toggleDesktop(){const next=!collapsed;rememberedSidebarCollapsed=next;setCollapsed(next);try{window.localStorage.setItem(SIDEBAR_PREFERENCE,String(next))}catch{sidebarStorageAvailable=false}}
+ useEffect(()=>{
+  const sync=()=>{const value=readSidebarPreference();rememberedSidebarCollapsed=value;setCollapsed(value)};
+  sync();
+  const onStorage=(event:StorageEvent)=>{if(event.key===SIDEBAR_PREFERENCE||event.key===null)sync()};
+  window.addEventListener("storage",onStorage);
+  return()=>window.removeEventListener("storage",onStorage);
+ },[]);
+ useEffect(()=>{
+  if(!open)return;
+  const before=document.body.style.overflow;document.body.style.overflow="hidden";
+  const onEscape=(event:KeyboardEvent)=>{if(event.key==="Escape"){event.preventDefault();closeMobile()}};
+  const desktop=window.matchMedia("(min-width: 901px)");
+  const onDesktop=()=>{if(desktop.matches)setOpen(false)};
+  desktop.addEventListener("change",onDesktop);
+  window.addEventListener("keydown",onEscape);
+  return()=>{document.body.style.overflow=before;window.removeEventListener("keydown",onEscape);desktop.removeEventListener("change",onDesktop)};
+ },[open,closeMobile]);
  useEffect(()=>{setScope(readWorkspaceBehavior())},[]);
  useEffect(()=>{setScope(cachedWorkspaceBehavior());setNavigating(false);setOpen(false)},[pathname]);
  useEffect(()=>{const listener=(event:Event)=>{const detail=(event as CustomEvent<{behavior:string;pending?:boolean}>).detail;if(detail?.pending){setNavigating(true);return}setScope(detail?.behavior||"all");setNavigating(false)};window.addEventListener("hidden-oasis:workspace-change",listener);return()=>window.removeEventListener("hidden-oasis:workspace-change",listener)},[]);
  const visibleGroups=useMemo(()=>{const seen=new Set<string>();return groups.map(group=>({...group,items:group.items.filter(item=>{const visible=(!item.scopes||item.scopes.includes(scope))&&(loading||canAccessModule(item.module));if(!visible||seen.has(item.href))return false;seen.add(item.href);return true})})).filter(group=>group.items.length)},[scope,loading,canAccessModule]);
  const allItems=groups.flatMap(group=>group.items),matchingItems=allItems.filter(item=>pathname===item.href||pathname.startsWith(`${item.href}/`)).sort((a,b)=>b.href.length-a.href.length),currentItem=matchingItems[0],activeHref=currentItem?.href,routeDenied=!loading&&currentItem&&!canAccessModule(currentItem.module),scopeLabel=scope==="fnb"?"F&B workspace":scope==="hotel"?"Hotel workspace":scope==="assets"?"Assets & Property":"All Operations";
  function navigate(event:MouseEvent<HTMLAnchorElement>,href:string){setOpen(false);if(pathname===href){event.preventDefault();return}setNavigating(true)}
- return <div className={`app-shell ${collapsed?"sidebar-collapsed":""} ${navigating?"is-navigating":""}`}><a className="skip-link" href="#main-content">Skip to main content</a><div className={`mobile-scrim ${open?"is-open":""}`} onClick={()=>setOpen(false)} aria-hidden="true"/><aside className={`sidebar ${open?"is-open":""}`} aria-label="Primary navigation"><div className="brand-block"><div className="brand-mark" aria-hidden="true">HO</div><div className="brand-copy"><div className="brand-name">Hidden Oasis</div><div className="brand-subtitle">{scopeLabel}</div></div></div><nav className="nav" aria-label="Application modules">{visibleGroups.map((group,index)=>{
- const links=group.items.map(item=>{const active=activeHref===item.href;return <Link className={`nav-link ${active?"active":""}`} aria-current={active?"page":undefined} title={collapsed?item.label:undefined} key={item.href} href={item.href} onClick={event=>navigate(event,item.href)}><Icon name={item.icon}/><span>{item.label}</span></Link>});
+ return <div className={`app-shell ${collapsed?"sidebar-collapsed":""} ${navigating?"is-navigating":""}`}><a className="skip-link" href="#main-content">Skip to main content</a><div className={`mobile-scrim ${open?"is-open":""}`} onClick={closeMobile} aria-hidden="true"/><aside id="app-navigation" className={`sidebar ${open?"is-open":""}`} aria-label="Primary navigation"><div className="brand-block"><div className="brand-mark" aria-hidden="true">HO</div><div className="brand-copy"><div className="brand-name">Hidden Oasis</div><div className="brand-subtitle">{scopeLabel}</div></div><button className="sidebar-close-button" type="button" onClick={closeMobile} aria-label="Close navigation" title="Close navigation"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav className="nav" aria-label="Application modules">{visibleGroups.map((group,index)=>{
+ const links=group.items.map(item=>{const active=activeHref===item.href;return <Link className={`nav-link ${active?"active":""}`} aria-current={active?"page":undefined} aria-label={item.label} title={collapsed?item.label:undefined} key={item.href} href={item.href} onClick={event=>navigate(event,item.href)}><Icon name={item.icon}/><span>{item.label}</span></Link>});
  return index===0?<div className="nav-group" key={group.label}><div className="nav-label">Workspace</div>{links}</div>:<details className="nav-section" key={group.label} open={collapsed||group.items.some(item=>item.href===activeHref)}><summary className="nav-section-label">{group.label.replace(" tools","")}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></summary><div className="nav-group">{links}</div></details>;
-})}</nav><div className="sidebar-footer"><SystemHealth/></div></aside><main data-page={pathname} className="main-area" id="main-content" tabIndex={-1} aria-busy={navigating}><header className="app-header"><div className="header-left"><button className="menu-button" type="button" onClick={()=>setOpen(true)} aria-label="Open navigation" aria-expanded={open}><span/><span/><span/></button><button className="desktop-menu-button" type="button" onClick={()=>setCollapsed(value=>!value)} aria-label={collapsed?"Expand navigation":"Collapse navigation"} aria-pressed={collapsed}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><GlobalSearch/></div><div className="header-actions"><WorkspaceSwitcher/><NotificationCenter/><HelpPanel/><AuthenticatedUserMenu/></div></header><div className="page-heading-bar"><div className="page-heading"><div className="page-title-icon"><Icon name={currentItem?.icon||"box"}/></div><div><div className="page-kicker">{scopeLabel}</div><h1>{title}</h1>{description?<p>{description}</p>:null}</div></div></div><div className="page-content">{routeDenied?<section className="card access-denied" role="alert"><div className="access-denied__icon" aria-hidden="true">!</div><h2>Access restricted</h2><p>Your current role does not include access to this module.</p><Link className="primary compact" href="/dashboard">Return to dashboard</Link></section>:children}</div></main><ScrollableRegionA11y/></div>;
+})}</nav><div className="sidebar-footer"><SystemHealth/></div></aside><main data-page={pathname} className="main-area" id="main-content" tabIndex={-1} aria-busy={navigating}><header className="app-header"><div className="header-left"><button ref={mobileMenuRef} className="menu-button" type="button" onClick={()=>open?closeMobile():setOpen(true)} aria-label="Open navigation" aria-controls="app-navigation" aria-expanded={open}><span/><span/><span/></button><button className="desktop-menu-button" type="button" onClick={toggleDesktop} aria-label={collapsed?"Expand navigation":"Collapse navigation"} title={collapsed?"Expand navigation":"Collapse navigation"} aria-controls="app-navigation" aria-expanded={!collapsed}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d={collapsed?"m13 8 4 4-4 4":"m16 8-4 4 4 4"}/></svg></button><GlobalSearch/></div><div className="header-actions"><WorkspaceSwitcher/><NotificationCenter/><HelpPanel/><AuthenticatedUserMenu/></div></header><div className="page-heading-bar"><div className="page-heading"><div className="page-title-icon"><Icon name={currentItem?.icon||"box"}/></div><div><div className="page-kicker">{scopeLabel}</div><h1>{title}</h1>{description?<p>{description}</p>:null}</div></div></div><div className="page-content">{routeDenied?<section className="card access-denied" role="alert"><div className="access-denied__icon" aria-hidden="true">!</div><h2>Access restricted</h2><p>Your current role does not include access to this module.</p><Link className="primary compact" href="/dashboard">Return to dashboard</Link></section>:children}</div></main><ScrollableRegionA11y/></div>;
 }
 
 export function AppShell(props:{title:string;children:ReactNode;description?:string}){return <SessionProvider><AppShellContent {...props}/></SessionProvider>}

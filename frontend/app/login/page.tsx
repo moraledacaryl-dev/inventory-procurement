@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { FeedbackBanner } from "../../components/FeedbackBanner";
 import { API } from "../../lib/api";
 
@@ -10,12 +9,15 @@ type LoginResponse = {
 };
 
 function safeNextPath(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/login")) return "/dashboard";
-  return value;
+  if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\s]/.test(value)) return "/dashboard";
+  try {
+    const destination = new URL(value, "https://inventory.invalid");
+    if (destination.origin !== "https://inventory.invalid" || destination.pathname === "/" || destination.pathname.startsWith("/login")) return "/dashboard";
+    return `${destination.pathname}${destination.search}${destination.hash}`;
+  } catch { return "/dashboard"; }
 }
 
 export default function Login() {
-  const router = useRouter();
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -48,8 +50,8 @@ export default function Login() {
       const params = new URLSearchParams(window.location.search);
       const next=safeNextPath(params.get("next"));
       // Counters start at the count worksheet, not the stock dashboard.
-      router.replace(body.user?.role==="counter"&&next==="/dashboard"?"/counts":next);
-      router.refresh();
+      // Start with fresh session state and navigation caches after signing in.
+      window.location.replace(body.user?.role==="counter"&&next==="/dashboard"?"/counts":next);
     } catch {
       setError("The system could not be reached. Check your connection and try again.");
     } finally {

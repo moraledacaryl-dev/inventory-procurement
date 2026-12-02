@@ -1,0 +1,14 @@
+/* Keep the reversible sidebar control available without consuming menu space. */
+.sidebar-close-button { display: none; }
+.app-header .desktop-menu-button { width: 44px; height: 44px; flex: 0 0 44px; }
+@media (min-width: 901px) {
+  .app-shell.sidebar-collapsed { grid-template-columns: 76px minmax(0, 1fr); }
+  .app-shell.sidebar-collapsed .sidebar { width: 76px; padding-inline: 10px; }
+  .app-shell.sidebar-collapsed .main-area { margin-left: 0; }
+}
+@media (max-width: 900px) {
+  .app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .app-shell.sidebar-collapsed .sidebar { width: min(86vw, 320px); }
+  .sidebar .sidebar-close-button { display: inline-grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; margin-left: auto; padding: 8px; border: 1px solid #90a3b5; border-radius: 8px; color: #fff; background: transparent; cursor: pointer; }
+  .sidebar .sidebar-close-button:hover { background: #30435e; }
+}

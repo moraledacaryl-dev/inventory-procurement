@@ -27,6 +27,7 @@ import "./responsive-remediation.css";
 import "./mobile-ux.css";
 import "./inventory-workspace.css";
 import "./guided-staff-workflows.css";
+import "./sidebar-toggle.css";
 import { SidebarScrollMemory } from "../components/SidebarScrollMemory";
 
 export const metadata = {

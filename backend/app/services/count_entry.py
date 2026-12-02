@@ -12,7 +12,7 @@ METRIC = {"G": ("mass", Decimal("1")), "KG": ("mass", Decimal("1000")),
 
 def entered_by(db:Session,count_id:str,user_id:str)->bool:
     return db.scalar(select(AuditLog.id).where(AuditLog.entity_type=="count_session",
-        AuditLog.entity_id==count_id,AuditLog.action=="count.entries_saved",AuditLog.actor_user_id==user_id).limit(1)) is not None
+        AuditLog.entity_id==count_id,AuditLog.action.in_(["count.entries_saved", "count.exception_reported"]),AuditLog.actor_user_id==user_id).limit(1)) is not None
 
 
 def count_unit_choices(db: Session, items: list[Item]) -> dict[str, list[dict]]:

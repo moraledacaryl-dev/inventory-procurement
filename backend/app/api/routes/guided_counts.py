@@ -17,6 +17,7 @@ from app.services.controls import add_audit, add_notification
 from app.services.inventory import InventoryError, assert_count_snapshot_current, count_requires_approval, post_document
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids
 from app.services.count_entry import checked_quantity, count_unit_choices, entered_by
+from app.services.count_checklist import ingredient_checklist, verify_checklist_reference
 
 router = APIRouter(prefix="/counts", tags=["guided-counts"])
 
@@ -93,7 +94,7 @@ def serialize_session(db: Session, session: CountSession, viewer: User) -> dict:
     # an explicitly authorized approver receives the snapshot and variances.
     hide_blind_values = not has_permission(viewer.role, "inventory.read") or session.blind_count and (
         session.status == "open"
-        or (session.status == "pending_approval" and not has_permission(viewer.role, "counts.approve"))
+        or (session.status in {"pending_approval", "survey_review"} and not has_permission(viewer.role, "counts.approve"))
     )
     lines = []
     for line in sorted(session.lines, key=lambda row: items.get(row.item_id).sku if items.get(row.item_id) else row.item_id):
@@ -176,6 +177,17 @@ def finalize_count(db: Session, session: CountSession, user: User):
     add_audit(db, actor_user_id=user.id, action="count.posted", entity_type="count_session", entity_id=session.id, details={"adjustment_lines": len(entries)})
 
 
+@router.get("/ingredient-checklist")
+def count_ingredient_names(db: Session = Depends(get_db), user: User = Depends(require_permission("counts.read"))):
+    allowed = visible_location_ids(db, user)
+    stmt = select(Location.id).where(Location.is_active.is_(True))
+    if allowed is not None:
+        stmt = stmt.where(Location.id.in_(allowed))
+    if not db.scalar(stmt.limit(1)):
+        fail(403, "An active count location must be assigned first")
+    return ingredient_checklist()
+
+
 @router.get("/workspace")
 def count_workspace(
     page: int | None = Query(default=None, ge=1),
@@ -219,7 +231,7 @@ def count_workspace(
         lines = session.lines
         hide = not has_permission(user.role, "inventory.read") or session.blind_count and (
             session.status == "open"
-            or (session.status == "pending_approval" and not has_permission(user.role, "counts.approve"))
+            or (session.status in {"pending_approval", "survey_review"} and not has_permission(user.role, "counts.approve"))
         )
         loc = locations.get(session.location_id)
         rows.append({
@@ -395,7 +407,7 @@ def cancel_guided_count(count_id: str, db: Session = Depends(get_db), user: User
     if not session:
         fail(404, "Count session not found")
     require_scoped_locations(db, user, {session.location_id})
-    if session.status not in {"open", "pending_approval"}:
+    if session.status not in {"open", "pending_approval", "survey_review"}:
         fail(409, "Only open or pending counts can be cancelled")
     session.status = "cancelled"
     add_audit(db, actor_user_id=user.id, action="count.cancelled", entity_type="count_session", entity_id=session.id)
@@ -404,11 +416,21 @@ def cancel_guided_count(count_id: str, db: Session = Depends(get_db), user: User
 
 
 class PhysicalObservation(BaseModel):
+    review_key: str | None = Field(default=None, min_length=1, max_length=120)
+    catalogue_sha256: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     quantity:Decimal|None=Field(default=None,ge=0,max_digits=18,decimal_places=4)
     stock_form:str=Field(min_length=1,max_length=80)
     batch_label:str|None=Field(default=None,max_length=100)
     lot_number:str|None=Field(default=None,max_length=100)
     expiry_date:date|None=None
+
+    @model_validator(mode="after")
+    def valid_checklist_source(self):
+        if bool(self.review_key) != bool(self.catalogue_sha256):
+            raise ValueError("A checklist entry requires both its review key and source version")
+        if self.review_key:
+            verify_checklist_reference(self.review_key, self.catalogue_sha256)
+        return self
 
     @field_serializer('quantity')
     def serialize_quantity(self,value):
@@ -437,6 +459,15 @@ def exception_payload(row: CountException) -> dict:
     )}
 
 
+def observation_values(payload):
+    values = payload.model_dump(mode="json")
+    physical = values.get("physical_observation")
+    if physical and physical.get("review_key") is None:
+        physical.pop("review_key", None)
+        physical.pop("catalogue_sha256", None)
+    return values
+
+
 @router.post("/{count_id}/exceptions", status_code=201)
 def report_count_exception(count_id: str, payload: ExceptionCreate, db: Session = Depends(get_db),
                            user: User = Depends(require_permission("counts.create"))):
@@ -447,14 +478,14 @@ def report_count_exception(count_id: str, payload: ExceptionCreate, db: Session 
     existing = db.scalar(select(CountException).where(CountException.count_session_id == count_id,
         CountException.request_key == payload.request_key))
     if existing:
-        if any(getattr(existing, field) != value for field, value in payload.model_dump(mode='json').items()):
+        if any(getattr(existing, field) != value for field, value in observation_values(payload).items()):
             fail(409, "Request key already used for a different observation")
         return serialize_session(db, session, user)
     if session.status != "open":
         fail(409, "Only open counts accept observations")
     if any(not value.strip() for value in payload.model_dump().values() if isinstance(value,str)):
         fail(422, "Observation fields cannot be blank")
-    row = CountException(count_session_id=count_id, created_by_user_id=user.id, **payload.model_dump(mode='json'))
+    row = CountException(count_session_id=count_id, created_by_user_id=user.id, **observation_values(payload))
     db.add(row)
     db.flush()
     add_audit(db, actor_user_id=user.id, action="count.exception_reported", entity_type="count_session",
@@ -473,8 +504,8 @@ def resolve_count_exception(count_id: str, exception_id: str, payload: Exception
     row = db.get(CountException, exception_id)
     if not row or row.count_session_id != count_id:
         fail(404, "Count observation not found")
-    if session.status != "open" or row.status != "pending":
-        fail(409, "Only pending observations in open counts can be resolved")
+    if session.status not in {"open", "survey_review"} or row.status != "pending":
+        fail(409, "Only pending observations in open or survey-review counts can be resolved")
     if not payload.reason.strip():
         fail(422, "Resolution reason is required")
     if payload.item_id:
@@ -499,5 +530,50 @@ def resolve_count_exception(count_id: str, exception_id: str, payload: Exception
     row.resolved_by_user_id = user.id
     add_audit(db, actor_user_id=user.id, action="count.exception_resolved", entity_type="count_session",
               entity_id=count_id, details={"exception_id": row.id, "item_id": payload.item_id, "reason": payload.reason})
+    db.commit()
+    return serialize_session(db, session, user)
+
+
+@router.post("/{count_id}/handoff-observations")
+def handoff_observations(count_id: str, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.submit"))):
+    session = session_row(db, count_id, lock=True)
+    if not session:
+        fail(404, "Count session not found")
+    require_scoped_locations(db, user, {session.location_id})
+    if session.status == "survey_review":
+        return serialize_session(db, session, user)
+    if session.status != "open":
+        fail(409, "Only open counts can be handed over")
+    total = db.scalar(select(func.count()).select_from(CountException).where(
+        CountException.count_session_id == count_id))
+    if not total:
+        fail(422, "Save at least one physical observation first")
+    session.status = "survey_review"
+    add_audit(db, actor_user_id=user.id, action="count.survey_handed_over", entity_type="count_session",
+              entity_id=count_id, details={"observations": total, "stock_posted": False})
+    add_notification(db, title="Physical stock survey ready for review",
+                     message=f"{session.count_number}: verify items, units and recorded stock before any posting.", severity="info")
+    db.commit()
+    return serialize_session(db, session, user)
+
+
+class SurveyReturn(BaseModel):
+    reason: str = Field(min_length=3, max_length=240)
+
+
+@router.post("/{count_id}/return-survey")
+def return_survey(count_id: str, payload: SurveyReturn, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.approve"))):
+    session = session_row(db, count_id, lock=True)
+    if not session:
+        fail(404, "Count session not found")
+    require_scoped_locations(db, user, {session.location_id})
+    if session.status != "survey_review":
+        fail(409, "Only a handed-over survey can be returned")
+    if not payload.reason.strip():
+        fail(422, "Explain what needs counting or verification")
+    session.status = "open"
+    session.notes = ((session.notes or "") + "\nSupervisor return: " + payload.reason.strip()).strip()
+    add_audit(db, actor_user_id=user.id, action="count.survey_returned", entity_type="count_session",
+              entity_id=count_id, details={"reason": payload.reason.strip()})
     db.commit()
     return serialize_session(db, session, user)

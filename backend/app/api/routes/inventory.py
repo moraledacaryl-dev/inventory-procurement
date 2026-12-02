@@ -380,7 +380,7 @@ def finalize_count(db: Session, session: CountSession, user: User):
 def serialize_count_for_read(session: CountSession, viewer: User) -> CountOut:
     """Keep blind-count snapshots out of every read and creation response."""
     result = CountOut.model_validate(session)
-    if not has_permission(viewer.role, "inventory.read") or session.blind_count and session.status in {"open", "pending_approval"}:
+    if not has_permission(viewer.role, "inventory.read") or session.blind_count and session.status in {"open", "pending_approval", "survey_review"}:
         for line in result.lines:
             line.system_quantity = None
     return result

@@ -61,7 +61,7 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
       await onSaved?.(); setMessage(`${name}: observation saved. You can leave and resume this count.`);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  return <section className="card section-gap" aria-label="Ingredient counting checklist">
+  return <section className="card section-gap ingredient-count-checklist" aria-label="Ingredient counting checklist">
     <h2>Ingredient and prepared-stock checklist</h2>
     <p>Find the product on your shelf, then record its actual quantity and unit. These supplied names help identify stock; packs, units and product matches still need supervisor verification. Current batches and kitchen trials must be separate entries.</p>
     {error ? <p role="alert" className="field-error">{error}</p> : null}

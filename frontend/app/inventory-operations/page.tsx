@@ -1,5 +1,6 @@
 "use client";
 
+import { LotTransferForm } from "../../components/LotTransferForm";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AppShell } from "../../components/AppShell";
 import { Can, useSession } from "../../components/SessionContext";
@@ -93,6 +94,7 @@ function InventoryOperationsContent(){
     {optionalFailures.length?<FeedbackBanner tone="warning" title="Supplementary information unavailable" message={optionalFailures.join(", ")}/>:null}
     {feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}
 
+    <Can permission="inventory.*"><LotTransferForm lots={lots} locations={locations} onSaved={load}/></Can>
     <InventoryControlPanel items={items} locations={locations} lots={lots} onChanged={load}/>
 
     <section className="traceability-grid section-gap">

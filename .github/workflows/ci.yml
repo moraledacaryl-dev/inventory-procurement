@@ -81,7 +81,7 @@ jobs:
       - name: Build populated historical schema
         run: |
           alembic upgrade 0012_fixed_assets
-          python scripts/seed_demo.py
+          python scripts/seed_historical_fixture.py
       - name: Upgrade populated schema and verify data
         run: |
           set -o pipefail

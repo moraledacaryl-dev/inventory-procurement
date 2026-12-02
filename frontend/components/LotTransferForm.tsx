@@ -1,0 +1,10 @@
+"use client";
+import { FormEvent, useRef, useState } from "react";
+import { api } from "../lib/api";
+
+export function LotTransferForm({lots,locations,onSaved}:{lots:{id:string;lot_number:string}[];locations:{id:string;name:string}[];onSaved:()=>Promise<void>}){
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
+  const request=useRef<{body:string;key:string}|null>(null);
+  async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const form=e.currentTarget,data=new FormData(form);const body=JSON.stringify({lot_id:data.get("lot"),source_location_id:data.get("source"),destination_location_id:data.get("destination"),quantity:data.get("quantity")});if(!request.current||request.current.body!==body)request.current={body,key:crypto.randomUUID()};setBusy(true);try{await api("/lot-transfers",{method:"POST",body:JSON.stringify({...JSON.parse(body),idempotency_key:request.current.key})});request.current=null;form.reset();setMessage("Lot moved once; physical and lot balances updated together.");await onSaved()}catch(error){setMessage((error as Error).message)}finally{setBusy(false)}}
+  return <details className="card section-gap"><summary>Move a labelled lot between actual storage locations</summary><form onSubmit={e=>void submit(e)} className="count-observation-form"><label>Batch / lot<select name="lot" required><option value="">Choose lot</option>{lots.map(lot=><option key={lot.id} value={lot.id}>{lot.lot_number}</option>)}</select></label><label>From location<select name="source" required><option value="">Choose source</option>{locations.map(location=><option key={location.id} value={location.id}>{location.name}</option>)}</select></label><label>To location<select name="destination" required><option value="">Choose destination</option>{locations.map(location=><option key={location.id} value={location.id}>{location.name}</option>)}</select></label><label>Quantity in item base unit<input name="quantity" type="number" min="0.0001" step="0.0001" required/></label><button className="secondary" disabled={busy}>Move labelled stock</button></form>{message?<p role="status">{message}</p>:null}</details>;
+}

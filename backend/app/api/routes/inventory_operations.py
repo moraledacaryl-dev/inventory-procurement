@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from app.api.deps import require_permission
@@ -12,7 +12,8 @@ from app.models.procurement import Supplier
 from app.models.inventory_operations import ItemBarcode, UnitConversion, ItemLocationSetting, InventoryLot, LotBalance, StockReservation, TransferOrder, TransferOrderLine, CycleCountSchedule
 from app.schemas.inventory_operations import *
 from app.services.controls import add_audit, add_notification, next_document_number
-from app.services.inventory import InventoryError, post_document
+from app.services.inventory import InventoryError, post_document, _balance
+from app.services.count_entry import checked_quantity
 from app.services.operational_authorization import require_global_operational_access, require_scoped_locations, visible_location_ids
 
 router=APIRouter(tags=['inventory-operations'])
@@ -119,21 +120,34 @@ def lot_balances(item_id:str|None=None,location_id:str|None=None,db:Session=Depe
 def lot_transaction(p:LotTransactionCreate,db:Session=Depends(get_db),user:User=Depends(require_permission('inventory.*'))):
     lot=db.get(InventoryLot,p.lot_id)
     if not lot or lot.status not in {'active','quarantine'}: fail(409,'Lot is not available for transactions')
+    try:checked_quantity(p.quantity,db.get(UnitOfMeasure,db.get(Item,lot.item_id).base_unit_id).precision)
+    except ValueError as exc:fail(422,str(exc))
     if not db.get(Location,p.location_id): fail(422,'Location not found')
     require_scoped_locations(db,user,{p.location_id})
     sign=Decimal('1') if p.transaction_type=='receipt' else Decimal('-1')
-    balance=lot_balance(db,p.lot_id,p.location_id,lock=True)
-    new_qty=Decimal(balance.quantity)+sign*p.quantity
-    if new_qty<0: fail(409,'Insufficient lot quantity')
     reason=p.reason or p.transaction_type
+    entries=[{'item_id':lot.item_id,'location_id':p.location_id,'quantity':sign*p.quantity,'unit_cost':p.unit_cost,'reason':reason,'lot_managed_externally':True}]
+    if p.idempotency_key and db.bind.dialect.name=='postgresql':
+        db.execute(text('select pg_advisory_xact_lock(hashtext(:key))'),{'key':p.idempotency_key})
+    replay=db.scalar(select(StockDocument).where(StockDocument.idempotency_key==p.idempotency_key)) if p.idempotency_key else None
     try:
-        doc=post_document(db,kind=p.transaction_type,actor_id=user.id,entries=[{'item_id':lot.item_id,'location_id':p.location_id,'quantity':sign*p.quantity,'unit_cost':p.unit_cost,'reason':reason}],reference=lot.lot_number,idempotency_key=p.idempotency_key,commit=False)
+        if replay:
+            doc=post_document(db,kind=p.transaction_type,actor_id=user.id,entries=entries,reference=lot.lot_number,idempotency_key=p.idempotency_key,commit=False)
+            balance=lot_balance(db,p.lot_id,p.location_id)
+            return {'document_id':doc.id,'document_number':doc.document_number,'lot_id':lot.id,'lot_quantity':str(balance.quantity)}
+        _balance(db,lot.item_id,p.location_id)
+        balance=lot_balance(db,p.lot_id,p.location_id,lock=True)
+        new_qty=Decimal(balance.quantity)+sign*p.quantity
+        if new_qty<0:fail(409,'Insufficient lot quantity')
+        if p.transaction_type=='issue' and (lot.status!='active' or (lot.expiry_date and lot.expiry_date<date.today())):
+            fail(409,'Held or expired lots cannot be issued for use')
+        doc=post_document(db,kind=p.transaction_type,actor_id=user.id,entries=entries,reference=lot.lot_number,idempotency_key=p.idempotency_key,commit=False)
         balance.quantity=new_qty
-        if p.transaction_type in {'waste','damage'}: add_notification(db,title=f'{p.transaction_type.title()} recorded',message=f'{p.quantity} units from lot {lot.lot_number} were written off.',severity='warning')
+        if p.transaction_type in {'waste','damage'}:add_notification(db,title=f'{p.transaction_type.title()} recorded',message=f'{p.quantity} units from lot {lot.lot_number} were written off.',severity='warning')
         add_audit(db,actor_user_id=user.id,action=f'inventory.{p.transaction_type}',entity_type='inventory_lot',entity_id=lot.id,details={'quantity':str(p.quantity),'location_id':p.location_id,'document_id':doc.id})
-        db.commit(); return {'document_id':doc.id,'document_number':doc.document_number,'lot_id':lot.id,'lot_quantity':str(balance.quantity)}
+        db.commit();return {'document_id':doc.id,'document_number':doc.document_number,'lot_id':lot.id,'lot_quantity':str(balance.quantity)}
     except (InventoryError,IntegrityError) as exc:
-        db.rollback(); fail(409,str(exc))
+        db.rollback();fail(409,str(exc))
 
 @router.get('/availability',response_model=list[AvailabilityOut])
 def availability(item_id:str|None=None,location_id:str|None=None,db:Session=Depends(get_db),user:User=Depends(require_permission('inventory.read'))):

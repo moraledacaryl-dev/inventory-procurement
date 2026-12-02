@@ -226,6 +226,10 @@ def post_document(db: Session, *, kind: str, actor_id: str, entries: list[dict],
         if cost < 0: raise InventoryError("Movement unit cost cannot be negative")
         source_location_id = entry.get("cost_from_location_id")
         bal = locked_balances[(item.id, entry["location_id"])]
+        if not entry.get('lot_managed_externally') and db.scalar(select(LotBalance.id).join(
+            InventoryLot,InventoryLot.id==LotBalance.lot_id).where(InventoryLot.item_id==item.id,
+                LotBalance.location_id==entry['location_id'],LotBalance.quantity!=0).limit(1)):
+            raise InventoryError('Lot-tracked stock requires a lot-aware transaction, production execution or lot transfer')
         old_qty = Decimal(bal.quantity)
         old_cost = Decimal(bal.average_cost)
         old_book_value = old_qty * old_cost
@@ -247,7 +251,7 @@ def post_document(db: Session, *, kind: str, actor_id: str, entries: list[dict],
         # used by reservation creation, so concurrent requests serialize.
         # Controlled stock counts and documented waste remain separate,
         # reviewed workflows; they must not silently erase reservations.
-        if qty < 0 and kind in {"issue", "transfer", "staff_meal"}:
+        if qty < 0 and kind in {"issue", "transfer", "staff_meal", "production", "pos_sale_consumption"}:
             reserved = active_reserved_quantity(db, item.id, entry["location_id"])
             if reserved > 0 and new_qty < reserved:
                 raise InventoryError(

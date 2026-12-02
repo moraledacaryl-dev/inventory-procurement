@@ -18,11 +18,16 @@ class Recipe(Base):
     version:Mapped[int]=mapped_column(default=1)
     status:Mapped[str]=mapped_column(String(30),default='draft',index=True)
     notes:Mapped[str|None]=mapped_column(Text,nullable=True)
+    formulation_role:Mapped[str]=mapped_column(String(20),default='legacy')
+    source_reference:Mapped[str|None]=mapped_column(Text,nullable=True)
+    release_blockers:Mapped[list]=mapped_column(JSON,default=list)
+    co_products:Mapped[list]=mapped_column(JSON,default=list)
+    requires_owner_approval:Mapped[bool]=mapped_column(Boolean,default=True)
     created_by_user_id:Mapped[str]=mapped_column(String(36),ForeignKey('users.id'))
     approved_by_user_id:Mapped[str|None]=mapped_column(String(36),ForeignKey('users.id'),nullable=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
     approved_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
-    lines:Mapped[list['RecipeLine']]=relationship(back_populates='recipe',cascade='all, delete-orphan')
+    lines:Mapped[list['RecipeLine']]=relationship(back_populates='recipe',cascade='all, delete-orphan',foreign_keys='RecipeLine.recipe_id')
 
 class RecipeLine(Base):
     __tablename__='recipe_lines'
@@ -33,7 +38,8 @@ class RecipeLine(Base):
     quantity:Mapped[Decimal]=mapped_column(Numeric(18,6))
     waste_factor:Mapped[Decimal]=mapped_column(Numeric(8,4),default=0)
     optional:Mapped[bool]=mapped_column(Boolean,default=False)
-    recipe:Mapped[Recipe]=relationship(back_populates='lines')
+    component_recipe_id:Mapped[str|None]=mapped_column(String(36),ForeignKey('recipes.id'),nullable=True)
+    recipe:Mapped[Recipe]=relationship(back_populates='lines',foreign_keys=[recipe_id])
 
 class ProductionBatch(Base):
     __tablename__='production_batches'
@@ -50,6 +56,19 @@ class ProductionBatch(Base):
     stock_document_id:Mapped[str|None]=mapped_column(String(36),ForeignKey('stock_documents.id'),nullable=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
     completed_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    execution_details:Mapped[dict|None]=mapped_column(JSON,nullable=True)
+    execution_fingerprint:Mapped[str|None]=mapped_column(String(64),nullable=True)
+    reversal_document_id:Mapped[str|None]=mapped_column(String(36),ForeignKey('stock_documents.id'),nullable=True)
+
+
+class ProductionLotMovement(Base):
+    __tablename__='production_lot_movements'
+    id:Mapped[str]=mapped_column(String(36),primary_key=True,default=uid)
+    batch_id:Mapped[str]=mapped_column(String(36),ForeignKey('production_batches.id'),index=True)
+    lot_id:Mapped[str]=mapped_column(String(36),ForeignKey('inventory_lots.id'),index=True)
+    location_id:Mapped[str]=mapped_column(String(36),ForeignKey('locations.id'))
+    quantity:Mapped[Decimal]=mapped_column(Numeric(18,4))
+    unit_cost:Mapped[Decimal]=mapped_column(Numeric(18,4))
 
 class PosProductMapping(Base):
     __tablename__='pos_product_mappings'
@@ -60,6 +79,8 @@ class PosProductMapping(Base):
     recipe_id:Mapped[str]=mapped_column(String(36),ForeignKey('recipes.id'),index=True)
     location_id:Mapped[str]=mapped_column(String(36),ForeignKey('locations.id'))
     is_active:Mapped[bool]=mapped_column(Boolean,default=True)
+    quantity_multiplier:Mapped[Decimal]=mapped_column(Numeric(18,4),default=1)
+    modifier_recipe_ids:Mapped[dict]=mapped_column(JSON,default=dict)
 
 class PosSaleEvent(Base):
     __tablename__='pos_sale_events'

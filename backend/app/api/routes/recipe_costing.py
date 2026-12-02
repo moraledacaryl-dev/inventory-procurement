@@ -1,4 +1,5 @@
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -14,6 +15,9 @@ from app.models.user import User
 from app.services.controls import add_audit
 from app.services.operational_authorization import require_scoped_locations
 from app.services.recipe_validation import assert_acyclic_recipe
+from app.services.recipe_dependencies import dependency_review
+from app.services.material_bom import physical_requirements
+from app.services.inventory import InventoryError
 
 router = APIRouter(tags=["recipe-costing"])
 
@@ -21,11 +25,14 @@ router = APIRouter(tags=["recipe-costing"])
 class RecipeLineUpdate(BaseModel):
     ingredient_item_id: str
     quantity: Decimal = Field(gt=0)
-    waste_factor: Decimal = Field(default=0, ge=0, le=1)
+    waste_factor: Decimal = Field(default=Decimal('0'), ge=0, le=1)
     optional: bool = False
+    component_recipe_id: str | None = None
 
 
 class RecipeRevisionCreate(BaseModel):
+    output_item_id: str | None = None
+    formulation_role: Literal['legacy','control','trial'] | None = None
     name: str | None = Field(default=None, max_length=180)
     yield_quantity: Decimal = Field(gt=0)
     notes: str | None = None
@@ -62,9 +69,12 @@ def costing_payload(db: Session, recipe: Recipe, location_id: str):
     total = Decimal("0")
     possible: list[Decimal] = []
     lines: list[dict] = []
+    try:dependency=dependency_review(db,recipe,location_id)
+    except InventoryError as exc:fail(409,str(exc))
+    dependency_lines={line['item_id']:line for line in dependency['inputs']}
     for line in recipe.lines:
         required = Decimal(line.quantity) * (Decimal("1") + Decimal(line.waste_factor))
-        unit_cost = ingredient_cost(db, line.ingredient_item_id, location_id)
+        unit_cost = Decimal(dependency_lines[line.ingredient_item_id]['unit_cost'])
         line_cost = required * unit_cost
         total += line_cost
         balance = db.scalar(select(StockBalance).where(StockBalance.item_id == line.ingredient_item_id, StockBalance.location_id == location_id))
@@ -90,7 +100,15 @@ def costing_payload(db: Session, recipe: Recipe, location_id: str):
         line_cost = Decimal(line["line_cost"])
         line["cost_share_percent"] = str((line_cost / total * 100).quantize(Decimal("0.01")) if total else Decimal("0"))
     output = items.get(recipe.output_item_id)
-    unit_cost = total / Decimal(recipe.yield_quantity)
+    try:
+        physical=physical_requirements(db,recipe,recipe.yield_quantity)
+        possible=[]
+        for item_id,required in physical.items():
+            stock=db.scalar(select(StockBalance).where(StockBalance.item_id==item_id,StockBalance.location_id==location_id))
+            possible.append((Decimal(stock.quantity) if stock else Decimal(0))/required*Decimal(recipe.yield_quantity))
+    except InventoryError:
+        possible=[]
+    unit_cost = Decimal(dependency['cost_per_output_unit'])
     return {
         "recipe": {
             "id": recipe.id,
@@ -103,6 +121,10 @@ def costing_payload(db: Session, recipe: Recipe, location_id: str):
             "version": recipe.version,
             "status": recipe.status,
             "notes": recipe.notes,
+            "formulation_role":recipe.formulation_role,
+            "source_reference":recipe.source_reference,
+            "release_blockers":recipe.release_blockers,
+            "requires_owner_approval":recipe.requires_owner_approval,
             "created_by_user_id": recipe.created_by_user_id,
             "approved_by_user_id": recipe.approved_by_user_id,
             "created_at": recipe.created_at.isoformat(),
@@ -114,10 +136,11 @@ def costing_payload(db: Session, recipe: Recipe, location_id: str):
             "total_batch_cost": str(total),
             "cost_per_output_unit": str(unit_cost),
             "available_output_quantity": str(min(possible) if possible else Decimal("0")),
-            "missing_cost_lines": sum(1 for line in lines if Decimal(line["unit_cost"]) == 0),
+            "missing_cost_lines": dependency['missing_cost_lines'],
             "constrained_lines": sum(1 for line in lines if not line["optional"] and Decimal(line["available_quantity"]) < Decimal(line["effective_quantity"])),
         },
         "lines": lines,
+        "dependencies":dependency,
     }
 
 
@@ -148,6 +171,8 @@ def recipe_margin(recipe_id: str, payload: MarginScenario, db: Session = Depends
     if not recipe:
         fail(404, "Recipe not found")
     costing = costing_payload(db, recipe, payload.location_id)
+    if costing['summary']['missing_cost_lines']:
+        fail(422,'Verify material and utility valuations before calculating a margin')
     cost = Decimal(costing["summary"]["cost_per_output_unit"])
     gross_profit = payload.selling_price - cost
     return {
@@ -165,13 +190,18 @@ def revise_recipe(recipe_id: str, payload: RecipeRevisionCreate, db: Session = D
     if not current:
         fail(404, "Recipe not found")
     ids = [line.ingredient_item_id for line in payload.lines]
-    if len(ids) != len(set(ids)) or current.output_item_id in ids:
+    output_item_id=payload.output_item_id or current.output_item_id
+    role=payload.formulation_role or current.formulation_role
+    from app.api.routes.production import require_recipe_item, OUTPUT_BEHAVIORS, INGREDIENT_BEHAVIORS
+    require_recipe_item(db,output_item_id,OUTPUT_BEHAVIORS,'Output item')
+    if len(ids) != len(set(ids)) or output_item_id in ids:
         fail(422, "Ingredients must be unique and cannot equal the output item")
     for item_id in ids:
-        if not db.get(Item, item_id):
-            fail(422, "Ingredient item not found")
+        require_recipe_item(db,item_id,INGREDIENT_BEHAVIORS,'Ingredient')
     try:
-        assert_acyclic_recipe(db,current.output_item_id,ids)
+        assert_acyclic_recipe(db,output_item_id,ids)
+        from app.services.material_bom import validate_formulation
+        validate_formulation(db,output_item_id,role,payload.lines)
     except ValueError as exc:
         fail(422,str(exc))
     version = current.version + 1
@@ -179,7 +209,11 @@ def revise_recipe(recipe_id: str, payload: RecipeRevisionCreate, db: Session = D
     row = Recipe(
         code=f"{base_code}-V{version}",
         name=(payload.name or current.name).strip(),
-        output_item_id=current.output_item_id,
+        output_item_id=output_item_id,
+        formulation_role=role,
+        source_reference=current.source_reference,
+        release_blockers=list(current.release_blockers or []),
+        co_products=list(current.co_products or []),
         yield_quantity=payload.yield_quantity,
         version=version,
         status="draft",

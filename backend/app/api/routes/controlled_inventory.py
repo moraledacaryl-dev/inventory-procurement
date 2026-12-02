@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -12,8 +12,9 @@ from app.db.session import get_db
 from app.models.inventory import Item, Location, StockBalance, StockDocument, StockMovement
 from app.models.inventory_operations import InventoryLot, LotBalance, StockReservation, TransferOrder
 from app.models.user import User
+from app.models.audit_log import AuditLog
 from app.services.controls import add_audit, add_notification
-from app.services.inventory import InventoryError, post_document
+from app.services.inventory import InventoryError, post_document, _balance
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids
 
 router = APIRouter(tags=["controlled-inventory"])
@@ -402,9 +403,28 @@ def create_waste_event(
     if not location or not location.is_active:
         fail(422, "Active location not found")
 
+    if payload.idempotency_key and db.bind.dialect.name=='postgresql':
+        db.execute(text('select pg_advisory_xact_lock(hashtext(:key))'),{'key':payload.idempotency_key})
+    previous=db.scalar(select(StockDocument).where(StockDocument.idempotency_key==payload.idempotency_key)) if payload.idempotency_key else None
+    if previous:
+        proof=db.scalar(select(AuditLog).where(AuditLog.entity_type=='stock_document',AuditLog.entity_id==previous.id,AuditLog.action=='inventory.waste_recorded'))
+        if not proof or proof.details.get('lot_id')!=payload.lot_id:fail(409,'Waste retry does not match the recorded lot evidence')
+        movement=db.scalar(select(StockMovement).where(StockMovement.document_id==previous.id))
+        retry_lot=db.get(InventoryLot,payload.lot_id) if payload.lot_id else None
+        retry_cost=Decimal(payload.unit_cost) if payload.unit_cost is not None else Decimal(movement.unit_cost)
+        try:
+            verified=post_document(db,kind='waste',actor_id=user.id,
+                entries=[{'item_id':item.id,'location_id':location.id,'quantity':-payload.quantity,'unit_cost':retry_cost,'reason':payload.reason_code,'lot_managed_externally':bool(payload.lot_id)}],
+                reference=payload.reference or (retry_lot.lot_number if retry_lot else None),notes=payload.notes,idempotency_key=payload.idempotency_key,commit=False)
+            current=db.scalar(select(LotBalance).where(LotBalance.lot_id==payload.lot_id,LotBalance.location_id==location.id)) if payload.lot_id else None
+            return {'document_id':verified.id,'document_number':verified.document_number,'quantity':str(payload.quantity),
+                'value':str(payload.quantity*Decimal(movement.unit_cost)),'lot_quantity':str(current.quantity) if current else None}
+        except InventoryError as exc:fail(409,str(exc))
+
     lot = None
     lot_balance = None
     if payload.lot_id:
+        _balance(db,item.id,location.id)
         lot = db.get(InventoryLot, payload.lot_id)
         if not lot or lot.item_id != item.id:
             fail(422, "Lot does not belong to the selected item")
@@ -429,6 +449,7 @@ def create_waste_event(
                 "quantity": -payload.quantity,
                 "unit_cost": cost,
                 "reason": payload.reason_code,
+                "lot_managed_externally":bool(payload.lot_id),
             }],
             reference=reference,
             notes=payload.notes,

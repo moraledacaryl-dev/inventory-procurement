@@ -16,6 +16,11 @@ from app.schemas.production import *
 from app.services.controls import add_audit, add_notification, enqueue_event, next_document_number
 from app.services.inventory import InventoryError, post_document
 from app.services.recipe_validation import assert_acyclic_recipe
+from app.services.material_bom import physical_requirements, validate_formulation
+from app.services.batch_execution import validate_co_products
+from app.services.pos_lots import allocate_sale_lots
+from app.services.inventory import _balance
+from app.services.recipe_dependencies import dependency_review
 from app.services.operational_authorization import visible_location_ids, require_scoped_locations, require_global_operational_access
 
 router=APIRouter(tags=['production'])
@@ -23,6 +28,28 @@ INGREDIENT_BEHAVIORS={'ingredient','recipe_output','recipe_packaging'}
 OUTPUT_BEHAVIORS={'recipe_output'}
 def fail(code:int,message:str): raise HTTPException(code,message)
 def now(): return datetime.now(timezone.utc)
+
+
+class ResolveRecipeReview(BaseModel):
+    resolved_blockers:list[str]=Field(min_length=1)
+    evidence:str=Field(min_length=20,max_length=3000)
+    measured_yield_quantity:Decimal=Field(gt=0)
+    source_and_kitchen_test_verified:bool
+
+
+@router.patch('/recipes/{recipe_id}/review')
+def resolve_recipe_review(recipe_id:str,p:ResolveRecipeReview,db:Session=Depends(get_db),user:User=Depends(require_permission('inventory.*'))):
+    if user.role!='owner':fail(403,'Only the owner may resolve source and kitchen-test holds')
+    row=db.scalar(select(Recipe).where(Recipe.id==recipe_id).with_for_update())
+    if not row:fail(404,'Recipe not found')
+    if row.status!='draft':fail(409,'Review evidence can only update a draft')
+    if not p.source_and_kitchen_test_verified:fail(422,'Verify source, conversions, actual yield and kitchen test first')
+    current=set(row.release_blockers or [])
+    if not set(p.resolved_blockers).issubset(current):fail(422,'Resolve only blockers present on this draft')
+    row.release_blockers=sorted(current-set(p.resolved_blockers));row.yield_quantity=p.measured_yield_quantity
+    add_audit(db,actor_user_id=user.id,action='recipe.review_hold_resolved',entity_type='recipe',entity_id=row.id,
+        details={'resolved_blockers':p.resolved_blockers,'evidence':p.evidence,'measured_yield_quantity':str(p.measured_yield_quantity),'remaining_blockers':row.release_blockers})
+    db.commit();return {'id':row.id,'status':row.status,'release_blockers':row.release_blockers}
 def load_recipe(db,id): return db.scalar(select(Recipe).where(Recipe.id==id).options(selectinload(Recipe.lines)))
 def balance(db,item_id,location_id):
     row=db.scalar(select(StockBalance).where(StockBalance.item_id==item_id,StockBalance.location_id==location_id))
@@ -65,10 +92,10 @@ def require_recipe_item(db:Session,item_id:str,allowed:set[str],label:str)->Item
     return item
 
 def recipe_entries(db,recipe:Recipe,location_id:str,output_quantity:Decimal,consume_only:bool=False):
-    factor=output_quantity/Decimal(recipe.yield_quantity); entries=[]; total_cost=Decimal('0')
-    for line in recipe.lines:
-        qty=Decimal(line.quantity)*factor*(Decimal('1')+Decimal(line.waste_factor)); cost=avg_cost(db,line.ingredient_item_id,location_id); total_cost+=qty*cost
-        entries.append({'item_id':line.ingredient_item_id,'location_id':location_id,'quantity':-qty,'unit_cost':cost,'reason':'recipe consumption'})
+    entries=[]; total_cost=Decimal('0')
+    for item_id,qty in physical_requirements(db,recipe,output_quantity).items():
+        cost=avg_cost(db,item_id,location_id); total_cost+=qty*cost
+        entries.append({'item_id':item_id,'location_id':location_id,'quantity':-qty,'unit_cost':cost,'reason':'recipe consumption'})
     if not consume_only: entries.append({'item_id':recipe.output_item_id,'location_id':location_id,'quantity':output_quantity,'unit_cost':total_cost/output_quantity,'reason':'production output'})
     return entries,total_cost
 
@@ -93,9 +120,12 @@ def create_recipe(p:RecipeCreate,db:Session=Depends(get_db),user:User=Depends(re
     ids=[x.ingredient_item_id for x in p.lines]
     if len(ids)!=len(set(ids)) or p.output_item_id in ids: fail(422,'Recipe ingredients must be unique and cannot equal output item')
     for item_id in ids:require_recipe_item(db,item_id,INGREDIENT_BEHAVIORS,'Ingredient')
-    try:assert_acyclic_recipe(db,p.output_item_id,ids)
+    try:
+        assert_acyclic_recipe(db,p.output_item_id,ids)
+        validate_formulation(db,p.output_item_id,p.formulation_role,p.lines)
+        validate_co_products(db,p.output_item_id,p.co_products,ids)
     except ValueError as exc:fail(422,str(exc))
-    row=Recipe(code=p.code.upper().strip(),name=p.name.strip(),output_item_id=p.output_item_id,yield_quantity=p.yield_quantity,notes=p.notes,created_by_user_id=user.id)
+    row=Recipe(code=p.code.upper().strip(),name=p.name.strip(),output_item_id=p.output_item_id,yield_quantity=p.yield_quantity,notes=p.notes,created_by_user_id=user.id,formulation_role=p.formulation_role,source_reference=p.source_reference,release_blockers=p.release_blockers,co_products=[x.model_dump(mode='json') for x in p.co_products])
     row.lines=[RecipeLine(**x.model_dump()) for x in p.lines]; db.add(row)
     try:
         db.flush(); add_audit(db,actor_user_id=user.id,action='recipe.created',entity_type='recipe',entity_id=row.id,details={'line_count':len(row.lines)}); db.commit(); return load_recipe(db,row.id)
@@ -105,8 +135,12 @@ def approve_recipe(recipe_id:str,db:Session=Depends(get_db),user:User=Depends(re
     row=load_recipe(db,recipe_id)
     if not row: fail(404,'Recipe not found')
     if row.status!='draft': fail(409,'Only draft recipes can be approved')
+    if row.requires_owner_approval and user.role!='owner':fail(403,'New culinary formulations require the owner to approve kitchen-tested release')
+    if row.release_blockers:fail(422,'Resolve source, unit, selection and measured-yield blockers before approval')
     if row.created_by_user_id==user.id: fail(409,'Recipe creator cannot approve their own recipe')
-    try:assert_acyclic_recipe(db,row.output_item_id,[line.ingredient_item_id for line in row.lines])
+    try:
+        assert_acyclic_recipe(db,row.output_item_id,[line.ingredient_item_id for line in row.lines])
+        validate_formulation(db,row.output_item_id,row.formulation_role,row.lines,exclude_recipe_id=row.id,require_approved_components=True)
     except ValueError as exc:fail(422,str(exc))
     if any(line.optional for line in row.lines):fail(422,'Resolve optional trial ingredients into a tested fixed formulation before approval')
     require_recipe_item(db,row.output_item_id,OUTPUT_BEHAVIORS,'Output item')
@@ -117,11 +151,13 @@ def recipe_cost(recipe_id:str,location_id:str,db:Session=Depends(get_db),user:Us
     require_scoped_locations(db,user,{location_id})
     recipe=load_recipe(db,recipe_id)
     if not recipe or not db.get(Location,location_id): fail(404,'Recipe or location not found')
-    total=Decimal('0'); possible=[]
-    for line in recipe.lines:
-        required=Decimal(line.quantity)*(Decimal('1')+Decimal(line.waste_factor)); total+=required*avg_cost(db,line.ingredient_item_id,location_id)
-        if not line.optional and required>0: possible.append(balance(db,line.ingredient_item_id,location_id)/required*Decimal(recipe.yield_quantity))
-    return RecipeCostOut(recipe_id=recipe.id,yield_quantity=recipe.yield_quantity,total_cost=total,cost_per_output_unit=total/Decimal(recipe.yield_quantity),available_output_quantity=min(possible) if possible else Decimal('0'))
+    try:
+        review=dependency_review(db,recipe,location_id)
+        required=physical_requirements(db,recipe,recipe.yield_quantity)
+    except InventoryError as exc:fail(409,str(exc))
+    possible=[balance(db,item_id,location_id)/quantity*Decimal(recipe.yield_quantity) for item_id,quantity in required.items() if quantity>0]
+    return RecipeCostOut(recipe_id=recipe.id,yield_quantity=recipe.yield_quantity,total_cost=Decimal(review['total_batch_cost']),
+        cost_per_output_unit=Decimal(review['cost_per_output_unit']),available_output_quantity=min(possible) if possible else Decimal('0'))
 
 @router.get('/production-batches',response_model=list[ProductionOut])
 def batches(db:Session=Depends(get_db),user:User=Depends(require_permission('inventory.read'))):
@@ -132,7 +168,8 @@ def batches(db:Session=Depends(get_db),user:User=Depends(require_permission('inv
 @router.post('/production-batches',response_model=ProductionOut,status_code=201)
 def create_batch(p:ProductionCreate,db:Session=Depends(get_db),user:User=Depends(require_permission('inventory.*'))):
     recipe=load_recipe(db,p.recipe_id)
-    if not recipe or recipe.status!='approved': fail(409,'Production requires an approved recipe')
+    if not recipe or recipe.status!='approved' or recipe.release_blockers: fail(409,'Production requires a resolved approved recipe')
+    if not db.get(Item,recipe.output_item_id).track_stock:fail(422,'This is an on-demand reference recipe; it does not manufacture physical stock')
     if not db.get(Location,p.location_id): fail(422,'Location not found')
     require_scoped_locations(db,user,{p.location_id})
     row=ProductionBatch(batch_number=next_document_number(db,'BATCH'),recipe_id=p.recipe_id,location_id=p.location_id,planned_quantity=p.planned_quantity,notes=p.notes,created_by_user_id=user.id); db.add(row); db.flush(); add_audit(db,actor_user_id=user.id,action='production.planned',entity_type='production_batch',entity_id=row.id); db.commit(); db.refresh(row); return row
@@ -142,7 +179,12 @@ def complete_batch(batch_id:str,p:ProductionComplete,db:Session=Depends(get_db),
     if not batch: fail(404,'Production batch not found')
     require_scoped_locations(db,user,{batch.location_id})
     if batch.status!='planned': fail(409,'Only planned batches can be completed')
-    recipe=load_recipe(db,batch.recipe_id); entries,total=recipe_entries(db,recipe,batch.location_id,p.actual_quantity)
+    if load_recipe(db,batch.recipe_id).co_products:fail(422,'Co-products require explicit actual output allocation through Start and Execute')
+    if Decimal(p.actual_quantity)!=Decimal(batch.planned_quantity):fail(422,'Record actual material consumption through Start and Execute for a changed batch yield')
+    recipe=load_recipe(db,batch.recipe_id)
+    if not recipe or recipe.status!='approved' or recipe.release_blockers:fail(409,'The resolved approved recipe version is required')
+    if db.get(Item,recipe.output_item_id).material_kind=='semi_finished':fail(422,'Prepared stock requires actual batch execution with its production lot label')
+    entries,total=recipe_entries(db,recipe,batch.location_id,p.actual_quantity)
     try:
         doc=post_document(db,kind='production',actor_id=user.id,entries=entries,reference=batch.batch_number,notes=batch.notes,commit=False)
         batch.actual_quantity=p.actual_quantity; batch.status='completed'; batch.completed_by_user_id=user.id; batch.completed_at=now(); batch.stock_document_id=doc.id
@@ -160,10 +202,15 @@ def mappings(db:Session=Depends(get_db),user:User=Depends(require_permission('in
 @router.post('/pos-mappings',response_model=PosMappingOut,status_code=201)
 def create_mapping(p:PosMappingCreate,db:Session=Depends(get_db),user:User=Depends(require_permission('integrations.*'))):
     recipe=load_recipe(db,p.recipe_id)
-    if not recipe or recipe.status!='approved' or not db.get(Location,p.location_id): fail(422,'Approved recipe or location not found')
+    if not recipe or recipe.status!='approved' or recipe.release_blockers or not db.get(Location,p.location_id): fail(422,'Resolved approved recipe or location not found')
     require_scoped_locations(db,user,{p.location_id})
-    row=PosProductMapping(**p.model_dump()); db.add(row)
-    try: db.flush(); add_audit(db,actor_user_id=user.id,action='pos.mapping_created',entity_type='pos_product_mapping',entity_id=row.id); db.commit(); db.refresh(row); return row
+    for key,recipe_id in p.modifier_recipe_ids.items():
+        keys=key.split('|')
+        if not key or key!='|'.join(sorted(set(keys))) or any(not value.strip() for value in keys):fail(422,'Modifier route keys must be unique sorted combinations separated by |')
+        candidate=load_recipe(db,recipe_id)
+        if not candidate or candidate.status!='approved' or candidate.release_blockers:fail(422,'Every modifier route needs a resolved approved full service recipe')
+    row=PosProductMapping(**p.model_dump(mode='json')); db.add(row)
+    try: db.flush(); add_audit(db,actor_user_id=user.id,action='pos.mapping_created',entity_type='pos_product_mapping',entity_id=row.id,details={'recipe_id':row.recipe_id,'location_id':row.location_id,'quantity_multiplier':str(row.quantity_multiplier),'modifier_recipe_ids':row.modifier_recipe_ids}); db.commit(); db.refresh(row); return row
     except IntegrityError: db.rollback(); fail(409,'POS product is already mapped')
 @router.post('/integrations/pos/events',response_model=PosSaleEventOut,status_code=201)
 def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depends(require_integration_actor('hidden-oasis-pos'))):
@@ -257,14 +304,29 @@ def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depe
             db.rollback();fail(409,str(exc))
     try:
         if p.event_type=='sale_completed':
-            entries=[]; accounting_lines=[]
+            entries=[]; accounting_lines=[]; selected=[]; lock_keys=set()
             for sale_line in p.lines:
                 mapping=db.scalar(select(PosProductMapping).where(PosProductMapping.pos_system==p.pos_system,PosProductMapping.external_product_id==sale_line.external_product_id,PosProductMapping.is_active==True))
                 if not mapping: fail(422,f'POS product {sale_line.external_product_id} is not mapped')
-                recipe=load_recipe(db,mapping.recipe_id); line_entries,cost=recipe_entries(db,recipe,mapping.location_id,sale_line.quantity,consume_only=True); entries.extend(line_entries); accounting_lines.append({'external_product_id':sale_line.external_product_id,'quantity':str(sale_line.quantity),'cost':str(cost)})
+                keys=sale_line.inventory_modifier_keys
+                if mapping.modifier_recipe_ids and 'inventory_modifier_keys' not in sale_line.model_fields_set:
+                    fail(422,'POS must send an explicit inventory modifier selection for this configured SKU')
+                if len(set(keys))!=len(keys):fail(422,'Duplicate inventory modifier keys')
+                route='|'.join(sorted(keys))
+                recipe_id=mapping.modifier_recipe_ids.get(route) if keys else mapping.recipe_id
+                if not recipe_id:fail(422,'This exact modifier combination has no approved inventory service route')
+                recipe=load_recipe(db,recipe_id)
+                if not recipe or recipe.status!='approved' or recipe.release_blockers:fail(409,'POS consumption requires its resolved approved recipe version')
+                selected.append((sale_line,mapping,recipe))
+                lock_keys.update((item_id,mapping.location_id) for item_id in physical_requirements(db,recipe,sale_line.quantity*Decimal(mapping.quantity_multiplier)))
+            for item_id,location_id in sorted(lock_keys):_balance(db,item_id,location_id)
+            for sale_line,mapping,recipe in selected:
+                line_entries,cost=recipe_entries(db,recipe,mapping.location_id,sale_line.quantity*Decimal(mapping.quantity_multiplier),consume_only=True)
+                entries.extend(line_entries);accounting_lines.append({'external_product_id':sale_line.external_product_id,'quantity':str(sale_line.quantity),'cost':str(cost),'recipe_id':recipe.id,'recipe_version':recipe.version,'quantity_multiplier':str(mapping.quantity_multiplier),'inventory_modifier_keys':sale_line.inventory_modifier_keys})
+            lot_allocations=allocate_sale_lots(db,entries)
             total_cost=sum((Decimal(line['cost']) for line in accounting_lines),Decimal('0'))
             doc=post_document(db,kind='pos_sale_consumption',actor_id=user.id,entries=entries,reference=p.external_sale_id,idempotency_key=f'pos:sale:{p.pos_system}:{p.external_sale_id}',commit=False)
-            row=PosSaleEvent(external_event_id=p.external_event_id,event_type=p.event_type,external_sale_id=p.external_sale_id,pos_system=p.pos_system,payload=p.model_dump(mode='json'),stock_document_id=doc.id)
+            row=PosSaleEvent(external_event_id=p.external_event_id,event_type=p.event_type,external_sale_id=p.external_sale_id,pos_system=p.pos_system,payload={**p.model_dump(mode='json'),'inventory_lot_allocations':lot_allocations,'resolved_recipes':accounting_lines},stock_document_id=doc.id)
             db.add(row); db.flush(); enqueue_event(db,destination_system='accounting',event_type='inventory.pos_sale_consumed',aggregate_type='pos_sale_event',aggregate_id=row.id,idempotency_key=f'accounting-pos:{p.external_event_id}',payload={'sale_id':p.external_sale_id,'stock_document_id':doc.id,'total_cost':str(total_cost),'lines':accounting_lines})
         else:
             # Refund/void is financial evidence, never proof that ingredients

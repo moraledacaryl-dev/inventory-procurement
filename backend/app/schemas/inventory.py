@@ -1,6 +1,16 @@
 from datetime import datetime
 from decimal import Decimal
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+from typing import Literal
+
+MaterialKind = Literal['unspecified','purchased','semi_finished','menu','non_stocked','packaging','utility']
+
+
+class AllergenDeclaration(BaseModel):
+    contains: list[str]=Field(default_factory=list,max_length=30)
+    may_contain: list[str]=Field(default_factory=list,max_length=30)
+    verified: bool
+    supplier_or_batch_evidence: str=Field(min_length=5,max_length=1000)
 
 
 ZERO = Decimal("0")
@@ -56,6 +66,8 @@ class LocationOut(ORMModel):
 
 
 class ItemCreate(BaseModel):
+    allergen_declaration: AllergenDeclaration | None = None
+    material_kind: MaterialKind = 'unspecified'
     sku: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=180)
     description: str | None = None
@@ -72,8 +84,16 @@ class ItemCreate(BaseModel):
     minimum_stock: Decimal = Field(default=ZERO, ge=0)
     standard_cost: Decimal = Field(default=ZERO, ge=0)
 
+    @model_validator(mode='after')
+    def reference_stock_default(self):
+        if self.material_kind in {'menu','non_stocked'} and 'track_stock' not in self.model_fields_set:
+            self.track_stock=False
+        return self
+
 
 class ItemUpdate(BaseModel):
+    allergen_declaration: AllergenDeclaration | None = None
+    material_kind: MaterialKind | None = None
     name: str | None = Field(default=None, min_length=1, max_length=180)
     description: str | None = None
     category_id: str | None = None
@@ -92,6 +112,8 @@ class ItemUpdate(BaseModel):
 
 
 class ItemOut(ORMModel):
+    allergen_declaration: AllergenDeclaration | None = None
+    material_kind: str = 'unspecified'
     id: str
     sku: str
     name: str

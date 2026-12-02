@@ -16,6 +16,7 @@ const toneByStatus: Record<string, StatusTone> = {
   cancelled: "neutral",
   submitted: "info",
   pending: "warning",
+  survey_review: "info",
   planned: "info",
   in_transit: "info",
   partial: "warning",

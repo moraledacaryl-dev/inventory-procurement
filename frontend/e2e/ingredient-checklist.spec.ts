@@ -1,0 +1,65 @@
+import { expect, test, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+const email = process.env.E2E_OWNER_EMAIL, password = process.env.E2E_OWNER_PASSWORD;
+test.skip(!email || !password, "Explicit isolated acceptance credentials required");
+test.use({ extraHTTPHeaders: { "X-Requested-With": "HiddenOasisInventory" } });
+async function login(page: Page, user = email!, secret = password!) {
+  await page.goto("/login"); await page.getByLabel("Email address").fill(user); await page.locator('input[name="password"]').fill(secret);
+  await page.getByRole("button", { name: "Sign in" }).click(); await expect(page).toHaveURL(/\/(dashboard|counts)$/);
+}
+async function capture(page: Page, project: string, name: string) {
+  if (!process.env.CHECKLIST_EVIDENCE_DIR) return;
+  await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollTo(0, 0); });
+  await mkdir(process.env.CHECKLIST_EVIDENCE_DIR, { recursive: true });
+  await writeFile(path.join(process.env.CHECKLIST_EVIDENCE_DIR, `${project}-${name}.png`), await page.screenshot({ fullPage: true }));
+}
+test("counter sees ingredient names, records raw and prepared stock, resumes and hands over without posting", async ({ page }, info) => {
+  test.setTimeout(120_000); await login(page);
+  const initialItems = await (await page.request.get("/api/v1/items")).json();
+  if (process.env.E2E_EXPECT_EMPTY_CATALOGUE) expect(initialItems).toHaveLength(0);
+  const run = randomUUID().slice(0, 8), secret = randomUUID() + randomUUID();
+  const location = await (await page.request.post("/api/v1/locations", { data: { code: `LIST-${run}`, name: `Synthetic checklist area ${run}` } })).json();
+  const user = `checklist-${run}@example.com`;
+  expect((await page.request.post("/api/v1/users", { data: { email: user, full_name: "Synthetic checklist counter", password: secret, role: "counter", location_ids: [location.id] } })).status()).toBe(201);
+  await login(page, user, secret);
+  const checklist = page.getByRole("region", { name: "Ingredient counting checklist" });
+  await expect(checklist.getByText("344 names available", { exact: true })).toBeVisible();
+  await checklist.getByLabel("Search ingredients and preparations").fill("Fresh garlic");
+  await expect(checklist.getByRole("cell", { name: "Fresh garlic Produce" })).toBeVisible();
+  await capture(page, info.project.name, "counter-visible-ingredients");
+  const count = await (await page.request.post("/api/v1/counts", { data: { location_id: location.id, notes: "Synthetic browser stocktake only" } })).json();
+  await page.goto(`/counts/${count.id}`); await checklist.getByLabel("Search ingredients and preparations").fill("Fresh garlic");
+  await checklist.getByRole("button", { name: "Record Fresh garlic", exact: true }).click();
+  let form = checklist.locator("form");
+  await form.getByLabel("Observed quantity (blank if unknown)").fill("1.25"); await form.getByLabel("Actual count unit").fill("kg");
+  await form.getByLabel("Actual shelf or area").fill("Synthetic dry shelf"); await form.getByLabel("Brand and pack label, if known").fill("Synthetic actual label");
+  await form.getByRole("button", { name: "Save ingredient observation" }).click();
+  await expect(checklist.getByText("Fresh garlic: observation saved.", { exact: false })).toBeVisible();
+  await expect(checklist.getByRole("cell", { name: /1 saved$/ })).toBeVisible();
+  await expect(checklist.getByLabel("Search ingredients and preparations")).toHaveValue("Fresh garlic");
+  await checklist.getByLabel("Stock type").selectOption("STOCKED_SEMI"); await checklist.getByLabel("Search ingredients and preparations").fill("Roasted garlic paste");
+  await checklist.getByRole("button", { name: "Record Roasted garlic paste", exact: true }).click(); form = checklist.locator("form");
+  await form.getByLabel("Observed quantity (blank if unknown)").fill("0"); await form.getByLabel("Actual count unit").fill("g");
+  await form.getByLabel("Actual shelf or area").fill("Synthetic prepared stock shelf"); await form.getByLabel("Physical stock form").selectOption("Prepared: sauce or mixture");
+  await form.getByLabel("Actual batch label / current or trial").fill("CURRENT-CONTROL-SYNTHETIC");
+  await expect(page.getByRole("button", { name: "Send observations for review" })).toBeDisabled();
+  await form.getByRole("button", { name: "Save ingredient observation" }).click();
+  await expect(checklist.getByText("Roasted garlic paste: observation saved.", { exact: false })).toBeVisible(); await page.reload();
+  await expect(page.getByText("Observed: 1.25 kg", { exact: false })).toBeVisible(); await expect(page.getByText("Observed: 0 g", { exact: false })).toBeVisible();
+  await capture(page, info.project.name, "saved-checklist-count");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2)).toBeTruthy();
+  await page.getByRole("button", { name: "Send observations for review" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Send observations", exact: true }).click();
+  await expect(page.getByText("Survey is with the supervisor", { exact: true })).toBeVisible();
+  expect(await checklist.getByRole("button", { name: /^Record / }).count()).toBe(0);
+  const detail = await (await page.request.get(`/api/v1/counts/${count.id}/detail`)).json();
+  expect(detail.status).toBe("survey_review"); expect(detail.posted_document_id).toBeNull(); expect(detail.exceptions).toHaveLength(2);
+  expect(detail.lines.every((line: { counted_quantity: string | null }) => line.counted_quantity === null)).toBeTruthy();
+  expect(JSON.stringify(detail)).not.toContain("average_cost"); expect((await page.request.get("/api/v1/items")).status()).toBe(403);
+  await login(page); await page.goto(`/counts/${count.id}`); await expect(page.getByRole("button", { name: "Return survey for counting" })).toBeVisible();
+  page.once("dialog", async dialog => { await dialog.accept("Synthetic second pass for unit verification"); });
+  await page.getByRole("button", { name: "Return survey for counting" }).click(); await expect(page.getByText("Survey returned to staff", { exact: true })).toBeVisible();
+  expect((await (await page.request.get("/api/v1/items")).json()).length).toBe(initialItems.length);
+});

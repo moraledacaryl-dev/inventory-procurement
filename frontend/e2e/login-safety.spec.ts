@@ -53,8 +53,11 @@ test.describe("session verification", () => {
     await page.addInitScript(() => { Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Synthetic storage denied", "SecurityError"); } }); });
     await page.goto("/login"); await signIn(page); await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.locator("main#main-content")).toBeVisible();
+    // WebKit reports aborted dashboard fetches as access-control errors on
+    // navigation. Finish the page's initial requests before checking Counts.
+    await page.waitForLoadState("networkidle");
     await page.goto("/counts");
-    await expect(page.getByRole("region", { name: "Ingredient counting checklist" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Ingredient counting checklist" }).getByText("344 names available", { exact: true })).toBeVisible();
     expect(errors).toEqual([]);
   });
   test("a temporary session-check failure retains input and allows a successful retry", async ({ page }) => {

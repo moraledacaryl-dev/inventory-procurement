@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, model_validator, field_serializer
+from pydantic import AwareDatetime, BaseModel, Field, model_validator, field_serializer
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -284,6 +284,23 @@ def count_detail(count_id: str, db: Session = Depends(get_db), user: User = Depe
     return serialize_session(db, session, user)
 
 
+@router.get("/{count_id}/offline-pack")
+def offline_count_pack(count_id: str, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.create"))):
+    session = session_row(db, count_id)
+    if not session:
+        fail(404, "Count session not found")
+    require_scoped_locations(db, user, {session.location_id})
+    if session.status != "open":
+        fail(409, "Prepare an open count before going offline")
+    location = db.get(Location, session.location_id)
+    # Deliberately omit worksheet snapshots, expected stock, costs, credentials
+    # and other staff identities from the device copy.
+    return {"schema_version": 1, "actor": {"id": user.id, "label": user.full_name},
+            "count": {"id": session.id, "number": session.count_number,
+                      "location_id": location.id, "location_label": f"{location.code} — {location.name}"},
+            "catalogue": ingredient_checklist(), "prepared_at": datetime.now(timezone.utc).isoformat()}
+
+
 @router.put("/{count_id}/entries")
 def save_count_entries(count_id: str, payload: CountEntriesUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.create"))):
     session = session_row(db, count_id, lock=True)
@@ -416,6 +433,7 @@ def cancel_guided_count(count_id: str, db: Session = Depends(get_db), user: User
 
 
 class PhysicalObservation(BaseModel):
+    captured_at: AwareDatetime | None = None
     review_key: str | None = Field(default=None, min_length=1, max_length=120)
     catalogue_sha256: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     quantity:Decimal|None=Field(default=None,ge=0,max_digits=18,decimal_places=4)
@@ -438,6 +456,7 @@ class PhysicalObservation(BaseModel):
 
 
 class ExceptionCreate(BaseModel):
+    offline_actor_id: str | None = Field(default=None, max_length=36)
     physical_observation:PhysicalObservation|None=None
     request_key: str = Field(min_length=1, max_length=80)
     item_name: str = Field(min_length=1, max_length=180)
@@ -461,7 +480,10 @@ def exception_payload(row: CountException) -> dict:
 
 def observation_values(payload):
     values = payload.model_dump(mode="json")
+    values.pop("offline_actor_id", None)
     physical = values.get("physical_observation")
+    if physical and physical.get("captured_at") is None:
+        physical.pop("captured_at", None)
     if physical and physical.get("review_key") is None:
         physical.pop("review_key", None)
         physical.pop("catalogue_sha256", None)
@@ -471,6 +493,8 @@ def observation_values(payload):
 @router.post("/{count_id}/exceptions", status_code=201)
 def report_count_exception(count_id: str, payload: ExceptionCreate, db: Session = Depends(get_db),
                            user: User = Depends(require_permission("counts.create"))):
+    if payload.offline_actor_id and payload.offline_actor_id != user.id:
+        fail(403, "Sign in with the staff account that recorded these offline counts")
     session = session_row(db, count_id, lock=True)
     if not session:
         fail(404, "Count session not found")
@@ -478,9 +502,14 @@ def report_count_exception(count_id: str, payload: ExceptionCreate, db: Session 
     existing = db.scalar(select(CountException).where(CountException.count_session_id == count_id,
         CountException.request_key == payload.request_key))
     if existing:
+        if payload.offline_actor_id and existing.created_by_user_id != user.id:
+            fail(409, "This saved observation belongs to a different staff account")
         if any(getattr(existing, field) != value for field, value in observation_values(payload).items()):
             fail(409, "Request key already used for a different observation")
-        return serialize_session(db, session, user)
+        result = serialize_session(db, session, user)
+        if payload.offline_actor_id:
+            result["offline_ack"] = {"request_key": existing.request_key, "actor_id": existing.created_by_user_id, "count_id": count_id}
+        return result
     if session.status != "open":
         fail(409, "Only open counts accept observations")
     if any(not value.strip() for value in payload.model_dump().values() if isinstance(value,str)):
@@ -491,7 +520,10 @@ def report_count_exception(count_id: str, payload: ExceptionCreate, db: Session 
     add_audit(db, actor_user_id=user.id, action="count.exception_reported", entity_type="count_session",
               entity_id=count_id, details={"exception_id": row.id})
     db.commit()
-    return serialize_session(db, session, user)
+    result = serialize_session(db, session, user)
+    if payload.offline_actor_id:
+        result["offline_ack"] = {"request_key": row.request_key, "actor_id": row.created_by_user_id, "count_id": count_id}
+    return result
 
 
 @router.post("/{count_id}/exceptions/{exception_id}/resolve")

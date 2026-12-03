@@ -68,6 +68,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export async function logout() {
+  await import("./offlineCounts").then(module => module.rememberOfflineActor(null)).catch(() => undefined);
   await api<void>("/auth/logout", { method: "POST" });
   if (typeof window !== "undefined") window.location.assign("/login?signed_out=1");
 }

@@ -4,6 +4,17 @@ import { NextResponse, type NextRequest } from "next/server";
 // validating the session and enforcing permissions on every data request.
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  if (pathname === "/login") {
+    // Older cached forms used GET. Never propagate credential query strings.
+    if (request.nextUrl.searchParams.has("password") || request.nextUrl.searchParams.has("email")) {
+      const response = NextResponse.redirect(new URL("/login", request.url));
+      response.headers.set("Cache-Control", "private, no-store");
+      return response;
+    }
+    const response = NextResponse.next();
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
   if (pathname === "/" || request.cookies.get("inventory_session")?.value) {
     return NextResponse.next();
   }
@@ -16,5 +27,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Leave login, API responses and static assets accessible without a session.
-  matcher: ["/((?!api(?:/|$)|_next(?:/|$)|login(?:/|$)|.*\\.[^/]+$).*)"],
+  matcher: ["/((?!api(?:/|$)|_next(?:/|$)|.*\\.[^/]+$).*)"],
 };

@@ -63,7 +63,7 @@ jobs:
           if [ -d public ]; then cp -R public .next/standalone/public; fi
           mkdir -p .next/standalone/.next
           cp -R .next/static .next/standalone/.next/static
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - name: Start application
         run: |
           (cd backend && uvicorn app.main:app --host 127.0.0.1 --port 8300 > /tmp/inventory-backend.log 2>&1 &)

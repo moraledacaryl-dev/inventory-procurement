@@ -64,6 +64,7 @@ export default function CountDetailPage(){
   const showQuantity=(value:string|null)=>value===null?"—":formatQuantity(value);
 
   return <AppShell title={data.count_number} description="Count each item in this location, save your work, and send it for review.">
+    {data.status === "open" ? <Can permission="counts.create"><p><a className="secondary" href={`/counts/offline?count=${data.id}`}>Prepare this count for offline use</a></p></Can> : null}
     <div className="count-detail-header"><div><Link href="/counts" className="back-link">← Count sessions</Link><div className="item-detail-title"><h2>{data.count_number}</h2><StatusBadge status={data.status}/></div><p>{data.location_code} — {data.location_name} · Created {formatDateTime(data.created_at)} · {data.blind_count?"Blind count":"Visible count"}</p></div>{data.posted_document_id?<Link className="secondary" href={`/stock/documents/${data.posted_document_id}`}>Open stock document</Link>:null}</div>
 
     {data.notes?<p style={{whiteSpace:"pre-line"}}>{data.notes}</p>:null}

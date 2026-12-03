@@ -2,6 +2,7 @@
 
 import { ReactNode, createContext, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { rememberOfflineActor } from "../lib/offlineCounts";
 
 export type SessionUser = {
   id: string;
@@ -28,6 +29,7 @@ function loadSession() {
   if (!sessionRequest) {
     sessionRequest = api<SessionUser>("/auth/me")
       .then(value => {
+        void rememberOfflineActor({ id: value.id, label: value.full_name }).catch(() => undefined);
         cachedUser = value;
         sessionResolved = true;
         return value;

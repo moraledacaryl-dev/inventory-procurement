@@ -15,6 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Verify Inventory access logs omit credential query strings and referrers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nginx
+          python3 deploy/verify-nginx-login-privacy.py
       - name: Validate installer shell syntax
         run: |
           bash -n deploy/install-native.sh

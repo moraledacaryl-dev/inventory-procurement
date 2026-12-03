@@ -34,6 +34,8 @@ export default function RecipeLibrary() {
   }, []);
   const load = useCallback(async () => {
     request.current++;
+    setReading(false);
+    setSaveStatus(status => status === "Saving for offline viewing…" ? "Not saved offline: checking the current recipe. Retry after reconnecting if needed." : status);
     setLoading(true); setError("");
     try {
       await verifyOfflineActor();

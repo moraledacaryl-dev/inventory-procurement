@@ -19,9 +19,10 @@ export async function recipeCopies(actorId: string): Promise<RecipePack[]> {
   const rows = await new Promise<(RecipePack & { id: string })[]>((resolve, reject) => { const request = tx.objectStore("recipes").getAll(); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
   await complete; return rows.filter(row => row.actor.id === actorId);
 }
-export async function storeRecipe(pack: RecipePack) {
+export async function storeRecipe(pack: RecipePack, stillCurrent: () => boolean = () => true) {
   const state = await offlineState(); if (state.actor?.id !== pack.actor.id) throw new Error("Your account changed. Reopen the recipe with the correct staff account.");
-  const db = await database(); const tx = db.transaction("recipes", "readwrite"); const complete = done(tx);
+  const db = await database(); if (!stillCurrent()) return;
+  const tx = db.transaction("recipes", "readwrite"); const complete = done(tx);
   try { tx.objectStore("recipes").put({ ...pack, id: `${pack.actor.id}:${pack.recipe.key}` }); } catch (error) { tx.abort(); await complete.catch(() => undefined); throw error; }
   await complete;
 }

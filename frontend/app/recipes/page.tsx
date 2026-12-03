@@ -33,6 +33,7 @@ export default function RecipeLibrary() {
     setActor(current); setCopies(saved); return { current, saved };
   }, []);
   const load = useCallback(async () => {
+    request.current++;
     setLoading(true); setError("");
     try {
       await verifyOfflineActor();
@@ -77,7 +78,7 @@ export default function RecipeLibrary() {
         if (sequence !== request.current || fresh.actor.id !== actor.id) return;
         setPack(fresh); setReading(false); setSaveStatus("Saving for offline viewing…");
         try {
-          await prepareRecipeShell(); await storeRecipe(fresh);
+          await prepareRecipeShell(); await storeRecipe(fresh, () => sequence === request.current);
           if (sequence !== request.current) return;
           setCopies(await recipeCopies(actor.id)); setSaveStatus("Saved on this device");
         } catch (e) { if (sequence === request.current) setSaveStatus("Not saved offline: " + (e as Error).message); }

@@ -1,0 +1,425 @@
+{
+  "synthetic_fixture": true,
+  "files": {
+    "r14-6.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 6",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-7.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 7",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-8.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 8",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-9.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 9",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-10.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 10",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-11.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 11",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-12.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 12",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-13.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 13",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-14.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 14",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-15.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 15",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-16.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 16",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-17.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 17",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-18.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 18",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-19.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 19",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-20.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 20",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-21.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 21",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-22.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 22",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-23.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 23",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-24.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 24",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-25.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 25",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-26.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 26",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-27.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 27",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-28.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 28",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-29.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 29",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-30.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 30",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-87.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 87",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-88.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 88",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-93.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 93",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-97.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 97",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-98.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 98",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-102.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 102",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-103.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 103",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-107.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 107",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-108.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 108",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-112.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 112",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-113.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 113",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-119.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 119",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-124.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 124",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-129.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 129",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-134.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 134",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-139.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 139",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-144.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 144",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-149.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 149",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-154.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 154",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-159.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 159",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-165.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 165",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-171.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 171",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-177.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 177",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-183.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 183",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-184.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 184",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-189.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 189",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-195.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 195",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-200.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 200",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-205.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 205",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-210.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 210",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-215.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 215",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-216.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 216",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-221.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 221",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-226.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 226",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-232.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 232",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-237.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 237",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-242.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 242",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-246.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 246",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-247.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 247",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-252.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 252",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-253.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 253",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-254.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 254",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-258.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 258",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-259.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 259",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-264.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 264",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-265.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 265",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-266.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 266",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-271.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 271",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-276.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 276",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "r14-277.jpg": {
+      "label": "R14 handbook \u00b7 PDF page 277",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "salad-1.jpg": {
+      "label": "Salad original \u00b7 PDF page 1",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "salad-2.jpg": {
+      "label": "Salad original \u00b7 PDF page 2",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "salad-3.jpg": {
+      "label": "Salad original \u00b7 PDF page 3",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "IMG_6383.jpeg": {
+      "label": "Owner-supplied recipe photograph \u00b7 IMG_6383",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "IMG_6384.jpeg": {
+      "label": "Owner-supplied recipe photograph \u00b7 IMG_6384",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "IMG_6385.jpeg": {
+      "label": "Owner-supplied recipe photograph \u00b7 IMG_6385",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "IMG_6386.jpeg": {
+      "label": "Owner-supplied recipe photograph \u00b7 IMG_6386",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "IMG_6388.jpeg": {
+      "label": "Owner-supplied recipe photograph \u00b7 IMG_6388",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    },
+    "carbonara_preview.jpg": {
+      "label": "Owner-supplied recipe photograph \u00b7 carbonara_preview",
+      "sha256": "f26ec6e0c03d474b72f06f03e0c4d7a7c07394847a5ba3d8d57160349d259e5f",
+      "text": "Synthetic fixture. Production / service. NOT PRODUCTION APPROVED"
+    }
+  }
+}

@@ -46,6 +46,7 @@ jobs:
           --health-retries=5
     env:
       DATABASE_URL: postgresql+psycopg://inventory:inventory_visual@127.0.0.1:5432/inventory_visual
+      RECIPE_REFERENCE_DIR: ${{ github.workspace }}/backend/tests/fixtures/recipe-reference-assets
       JWT_SECRET: visual-certification-secret-value-for-ci-only
       BOOTSTRAP_OWNER_EMAIL: owner@example.com
       BOOTSTRAP_OWNER_PASSWORD: visual-bootstrap-owner-password

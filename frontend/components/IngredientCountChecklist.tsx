@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { CountObservation } from "./CountExceptionsPanel";
 import { Can } from "./SessionContext";
@@ -25,6 +25,9 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
   const [busy, setBusy] = useState(false);
   const [requestKey, setRequestKey] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const entryRef = useRef<HTMLFormElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (!selected) return; const frame = requestAnimationFrame(() => { if (entryRef.current?.contains(document.activeElement)) return; entryRef.current?.scrollIntoView({ behavior: "instant", block: "start" }); entryRef.current?.querySelector<HTMLInputElement>('input[name="quantity"]')?.focus({ preventScroll: true }); }); return () => cancelAnimationFrame(frame); }, [selected]);
   useEffect(() => { let active = true; api<Checklist>("/counts/ingredient-checklist").then(value => { if (active) setCatalogue(value); }).catch(e => { if (active) setError((e as Error).message); }); return () => { active = false; }; }, []);
   useEffect(() => { if (!dirty) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirty]);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
@@ -58,7 +61,7 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
       }) });
       const name = selected.name;
       setDirty(false); setSelected(null); setQuantity(""); setRequestKey(null);
-      await onSaved?.(); setMessage(`${name}: observation saved. You can leave and resume this count.`);
+      await onSaved?.(); requestAnimationFrame(() => { if (entryRef.current) return; searchRef.current?.scrollIntoView({ behavior: "instant", block: "center" }); searchRef.current?.focus({ preventScroll: true }); }); setMessage(`${name}: observation saved. You can leave and resume this count.`);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <section className="card section-gap ingredient-count-checklist" aria-label="Ingredient counting checklist">
@@ -69,12 +72,12 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
     {!catalogue ? <p>{error ? "The checklist could not be loaded. Reload this page to retry." : "Loading ingredient names…"}</p> : <>
       <p><strong>{catalogue.total} names available</strong>: {catalogue.counts.RAW_PURCHASED} purchased ingredients · {catalogue.counts.STOCKED_SEMI} prepared stock · {catalogue.counts.PACKAGING} packaging.{countId ? ` ${saved.size} names have saved observations in this count.` : " Start a count above or choose a saved count below to enter quantities."}</p>
       <div className="count-observation-form">
-        <label>Search ingredients and preparations<input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>
+        <label>Search ingredients and preparations<input ref={searchRef} value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} /></label>
         <label>Stock type<select value={kind} onChange={e => { setKind(e.target.value); setPage(1); }}><option value="">All stock types</option>{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         {countId ? <label>Recorded in this count<select value={recorded} onChange={e => { setRecorded(e.target.value); setPage(1); }}><option value="">All names</option><option value="no">Not yet recorded</option><option value="yes">Recorded</option></select></label> : null}
       </div>
       <p>{visible.length} matching names · page {currentPage} of {pages}. Only enter zero after physically checking; leave unknown quantities blank.</p>
-      {selected && open ? <form key={selected.review_key} onSubmit={e => void save(e)} onChange={() => setDirty(true)} className="count-observation-form ingredient-observation-form">
+      {selected && open ? <form ref={entryRef} key={selected.review_key} onSubmit={e => void save(e)} onChange={() => setDirty(true)} className="count-observation-form ingredient-observation-form">
         <h3>Record: {selected.name}</h3>
         <label>Physical product or preparation name<input name="name" defaultValue={selected.name} required maxLength={180} /></label>
         <label>Observed quantity (blank if unknown)<input name="quantity" type="number" min="0" step="0.0001" inputMode="decimal" value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
@@ -90,11 +93,12 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
         <div className="count-actions"><button className="primary" disabled={busy || unsaved}>{busy ? "Saving observation…" : "Save ingredient observation"}</button><button type="button" className="secondary" disabled={busy} onClick={() => { if (!dirty || window.confirm("Discard this unsaved observation?")) { setSelected(null); setDirty(false); } }}>Close entry</button></div>
         {unsaved ? <p>Save the verified worksheet entries before adding this observation.</p> : null}
       </form> : null}
-      <div className="table-wrap count-table-wrap"><table><thead><tr><th>Name</th><th>Stock type</th><th>Recorded</th>{countId && open ? <th>Next step</th> : null}</tr></thead><tbody>{visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <tr key={row.review_key}>
+      {countId && open ? <ul className="ingredient-cards" aria-label="Ingredient names">{visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <li key={row.review_key}><Can permission="counts.create"><button type="button" disabled={busy || unsaved} onClick={() => choose(row)} aria-label={"Record " + row.name}><strong>{row.name}</strong><span>{row.category} · {types[row.kind]}</span><small className={saved.has(row.review_key) ? "recorded-flag" : ""}>{saved.has(row.review_key) ? saved.get(row.review_key)!.length + " saved · add another batch or unit" : "Record quantity and actual unit"}</small></button></Can></li>)}</ul> : <>      <div className="table-wrap count-table-wrap"><table><thead><tr><th>Name</th><th>Stock type</th><th>Recorded</th>{countId && open ? <th>Next step</th> : null}</tr></thead><tbody>{visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <tr key={row.review_key}>
         <td data-label="Name">{row.name}<small className="count-base-unit">{row.category}</small></td><td data-label="Stock type">{types[row.kind]}</td>
         <td data-label="Recorded">{saved.has(row.review_key) ? `${saved.get(row.review_key)!.length} saved` : "Not recorded"}</td>
         {countId && open ? <td data-label="Next step"><Can permission="counts.create"><button className="secondary" disabled={busy || unsaved} onClick={() => choose(row)} aria-label={`Record ${row.name}`}>{saved.has(row.review_key) ? "Add another batch or unit" : "Record count"}</button></Can></td> : null}
-      </tr>)}</tbody></table></div>
+      </tr>)}</tbody></table></div></>}
+
       {!visible.length ? <p>No matching names. Use “Report a missing item or unclear count” for anything else you find.</p> : null}
       <div className="count-actions"><button className="secondary" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous ingredient names</button><button className="secondary" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next ingredient names</button></div>
     </>}

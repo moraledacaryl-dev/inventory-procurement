@@ -24,6 +24,7 @@ test("counter sees ingredient names, records raw and prepared stock, resumes and
   const user = `checklist-${run}@example.com`;
   expect((await page.request.post("/api/v1/users", { data: { email: user, full_name: "Synthetic checklist counter", password: secret, role: "counter", location_ids: [location.id] } })).status()).toBe(201);
   await login(page, user, secret);
+  await page.getByText("Browse all 344 ingredient and prepared-stock names", { exact: true }).click();
   const checklist = page.getByRole("region", { name: "Ingredient counting checklist" });
   await expect(checklist.getByText("344 names available", { exact: true })).toBeVisible();
   await checklist.getByLabel("Search ingredients and preparations").fill("Fresh garlic");
@@ -37,7 +38,7 @@ test("counter sees ingredient names, records raw and prepared stock, resumes and
   await form.getByLabel("Actual shelf or area").fill("Synthetic dry shelf"); await form.getByLabel("Brand and pack label, if known").fill("Synthetic actual label");
   await form.getByRole("button", { name: "Save ingredient observation" }).click();
   await expect(checklist.getByText("Fresh garlic: observation saved.", { exact: false })).toBeVisible();
-  await expect(checklist.getByRole("cell", { name: /1 saved$/ })).toBeVisible();
+  await expect(checklist.getByRole("button", { name: "Record Fresh garlic", exact: true })).toContainText("1 saved");
   await expect(checklist.getByLabel("Search ingredients and preparations")).toHaveValue("Fresh garlic");
   await checklist.getByLabel("Stock type").selectOption("STOCKED_SEMI"); await checklist.getByLabel("Search ingredients and preparations").fill("Roasted garlic paste");
   await checklist.getByRole("button", { name: "Record Roasted garlic paste", exact: true }).click(); form = checklist.locator("form");

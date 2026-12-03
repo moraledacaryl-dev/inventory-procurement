@@ -80,7 +80,7 @@ export default function OfflineCounting() {
 
   useEffect(() => {
     if (!form) return;
-    const frame = requestAnimationFrame(() => { entrySection.current?.scrollIntoView({ behavior: "instant", block: "start" }); entrySection.current?.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.focus({ preventScroll: true }); });
+    const frame = requestAnimationFrame(() => { const section = entrySection.current; if (!section || section.contains(document.activeElement)) return; section.scrollIntoView({ behavior: "instant", block: "start" }); section.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.focus({ preventScroll: true }); });
     return () => cancelAnimationFrame(frame);
   }, [form?.request_key]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -109,7 +109,7 @@ export default function OfflineCounting() {
       await queueObservation(pack, { offline_actor_id: pack.actor.id, request_key: form.request_key, item_name: form.name.trim(), category: form.category.trim(), brand_pack: form.brand.trim() || "Label not verified", observed_unit: form.unit.trim() || "Unit not identified", count_note: `Shelf/area: ${form.area.trim()}. ${form.note.trim()}`,
         physical_observation: { ...(form.review_key ? { review_key: form.review_key, catalogue_sha256: pack.catalogue.sha256 } : {}), quantity: form.quantity === "" ? null : form.quantity, stock_form: form.stock_form, batch_label: form.batch.trim() || null, lot_number: form.lot.trim() || null, expiry_date: form.expiry || null, captured_at: new Date().toISOString() } });
       setForm(null); setDraftStatus(""); await refresh(); setMessage(`${form.name}: saved on this device, waiting to sync. You can keep counting without internet.`);
-      requestAnimationFrame(() => { searchSection.current?.scrollIntoView({ behavior: "instant", block: "start" }); searchSection.current?.querySelector("input")?.focus({ preventScroll: true }); });
+      requestAnimationFrame(() => { if (entrySection.current) return; searchSection.current?.scrollIntoView({ behavior: "instant", block: "start" }); searchSection.current?.querySelector("input")?.focus({ preventScroll: true }); });
     } catch (e) { setError(`Not saved: ${(e as Error).message}. Keep this form open.`); } finally { setBusy(false); }
   }
   async function sync() {

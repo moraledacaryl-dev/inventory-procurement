@@ -59,6 +59,7 @@ test.describe("signed-in destinations", () => {
     const created = await page.request.post("/api/v1/users", { data: { email: counter, full_name: "Synthetic entry counter", password: secret, role: "counter", location_ids: [(await location.json()).id] } });
     expect(created.status()).toBe(201);
     await page.goto("/"); await signIn(page, counter, secret); await expect(page).toHaveURL(/\/counts$/);
+    await page.getByText("Browse all 344 ingredient and prepared-stock names", { exact: true }).click();
     await expect(page.getByRole("region", { name: "Ingredient counting checklist" })).toBeVisible();
     expect((await (await page.request.get("/api/v1/auth/me")).json()).role).toBe("counter");
   });

@@ -35,6 +35,9 @@ const groups:NavGroup[]=[
   {href:"/receiving",label:"Receiving",icon:"truck",module:"receiving"},
   {href:"/suppliers",label:"Suppliers",icon:"users",module:"suppliers"}
  ]},
+ {label:"Kitchen reference",items:[
+  {href:"/recipes",label:"Recipe library",icon:"factory",module:"recipe-library"}
+ ]},
  {label:"F&B tools",items:[
   {href:"/production/materials",label:"Materials & BOM review",icon:"factory",module:"reports",scopes:["fnb","all"]},
   {href:"/fnb/menu",label:"Menu & Products",icon:"box",module:"items",scopes:["fnb","all"]},

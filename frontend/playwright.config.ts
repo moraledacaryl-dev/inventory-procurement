@@ -20,6 +20,6 @@ export default defineConfig({
   projects: [
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },
-    { name: "ipad-webkit", testMatch: /(?:login-entry|login-safety|sidebar-toggle|offline-counts)\.spec\.ts/, use: { ...devices["iPad (gen 7)"], browserName: "webkit", launchOptions: {} } },
+    { name: "ipad-webkit", testMatch: /(?:login-entry|login-safety|sidebar-toggle|offline-counts|offline-recipes|inventory-usability)\.spec\.ts/, use: { ...devices["iPad (gen 7)"], browserName: "webkit", launchOptions: {} } },
   ],
 });

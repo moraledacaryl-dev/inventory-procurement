@@ -22,16 +22,20 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [notice, setNotice] = useState<"expired" | "signed_out" | null>(null);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    window.localStorage.removeItem("inventory_token");
+    // Safari may deny storage while still allowing a first-party session.
+    try { window.localStorage.removeItem("inventory_token"); } catch { /* Legacy cleanup is optional. */ }
     const params = new URLSearchParams(window.location.search);
     if (params.get("expired") === "1") setNotice("expired");
     else if (params.get("signed_out") === "1") setNotice("signed_out");
+    setReady(true);
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!ready || submitting) return;
     setError("");
     setSubmitting(true);
     const form = new FormData(event.currentTarget);
@@ -45,6 +49,20 @@ export default function Login() {
       const body = await response.json().catch(() => ({})) as Partial<LoginResponse> & { detail?: string };
       if (!response.ok) {
         setError(body.detail || "Unable to sign in");
+        return;
+      }
+      const session = await fetch(`${API}/auth/me`, { credentials: "include", cache: "no-store" });
+      if (session.status === 401) {
+        setError("Your browser did not save your sign-in. Open this page directly in Safari and check that cookies are allowed, then try again.");
+        return;
+      }
+      if (!session.ok) {
+        setError("Your sign-in could not be verified. Your details are still here; please try again.");
+        return;
+      }
+      const saved = await session.json() as Partial<LoginResponse["user"]>;
+      if (!body.user?.id || saved.id !== body.user.id) {
+        setError("Your browser did not update your session. Please allow cookies and try again.");
         return;
       }
       const params = new URLSearchParams(window.location.search);
@@ -77,7 +95,9 @@ export default function Login() {
         <p>Sign in with your assigned work account.</p>
         {notice === "expired" ? <FeedbackBanner tone="warning" title="Session expired" message="Sign in again to return to the page you were using." /> : null}
         {notice === "signed_out" ? <FeedbackBanner tone="success" title="Signed out" message="Your session has been closed on this device." /> : null}
-        <form onSubmit={submit}>
+        {!ready ? <p role="status">Preparing secure sign-in. If this stays here, reload this page in a new Safari tab and check that JavaScript and scripts for this site are allowed.</p> : null}
+        <noscript><p role="alert">JavaScript is required to sign in and count stock. In Safari settings, open Advanced and enable JavaScript, then reload this page.</p></noscript>
+        <form method="post" action="/login" onSubmit={submit}>
           <label className="field">Email address<input autoComplete="email" type="email" name="email" placeholder="name@hiddenoasis.com" required /></label>
           <label className="field">Password
             <span className="password-field">
@@ -85,7 +105,7 @@ export default function Login() {
               <button type="button" className="password-toggle" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? "Hide" : "Show"}</button>
             </span>
           </label>
-          <button className="primary" disabled={submitting}>{submitting ? "Signing in…" : "Sign in"}</button>
+          <button className="primary" disabled={!ready || submitting}>{submitting ? "Signing in…" : "Sign in"}</button>
         </form>
         {error ? <div className="notice" role="alert">{error}</div> : null}
       </div>

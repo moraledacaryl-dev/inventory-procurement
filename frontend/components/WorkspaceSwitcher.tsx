@@ -18,14 +18,16 @@ let workspaceRequest: Promise<Workspace[]> | null = null;
 export function readWorkspaceScope() {
   if (cachedScope !== null) return cachedScope;
   if (typeof window === "undefined") return ALL_OPERATIONS;
-  cachedScope = window.localStorage.getItem(STORAGE_KEY) || ALL_OPERATIONS;
+  try { cachedScope = window.localStorage.getItem(STORAGE_KEY) || ALL_OPERATIONS; }
+  catch { cachedScope = ALL_OPERATIONS; }
   return cachedScope;
 }
 
 export function readWorkspaceBehavior() {
   if (cachedBehavior !== null) return cachedBehavior;
   if (typeof window === "undefined") return ALL_OPERATIONS;
-  cachedBehavior = window.localStorage.getItem(BEHAVIOR_KEY) || ALL_OPERATIONS;
+  try { cachedBehavior = window.localStorage.getItem(BEHAVIOR_KEY) || ALL_OPERATIONS; }
+  catch { cachedBehavior = ALL_OPERATIONS; }
   return cachedBehavior;
 }
 
@@ -37,8 +39,10 @@ function rememberWorkspace(id: string, behavior: string) {
   cachedScope = id;
   cachedBehavior = behavior;
   if (typeof window !== "undefined") {
-    window.localStorage.setItem(STORAGE_KEY, id);
-    window.localStorage.setItem(BEHAVIOR_KEY, behavior);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, id);
+      window.localStorage.setItem(BEHAVIOR_KEY, behavior);
+    } catch { /* Keep the selected workspace in memory when storage is denied. */ }
   }
 }
 

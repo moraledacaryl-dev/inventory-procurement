@@ -38,6 +38,8 @@ test.describe("signed-in destinations", () => {
     await expect(page.locator("main#main-content")).toBeVisible();
     await page.goto("/"); await expect(page).toHaveURL(/\/login$/);
     await signIn(page); await expect(page).toHaveURL(/\/dashboard$/);
+    // API-level logout must not race session checks from the mounted dashboard.
+    await page.goto("/login");
     expect((await page.request.post("/api/v1/auth/logout")).status()).toBe(204);
     await page.goto("/dashboard"); await expect(page).toHaveURL(/\/login\?next=/);
   });

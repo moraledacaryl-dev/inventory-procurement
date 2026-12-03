@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   async headers() {
-    return [{ source: "/count-offline-sw.js", headers: [{ key: "Cache-Control", value: "no-store, must-revalidate" }] }];
+    return [{ source: "/:worker(count-offline-sw|recipe-offline-sw).js", headers: [{ key: "Cache-Control", value: "no-store, must-revalidate" }] }];
   },
   output: "standalone",
   async rewrites() {

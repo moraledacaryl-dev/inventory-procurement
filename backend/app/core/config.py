@@ -3,6 +3,7 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
+    recipe_reference_dir: str = "/var/lib/hiddenoasis/inventory-recipe-sources"
     app_env: str = "development"
     app_name: str = "Hidden Oasis Inventory & Procurement"
     api_v1_prefix: str = "/api/v1"

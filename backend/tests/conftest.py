@@ -6,6 +6,9 @@ os.environ.setdefault("STAFF_INTEGRATION_TOKEN", "test-" + "staff-integration-to
 os.environ.setdefault("COMMAND_CENTER_INTEGRATION_TOKEN", "test-" + "command-center-integration-token")
 os.environ.setdefault("ACCOUNTING_INTEGRATION_TOKEN", "test-" + "accounting-integration-token")
 
+from pathlib import Path
+os.environ.setdefault("RECIPE_REFERENCE_DIR", str(Path(__file__).parent / "fixtures/recipe-reference-assets"))
+
 import pytest
 from fastapi.testclient import TestClient
 

@@ -13,19 +13,19 @@ class Role(StrEnum):
 ROLE_PERMISSIONS = {
     Role.OWNER: {"*"},
     Role.INVENTORY_MANAGER: {
-        "inventory.*", "items.*", "locations.*", "counts.*", "reports.read",
+        "recipes.read", "inventory.*", "items.*", "locations.*", "counts.*", "reports.read",
         "procurement.read", "suppliers.read", "receiving.read",
     },
     Role.PROCUREMENT_OFFICER: {
         "procurement.*", "suppliers.*", "receiving.read", "reports.read",
-        "inventory.read", "items.read", "locations.read",
+        "recipes.read", "inventory.read", "items.read", "locations.read",
     },
     Role.RECEIVER: {
-        "receiving.*", "inventory.read", "procurement.read",
+        "receiving.*", "recipes.read", "inventory.read", "procurement.read",
         "items.read", "locations.read", "suppliers.read",
     },
     Role.COUNTER: {
-        "counts.create", "counts.submit", "counts.read",
+        "counts.create", "counts.submit", "counts.read", "recipes.read",
     },
     Role.VIEWER: {"*.read"},
 }
@@ -58,6 +58,7 @@ def accessible_modules(role: str) -> list[str]:
         "purchasing": "procurement.read",
         "receiving": "receiving.read",
         "production": "inventory.read",
+        "recipe-library": "recipes.read",
         "reports": "reports.read",
         "integrations": "reports.read",
         "readiness": "reports.read",

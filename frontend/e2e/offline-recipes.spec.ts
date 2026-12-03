@@ -1,0 +1,105 @@
+import { expect, test, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { offlineOrigin } from "./helpers/offlineOrigin";
+
+const email = process.env.E2E_OWNER_EMAIL, password = process.env.E2E_OWNER_PASSWORD;
+const application = process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:3300";
+test.skip(!email || !password, "Explicit isolated acceptance credentials required");
+test.use({ extraHTTPHeaders: { "X-Requested-With": "HiddenOasisInventory" } });
+async function login(page: Page, user = email!, secret = password!, origin = application) {
+  await page.goto(origin + "/login"); await page.getByLabel("Email address").fill(user); await page.locator('input[name="password"]').fill(secret);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click(); await expect(page).toHaveURL(/\/(dashboard|counts)$/);
+}
+async function fixture(page: Page, origin = application) {
+  await login(page, email!, password!, origin); const run = randomUUID().slice(0, 8), secret = randomUUID() + randomUUID();
+  const owner = await (await page.request.post("/api/v1/auth/login", { data: { email, password } })).json();
+  const location = await (await page.request.post("/api/v1/locations", { data: { code: "READER-" + run, name: "Synthetic recipe area " + run } })).json();
+  const category = await (await page.request.post("/api/v1/categories", { data: { name: "Synthetic recipe reader " + run } })).json();
+  const units = await (await page.request.get("/api/v1/units")).json();
+  async function item(suffix: string, kind: string) {
+    const response = await page.request.post("/api/v1/items", { data: { sku: "READER-" + run + suffix, name: "Synthetic " + suffix + " " + run, category_id: category.id, base_unit_id: units[0].id, material_kind: kind } });
+    expect(response.status()).toBe(201); return response.json();
+  }
+  const ingredient = await item("ingredient", "purchased"), output = await item("output", "semi_finished");
+  const manager = "reader-manager-" + run + "@example.com", counter = "reader-counter-" + run + "@example.com";
+  for (const [user, role] of [[manager, "inventory_manager"], [counter, "counter"]]) expect((await page.request.post("/api/v1/users", { data: { email: user, full_name: "Synthetic recipe " + role, password: secret, role, location_ids: [location.id] } })).status()).toBe(201);
+  await login(page, manager, secret, origin);
+  const response = await page.request.post("/api/v1/recipes", { data: { code: "READER-" + run, name: "Synthetic approved reader " + run, output_item_id: output.id, yield_quantity: "4", formulation_role: "control", notes: "Synthetic method: combine the recorded ingredients.", lines: [{ ingredient_item_id: ingredient.id, quantity: "2.5", waste_factor: "0" }] } });
+  expect(response.status()).toBe(201); const recipe = await response.json();
+  await login(page, email!, password!, origin);
+  expect((await page.request.post("/api/v1/recipes/" + recipe.id + "/approve")).status()).toBe(200);
+  await login(page, counter, secret, origin);
+  return { key: "live:" + recipe.id, recipe, counter, secret, ownerToken: owner.access_token };
+}
+async function open(page: Page, key: string, origin = application) {
+  await page.goto(origin + "/recipes?recipe=" + encodeURIComponent(key));
+  await expect(page.getByRole("status").filter({ hasText: /^Saved on this device$/ })).toBeVisible({ timeout: 60000 });
+}
+
+test("opening a permitted recipe automatically saves its version and method for offline reload", async ({ page, context, browserName }) => {
+  test.setTimeout(150000); const proxy = browserName === "webkit" ? await offlineOrigin(application) : null;
+  try {
+    const origin = proxy?.url || application, { key, recipe } = await fixture(page, origin);
+    await open(page, key, origin);
+    await expect(page.getByRole("heading", { name: recipe.name, exact: true })).toBeVisible();
+    if (proxy) await proxy.stop(); else await context.setOffline(true);
+    await page.reload(); await expect(page.getByText("Offline · saved copies", { exact: true })).toBeVisible();
+    await expect(page.getByText("Synthetic method: combine the recorded ingredients.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Approved recipe snapshot", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "All recipes" }).click();
+    await page.getByRole("button", { name: /Saved on device \(1\)/ }).click();
+    await page.getByRole("button", { name: new RegExp(recipe.name) }).click();
+    await expect(page.getByRole("heading", { name: recipe.name })).toBeVisible();
+    const cached = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async key => (await (await caches.open(key)).keys()).map(request => new URL(request.url).pathname)))).flat());
+    expect(cached.every(path => path === "/recipes" || path.startsWith("/_next/static/"))).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true);
+  } finally { await proxy?.stop(); }
+});
+
+test("draft source pages retain their original layout, quantities and release holds offline", async ({ page, context, browserName }) => {
+  test.setTimeout(120000); const proxy = browserName === "webkit" ? await offlineOrigin(application) : null;
+  try {
+    const origin = proxy?.url || application; await login(page, email!, password!, origin); await open(page, "source:M-GAR-01-V1", origin);
+    await expect(page.getByText("Draft reference — not production approved", { exact: true })).toBeVisible();
+    await page.getByText("R14 handbook · PDF page 11 · saved with this recipe", { exact: true }).click();
+    const image = page.getByRole("img", { name: "Original recipe source: R14 handbook · PDF page 11", exact: true });
+    await expect.poll(() => image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    if (proxy) await proxy.stop(); else await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByText("Draft reference — not production approved", { exact: true })).toBeVisible();
+    await page.getByText("R14 handbook · PDF page 11 · saved with this recipe", { exact: true }).click();
+    await expect.poll(() => image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await page.getByText("Unresolved release checks", { exact: false }).click();
+    await expect(page.getByText("owner kitchen approval required", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve recipe", exact: true })).toHaveCount(0);
+  } finally { await proxy?.stop(); }
+});
+
+test("account changes hide other users' saved drafts and failed storage never claims success", async ({ page }) => {
+  test.setTimeout(150000); const { counter, secret } = await fixture(page);
+  await login(page); await open(page, "source:M-GAR-01-V1");
+  await login(page, counter, secret); await page.goto("/recipes");
+  await expect(page.getByText(/0 recipe copies saved on this device/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Drafts & references/ })).toHaveCount(0);
+  await login(page); await page.goto("/recipes?recipe=source%3AM-GAR-01-V1");
+  await expect(page.getByRole("status").filter({ hasText: /^Saved on this device$/ })).toBeVisible({ timeout: 60000 });
+  await page.evaluate(() => { const original = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...args) { if (this.name === "recipes") throw new DOMException("Synthetic full device", "QuotaExceededError"); return original.apply(this, args as Parameters<typeof original>); }; });
+  await page.goto("/recipes?recipe=source%3AM-ONI-01-V1");
+  // Navigation reload removes the injected fault; inject before clicking a new recipe.
+  await expect(page.getByRole("status").filter({ hasText: /^Saved on this device$/ })).toBeVisible({ timeout: 60000 });
+  await page.getByRole("button", { name: "All recipes" }).click();
+  await page.getByRole("button", { name: /Drafts & references/ }).click();
+  await page.getByLabel("Search recipes", { exact: true }).fill("M-CHK-01");
+  await page.evaluate(() => { const original = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...args) { if (this.name === "recipes") throw new DOMException("Synthetic full device", "QuotaExceededError"); return original.apply(this, args as Parameters<typeof original>); }; });
+  await page.getByRole("button", { name: /M-CHK-01/ }).first().click();
+  await expect(page.getByRole("status").filter({ hasText: /^Not saved offline:/ })).toBeVisible({ timeout: 60000 });
+  await expect(page.getByRole("heading", { level: 2 }).filter({ hasText: /boneless|thigh|chicken/i }).first()).toBeVisible();
+});
+
+test("retired recipes are removed on reconnect instead of presented as a current approved copy", async ({ page }) => {
+  test.setTimeout(150000); const { key, recipe, ownerToken } = await fixture(page); await open(page, key);
+  expect((await page.request.post("/api/v1/recipes/" + recipe.id + "/retire", { headers: { Authorization: "Bearer " + ownerToken } })).status()).toBe(200);
+  await page.getByRole("button", { name: "Check connection / refresh", exact: true }).click();
+  await expect(page.getByText("Approved recipe snapshot", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/0 recipe copies saved on this device/)).toBeVisible();
+});

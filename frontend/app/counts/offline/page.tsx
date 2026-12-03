@@ -24,6 +24,9 @@ export default function OfflineCounting() {
   const [draftStatus, setDraftStatus] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prepareSelect = useRef<HTMLSelectElement>(null);
+  const entrySection = useRef<HTMLElement>(null);
+  const searchSection = useRef<HTMLElement>(null);
+  const [showSetup, setShowSetup] = useState(true);
   const pack = state?.packs.find(p => p.count.id === selectedId) || null;
   const entries = state?.entries.filter(e => e.countId === selectedId).sort((a, b) => b.savedAt.localeCompare(a.savedAt)) || [];
   const pending = entries.filter(e => e.state === "pending");
@@ -56,6 +59,7 @@ export default function OfflineCounting() {
   useEffect(() => {
     setForm(null); setDraftStatus("");
     if (!pack) return;
+    setShowSetup(false);
     let active = true;
     void readObservationDraft(pack.actor.id, pack.count.id).then(value => { if (active) setForm(value); }).catch(e => setError((e as Error).message));
     return () => { active = false; };
@@ -73,6 +77,12 @@ export default function OfflineCounting() {
     const warn = (event: BeforeUnloadEvent) => event.preventDefault(); window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [form, draftStatus]);
+
+  useEffect(() => {
+    if (!form) return;
+    const frame = requestAnimationFrame(() => { entrySection.current?.scrollIntoView({ behavior: "instant", block: "start" }); entrySection.current?.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.focus({ preventScroll: true }); });
+    return () => cancelAnimationFrame(frame);
+  }, [form?.request_key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const candidates = useMemo(() => pack?.catalogue.rows.filter(row => (!kind || row.kind === kind) && `${row.name} ${row.category}`.toLowerCase().includes(search.toLowerCase())) || [], [pack, kind, search]);
   async function prepare(event: FormEvent) {
@@ -99,6 +109,7 @@ export default function OfflineCounting() {
       await queueObservation(pack, { offline_actor_id: pack.actor.id, request_key: form.request_key, item_name: form.name.trim(), category: form.category.trim(), brand_pack: form.brand.trim() || "Label not verified", observed_unit: form.unit.trim() || "Unit not identified", count_note: `Shelf/area: ${form.area.trim()}. ${form.note.trim()}`,
         physical_observation: { ...(form.review_key ? { review_key: form.review_key, catalogue_sha256: pack.catalogue.sha256 } : {}), quantity: form.quantity === "" ? null : form.quantity, stock_form: form.stock_form, batch_label: form.batch.trim() || null, lot_number: form.lot.trim() || null, expiry_date: form.expiry || null, captured_at: new Date().toISOString() } });
       setForm(null); setDraftStatus(""); await refresh(); setMessage(`${form.name}: saved on this device, waiting to sync. You can keep counting without internet.`);
+      requestAnimationFrame(() => { searchSection.current?.scrollIntoView({ behavior: "instant", block: "start" }); searchSection.current?.querySelector("input")?.focus({ preventScroll: true }); });
     } catch (e) { setError(`Not saved: ${(e as Error).message}. Keep this form open.`); } finally { setBusy(false); }
   }
   async function sync() {
@@ -117,20 +128,20 @@ export default function OfflineCounting() {
     <header className={styles.header}><div><Link href="/counts">← Online count sessions</Link><h1>Offline counting</h1><p>Prepare on WiFi, count on this device, then reconnect and sync.</p></div><div><span className={styles.connection} role="status">{online ? "Connected · sync is available" : "Offline · save on this device"}</span>{!online ? <button type="button" className={styles.secondary} disabled={busy} onClick={() => void loadOnline()}>Check connection</button> : null}</div></header>
     {error ? <div className={styles.error} role="alert">{error} <a href="/login?next=%2Fcounts%2Foffline">Sign in</a></div> : null}
     {message ? <p className={styles.success} role="status">{message}</p> : null}
-    <section className={styles.card}><h2>Before leaving the WiFi area</h2><p>Start a count online for your actual storage area. Choose that count below and prepare a copy on the device you will carry. Keep using the same staff account.</p>
+    <section className={styles.card}><details open={showSetup} onToggle={event => setShowSetup(event.currentTarget.open)}><summary className={styles.setupSummary}>Prepare this device on WiFi</summary><p>Start a count online for your actual storage area. Choose that count below and prepare a copy on the device you will carry. Keep using the same staff account.</p>
       {state?.actor ? <p>Counting as <strong>{state.actor.label}</strong></p> : <p>Sign in while connected to prepare or reopen your saved counts.</p>}
       <form onSubmit={event => void prepare(event)} className={styles.toolbar}><label>Open count to prepare<select ref={prepareSelect} required value={prepareId} onChange={e => setPrepareId(e.target.value)}><option value="">Choose an open count</option>{countOptions.map(c => <option key={c.id} value={c.id}>{c.count_number} · {c.location_name}</option>)}</select></label><button disabled={!online || busy || !countOptions.length}>{busy ? "Please wait…" : "Prepare offline copy"}</button><Link href="/counts">Start or find a count</Link></form>
-    </section>
-    {state?.packs.length ? <section className={styles.card}><label>Prepared count on this device<select value={selectedId} onChange={e => setSelectedId(e.target.value)}>{!pack ? <option value="">Choose a saved count</option> : null}{state.packs.map(p => <option key={p.count.id} value={p.count.id}>{p.count.number} · {p.count.location_label}</option>)}</select></label></section> : null}
+    </details></section>
+    {(state?.packs.length || 0) > 1 ? <section className={styles.card}><label>Prepared count on this device<select value={selectedId} onChange={e => setSelectedId(e.target.value)}>{!pack ? <option value="">Choose a saved count</option> : null}{state?.packs.map(p => <option key={p.count.id} value={p.count.id}>{p.count.number} · {p.count.location_label}</option>)}</select></label></section> : null}
     {pack ? <>
-      <section className={styles.card}><div className={styles.sectionHeading}><div><h2>{pack.count.number}</h2><p>{pack.count.location_label}</p><p>{pack.catalogue.total} ingredient and preparation names · prepared {new Date(pack.prepared_at).toLocaleString()}</p></div><div><strong>{pending.length} waiting to sync</strong><p>{entries.filter(e => e.state === "synced").length} saved online</p></div></div>
+      <section className={styles.card}><div className={styles.sectionHeading}><div><h2>{pack.count.number}</h2><p>Counting as <strong>{pack.actor.label}</strong> · {pack.count.location_label}</p><p>{pack.catalogue.total} ingredient and preparation names · prepared {new Date(pack.prepared_at).toLocaleString()}</p></div><div><strong>{pending.length} waiting to sync</strong><p>{entries.filter(e => e.state === "synced").length} saved online</p></div></div>
         <div className={styles.toolbar}><button type="button" onClick={() => void sync()} disabled={!online || busy || !pending.length}>{busy ? "Please wait…" : "Sync saved counts"}</button><button type="button" className={styles.secondary} onClick={backup} disabled={!entries.length}>Download a backup copy</button>{online && entries.length && !pending.length ? <Link href={`/counts/${pack.count.id}`}>Open online count for review handoff</Link> : null}</div>
         <p>Entries stay on this device until synced. Do not clear Safari data or switch devices before syncing. Your supervisor reviews these observations before any stock adjustment.</p>
       </section>
-      <section className={styles.card}><h2>Find what you are counting</h2><div className={styles.toolbar}><label>Search ingredients<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Type a product or preparation" /></label><label>Stock type<select value={kind} onChange={e => setKind(e.target.value)}><option value="">All stock types</option><option value="RAW_PURCHASED">Purchased ingredients</option><option value="STOCKED_SEMI">Prepared stock</option><option value="PACKAGING">Packaging</option></select></label><button className={styles.secondary} type="button" onClick={() => void choose()}>Record an unlisted item</button></div>
+      <section className={styles.card} ref={searchSection}><h2>Find what you are counting</h2><div className={styles.toolbar}><label>Search ingredients<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Type a product or preparation" /></label><label>Stock type<select value={kind} onChange={e => setKind(e.target.value)}><option value="">All stock types</option><option value="RAW_PURCHASED">Purchased ingredients</option><option value="STOCKED_SEMI">Prepared stock</option><option value="PACKAGING">Packaging</option></select></label><button className={styles.secondary} type="button" onClick={() => void choose()}>Record an unlisted item</button></div>
         <p>{candidates.length} matching names{candidates.length > 30 ? " · refine your search to see more" : ""}</p><div className={styles.candidates}>{candidates.slice(0, 30).map(row => <button type="button" key={row.review_key} onClick={() => void choose(row)} aria-label={`Record ${row.name}`}><strong>{row.name}</strong><span>{row.category} · {row.kind === "STOCKED_SEMI" ? "Prepared stock" : row.kind === "PACKAGING" ? "Packaging" : "Purchased"}</span></button>)}</div>
       </section>
-      {form && form.actor_id === pack.actor.id && form.count_id === pack.count.id ? <section className={styles.card}><h2>Record {form.name || "an unlisted item"}</h2><form onSubmit={event => void save(event)} className={styles.entryForm}>
+      {form && form.actor_id === pack.actor.id && form.count_id === pack.count.id ? <section className={styles.card} ref={entrySection}><h2>Record {form.name || "an unlisted item"}</h2><form onSubmit={event => void save(event)} className={styles.entryForm}>
         <label>Item or preparation name<input required maxLength={180} value={form.name} onChange={e => field("name", e.target.value)} /></label><label>Category<input required maxLength={120} value={form.category} onChange={e => field("category", e.target.value)} /></label>
         <label>Observed quantity · leave blank if unknown<input type="number" min="0" step="0.0001" inputMode="decimal" value={form.quantity} onChange={e => field("quantity", e.target.value)} /></label><label>Actual count unit<input required={form.quantity !== "" && Number(form.quantity) > 0} maxLength={80} placeholder="kg, g, L, pieces, or the actual pack label" value={form.unit} onChange={e => field("unit", e.target.value)} /></label>
         <label>Actual shelf or area<input required maxLength={120} value={form.area} onChange={e => field("area", e.target.value)} /></label><label>Brand and pack label, if known<input maxLength={180} value={form.brand} onChange={e => field("brand", e.target.value)} /></label>

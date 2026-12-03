@@ -16,3 +16,5 @@
 .error,.success { padding:16px; border-radius:10px; line-height:1.6; margin-bottom:18px; }.error { color:#84242d; background:#fff0f1; border:1px solid #e4b3b9; }.success { color:#205638; background:#edf8ef; border:1px solid #a5cbb0; }
 @media(max-width:800px) { .workspace { padding:16px; }.header,.sectionHeading { flex-direction:column; gap:10px; }.connection { white-space:normal; }.candidates { grid-template-columns:repeat(2,minmax(0,1fr)); }.card { padding:18px; } }
 @media(max-width:520px) { .entryForm,.candidates,.entries li { grid-template-columns:1fr; }.toolbar { align-items:stretch; }.toolbar button { width:100%; }.workspace { padding:12px; }.card { padding:16px; border-radius:12px; } }
+
+.setupSummary { cursor:pointer; min-height:44px; font-size:18px; font-weight:700; padding-block:8px; }.setupSummary + p { margin-top:12px; }.workspace section { scroll-margin-top:16px; }

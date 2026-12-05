@@ -8,3 +8,19 @@
 .training-reference li {margin:8px 0}
 .training-reference dt {font-weight:650;margin-top:16px}
 .training-reference dd {margin:4px 0 12px;max-width:72ch}
+
+
+/* Course navigation keeps each duty path and assessment history intact. */
+.training-library-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px;margin-top:28px}
+.training-group-nav{display:flex;flex-direction:column;align-self:start;position:sticky;top:20px;max-height:calc(100dvh - 40px);overflow:auto;gap:5px}
+.training-group-nav button{display:grid;text-align:left;gap:4px;background:transparent;border-color:transparent;padding:12px;font-size:15px;line-height:1.4}
+.training-group-nav button[aria-current=page]{background:#e6eddf;border-color:#b5c8b7;font-weight:700}
+.training-group-nav small{font-size:13px;color:var(--train-muted);font-weight:400}
+.training-library-results{min-width:0}.training-library-toolbar{display:flex;align-items:center;justify-content:space-between;gap:20px}.training-library-toolbar h2{font-size:24px}.training-library-toolbar label{margin:0;min-width:170px;font-size:14px}.training-library-toolbar select{font-size:14px;min-height:44px}
+.training-library-count{font-size:14px}.training-library-results .training-lessons article{padding:20px 0;gap:14px}.training-library-results .training-lesson-title{font-size:18px;line-height:1.4}.training-library-results .training-open,.training-resume{font-size:14px;min-height:44px;padding:10px 12px;align-self:center;white-space:nowrap}.training-resume{color:var(--train-green);text-decoration:underline}.training-skill-status{font-size:14px}.training-library-empty{padding:24px;border:1px solid #c9d5cf;border-radius:10px}.training-search{max-width:none}.training-search input{max-width:600px}
+@media(max-width:900px){.training-library-layout{grid-template-columns:1fr;gap:18px}.training-group-nav{position:static;flex-direction:row;overflow-x:auto;max-height:none;padding-bottom:8px}.training-group-nav button{flex:0 0 190px}.training-library-toolbar{align-items:start}.training-library-results .training-lessons article{flex-wrap:wrap}.training-library-results .training-lessons article>div{flex:1;min-width:0}.training-library-results .training-open,.training-resume{margin-left:44px}.training-library-toolbar label{min-width:140px}}
+@media(max-width:480px){.training-library-toolbar{display:block}.training-library-toolbar label{max-width:100%;margin:12px 0}.training-library-results .training-lesson-title{font-size:17px}.training-library-results .training-lessons article{gap:10px}}
+
+.training-group-nav button{white-space:normal;overflow-wrap:anywhere;justify-items:start}.training-group-nav button>span{display:block;max-width:100%;min-width:0}
+
+.course-restart-dialog{position:fixed;inset:0;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;margin:auto;padding:28px;border:1px solid #aab5af;border-radius:14px;background:var(--surface,#fff);color:var(--ink,#19392f);box-shadow:0 20px 80px #122d3640}.course-restart-dialog::backdrop{background:#10281d99}.course-restart-dialog h2{font-size:24px;margin:0 0 16px}.course-restart-dialog p{font-size:15px;line-height:1.6}.course-restart-dialog label{display:grid;gap:8px;margin:24px 0;font-size:15px}.course-restart-dialog input{width:100%;min-height:48px;padding:10px;border:1px solid #8d9d92;border-radius:6px;font:inherit}.course-restart-actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end}.course-restart-actions button{min-height:48px;padding:10px 16px}.course-restart-dialog [role=alert]{color:#9d2e20}.course-restart-dialog :focus-visible{outline:3px solid #b66a27;outline-offset:3px}

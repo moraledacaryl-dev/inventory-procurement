@@ -22,7 +22,10 @@ jobs:
       PGPASSWORD: ''
       PGHOST: ''
       PGDATABASE: ''
-    timeout-minutes: 35
+    # The full course now includes 438 desktop, phone and wide-window checks,
+    # followed by a complete native backup/restore. Keep the verification gate
+    # intact and allow time for packaging on slower hosted Macs.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -97,7 +100,7 @@ jobs:
           else: raise RuntimeError('Complete native app did not become ready')
       - run: npx playwright install chromium
         working-directory: frontend
-      - run: npx playwright test --config playwright.training.config.ts
+      - run: npx playwright test --config playwright.training.config.ts --workers=2
         working-directory: frontend
       - name: Verify macOS bundle remains unchanged after employee workflows
         if: runner.os == 'macOS'

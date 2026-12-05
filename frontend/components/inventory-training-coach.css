@@ -3,3 +3,13 @@
 .inventory-training-context{border-top:1px solid #dbe0ce;padding-top:9px;margin:10px 0}.inventory-training-context summary{font-size:13px;color:#215d43;cursor:pointer;min-height:32px;padding:5px 0}.inventory-training-context p{font-size:13px}.inventory-training-current-instruction{font-weight:650}
 
 .inventory-training-coach .inventory-training-current-instruction{font-size:16px;line-height:1.5}.inventory-training-banner>a{display:inline-flex;align-items:center;min-height:44px}@media(max-width:759px){.inventory-training-banner{gap:8px;padding:5px 8px}}
+
+
+/* Wide workspaces reserve a rail; the guide never covers a work control. */
+@media(min-width:1700px){body:has(.inventory-training-coach) .app-shell{margin-right:404px;min-width:0}body:has(.inventory-training-coach){padding-bottom:24px}.inventory-training-coach.is-floating,.inventory-training-coach.is-docked{top:66px!important;bottom:12px!important;left:auto!important;right:12px!important;width:380px!important;max-height:calc(100dvh - 78px)!important;box-shadow:0 5px 20px #122d3614}}
+.inventory-training-coach-label{font-size:13px}.inventory-training-coach .inventory-training-help,.inventory-training-recovery button,.inventory-training-recovery a{font-size:14px}.inventory-training-coach summary{min-height:44px;display:flex;align-items:center}.inventory-training-coach button:focus-visible{outline:3px solid #ba6223;outline-offset:3px}
+
+@media(min-width:1700px){body:has(.inventory-training-coach) .app-shell{width:calc(100% - 404px)!important;max-width:calc(100% - 404px)!important}}
+
+@media(min-width:1700px){body:has(.inventory-training-coach) .dialog-backdrop{top:54px;right:404px}}
+@media(min-width:1700px){body:has(.inventory-training-coach) :is(.inventory-control-workspace,.control-form-grid,.control-history-grid,.traceability-grid)>*{min-width:0;max-width:100%}}

@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { mastery } from "../lib/inventory-training";
-import type { TrainingLesson, TrainingProfile } from "../lib/inventory-training";
+import { mastery } from "../../lib/inventory-training";
+import type { TrainingLesson, TrainingProfile } from "../../lib/inventory-training";
 
 const GROUP_NAMES = {'A': 'Stock fundamentals', 'B': 'Find your work', 'C': 'Items and units', 'D': 'Balances and history', 'E': 'Issue supplies', 'F': 'Transfers and reservations', 'G': 'Stock counts', 'H': 'Corrections and waste', 'I': 'Suppliers', 'J': 'Purchase requests', 'K': 'Quotations and approval', 'L': 'Purchase orders', 'M': 'Receive deliveries', 'N': 'Supplier returns', 'O': 'Lots and expiry', 'P': 'Recipes and cost', 'Q': 'Production', 'R': 'Menu and selling', 'S': 'POS connections', 'T': 'Staff meals', 'U': 'Housekeeping and linen', 'V': 'Assets and maintenance', 'W': 'Accounting handover', 'X': 'Connected work', 'Y': 'Management reports', 'Z': 'Administration'};
 

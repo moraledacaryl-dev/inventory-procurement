@@ -6,7 +6,7 @@ import { api, logout } from "../../lib/api";
 import {rememberTrainingAttempt} from "../../lib/training-session";
 import { mastery, trainingEnabled, type TrainingCatalogue, type TrainingLesson, type TrainingProfile } from "../../lib/inventory-training";
 import {trainingQuestions,trainingTerms} from "../../lib/training-reference";
-import TrainingLessonLibrary from "../../components/TrainingLessonLibrary";
+import TrainingLessonLibrary from "./TrainingLessonLibrary";
 import "./training.css";
 
 export default function TrainingPage() {

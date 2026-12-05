@@ -100,7 +100,10 @@ jobs:
           else: raise RuntimeError('Complete native app did not become ready')
       - run: npx playwright install chromium
         working-directory: frontend
-      - run: npx playwright test --config playwright.training.config.ts --workers=2
+      # Complete duty certification creates many independent practice databases.
+      # Keep Windows serial so that concurrent certification seeding does not
+      # exhaust its per-test time budget; both platforms still run every check.
+      - run: npx playwright test --config playwright.training.config.ts --workers=${{ runner.os == 'Windows' && '1' || '2' }}
         working-directory: frontend
       - name: Verify macOS bundle remains unchanged after employee workflows
         if: runner.os == 'macOS'

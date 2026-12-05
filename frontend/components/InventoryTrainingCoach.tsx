@@ -130,7 +130,12 @@ export function InventoryTrainingCoach() {
       const scrollBy=(top:number)=>{const region=found.closest<HTMLElement>('[aria-label="Primary navigation"]');if(region)region.scrollBy({top,behavior:"instant"});else window.scrollBy({top,behavior:"instant"})};
       const box={top:r.top,left:r.left,width:r.width,height:r.height};
       setRect(previous=>JSON.stringify(previous)===JSON.stringify(box)?previous:box);
-      const bannerBottom=document.querySelector(".inventory-training-banner")?.getBoundingClientRect().bottom||54;
+      if (window.innerWidth >= 1100) {
+                const pos = { top: 66, left: window.innerWidth - 392, width: 380, height: coachRef.current?.getBoundingClientRect().height || 260 };
+                setPanel(previous => JSON.stringify(previous) === JSON.stringify(pos) ? previous : pos);
+                return;
+            }
+            const bannerBottom=document.querySelector(".inventory-training-banner")?.getBoundingClientRect().bottom||54;
       const h=coachRef.current?.getBoundingClientRect().height||260;
       const w=Math.min(360,window.innerWidth-24);
       let x=Math.max(12,Math.min(r.left,window.innerWidth-w-12));

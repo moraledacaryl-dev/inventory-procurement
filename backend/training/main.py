@@ -215,6 +215,19 @@ def create_training_app(root: Path, *, guard_network: bool = True):
         cookies(response, learner_id, payload.role)
         return {"id": learner_id, "name": payload.name.strip(), "role": payload.role, "path_id":path_id}
 
+    class RestartCourse(BaseModel):
+        confirmation: str = Field(pattern=r"^RESTART$")
+
+    @router.post("/restart")
+    def restart_course(payload: RestartCourse, request: Request):
+        learner = identity(request)
+        from training.restart import restart_learning
+        archive_id, _ = restart_learning(store.connect, learner["id"], [
+            ("events", "attempt_id IN (SELECT id FROM attempts WHERE learner_id=?)"),
+            ("attempts", "learner_id=?"), ("exams", "learner_id=?"),
+        ])
+        return {"restarted": True, "archive_id": archive_id}
+
     @router.get("/me")
     def me(request: Request, response: Response):
         learner = identity(request)

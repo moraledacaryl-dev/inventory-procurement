@@ -4,3 +4,37 @@
 /* Station-focused cook cards; all diagrams and styling are available offline. */
 .playbookTools{background:#f0f8f5;border:1px solid #c5ded5;border-radius:14px;padding:14px 16px;margin:16px 0}.playbookTools button,.cookJump button{color:#154944;border-color:#a2c2b5}.playbookTools p{margin:7px 0}.playbookTools input[type=file]{max-width:470px;margin:8px 8px 8px 0}.catalogue select{font:inherit;border:1px solid #a9bad1;border-radius:9px;padding:8px;width:100%;min-height:44px;color:#20324b;background:white}.cook{--ink:#102d2c;--teal:#236356;--mint:#e8f5ef;color:var(--ink)}.cookHero{border-radius:16px;background:#123332;color:#f4fffa;padding:clamp(16px,3vw,28px);margin:10px 0 14px}.cookHero h2{font-size:clamp(25px,4vw,37px);margin:5px 0 9px;line-height:1.16}.cookHero p{margin:0 0 12px}.cookHero .kicker{color:#b9ecdb;font:700 12px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em}.cookHero span{display:inline-block;background:#fee7af;color:#65410f;border-radius:99px;padding:4px 9px;font-weight:700;font-size:12px}.cookHero small{display:inline-block;margin:5px 0 0 9px;color:#d4ebe5}.boundary{background:#fff6e3;border:1px solid #e2c790;padding:12px 15px;border-radius:12px;margin:14px 0}.boundary p{margin:6px 0}.cookJump{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.cookJump button{font-size:13px;padding:7px 12px}.flow{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px;padding:0}.flow li{background:var(--mint);border-radius:9px;padding:9px;font-weight:700;font-size:12px}.flow b{display:block;color:var(--teal);font:700 12px ui-monospace,monospace}.cookGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;align-items:start}.cookPanel,.diagram{border:1px solid #c7ded6;border-radius:14px;padding:14px;min-width:0}.cook h3{font-size:19px;margin:0 0 12px}.cook h4{margin:12px 0 6px;color:var(--teal);font-size:14px}.measurements{margin:0}.measurements div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:10px;padding:7px 0;border-bottom:1px solid #dbe8e2}.measurements dt,.measurements dd{overflow-wrap:anywhere}.measurements dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;max-width:135px}.methodHead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.methodHead button{padding:4px 8px;font-size:12px}.steps{list-style:none;padding:0;margin:0}.steps li{border-bottom:1px solid #dbe8e2;padding:5px 0}.steps li label{display:grid;grid-template-columns:22px minmax(0,1fr);gap:9px;align-items:start;font-weight:400;min-height:44px;padding:6px 0;cursor:pointer}.steps li input[type=checkbox]{width:19px;height:19px;min-height:0;accent-color:var(--teal);margin-top:3px}.steps label:has(input:checked){background:#e8f5ef;border-radius:7px}.stepNumber{color:var(--teal)}.diagram{margin:14px 0;background:#f0f8f5}.diagram p{margin:3px 0 8px}.diagram svg{display:block;width:min(100%,390px);margin:auto}.diagramLegend{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}.diagramLegend span{background:white;border-radius:5px;padding:3px 8px;font-size:12px}.batchPage{display:block;max-width:100%;width:800px;height:auto;margin:0 auto}.cook [id^=cook-]{scroll-margin-top:12px}
 @media(max-width:1050px){.cookGrid{grid-template-columns:minmax(0,1fr)}}@media(max-width:520px){.cookPanel,.diagram{padding:12px}.cookJump button{flex:1 1 auto}}@media print{.playbookTools,.cookJump,.steps input,.methodHead button{display:none!important}.cookGrid{display:grid;grid-template-columns:1fr 1.3fr}.cookHero{background:white;color:black;border:1px solid #555}.cookHero :is(small,.kicker){color:black}}
+
+/* Kitchen mode gives the selected card the available width at every orientation. */
+.focusView{grid-template-columns:minmax(0,1fr)}
+.focusView>.catalogue{display:none}
+.focusView>.sheet{max-width:1060px;width:100%;margin-inline:auto}
+.playbookTools{padding:10px 12px;margin:12px 0}
+.playbookTools>strong{display:inline-block;margin-right:12px}
+.playbookTools>button{margin-block:3px;background:#174f3d;color:#fff;border-color:#174f3d}
+.playbookTools>button:hover{background:#10392d}
+.playbookTools>details>summary{font-size:13px}
+.playbookTools>details>p{font-size:14px;line-height:1.5}
+.cook{font-size:clamp(16px,1.55vw,18px);line-height:1.55}
+.cookHero h2{letter-spacing:-.028em}
+.cookHero small{font-size:13px}
+.cook h3{font-size:22px;letter-spacing:-.018em}
+.cook h4{font-size:15px}
+.steps li label{padding:9px 5px;min-height:46px}
+.steps label strong{color:#124d3b;background:#edf6e9;border-radius:3px;padding:0 2px}
+.cookJump{position:sticky;top:0;z-index:5;display:flex;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;margin:0 0 12px;padding:6px 4px 7px;background:#fff;border-bottom:1px solid #c7ded6}
+.cookJump button{white-space:nowrap;flex:0 0 auto}
+.cookJump .allRecipes{background:#174f3d;color:#fff;border-color:#174f3d}
+.cookJump .allRecipes:hover{background:#10392d}
+.cook [id^=cook-]{scroll-margin-top:70px}
+.diagram figcaption strong{font-size:19px}
+.diagram svg{width:min(100%,470px)}
+@media(max-width:900px){.header p{margin:5px 0}.layout{margin-top:14px}.focusView>.sheet{padding:16px}}
+@media(min-width:850px) and (orientation:landscape){.focusView .cookGrid{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}}
+@media print{.cookJump{display:none!important}}
+.steps label strong{white-space:nowrap}
+@media(max-width:470px){
+  .cookJump{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;overflow:visible}
+  .cookJump button{padding-inline:3px;font-size:12px}
+  .cook [id^=cook-]{scroll-margin-top:112px}
+}

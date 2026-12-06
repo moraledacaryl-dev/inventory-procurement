@@ -11,18 +11,19 @@ const illustrations = {
 
 function Diagram({ visual }: { visual: NonNullable<CookView["visual"]> }) {
   const info = illustrations[visual];
-  return <figure className={styles.diagram}><figcaption><strong>{info.title}</strong><p>{info.description}</p></figcaption>
-    <svg viewBox="0 0 330 100" aria-hidden="true">
+  return <figure id="cook-visual" className={styles.diagram} tabIndex={-1}><figcaption><strong>{info.title}</strong><p>{info.description}</p></figcaption>
+    <svg viewBox="0 0 330 112" aria-hidden="true">
       {visual === "proof" ? <><path d="M25 73H305" stroke="#557776" strokeWidth="2"/><path d="M35 72q22-32 44 0M117 72q42-58 84 0M225 72q40-110 80 0" fill="#bee4d5" stroke="#315f5b" strokeWidth="2"/></> : null}
       {visual === "waterbath" ? <><path d="M58 37v45h214V37" fill="none" stroke="#315f5b" strokeWidth="4"/><path d="M62 56h206v22H62z" fill="#a0d3dd"/><path d="M110 21v51h110V21" fill="#e7c289" stroke="#315f5b" strokeWidth="4"/><path d="M115 36h100" stroke="#fff0bb" strokeWidth="4"/></> : null}
-      {visual === "lava" ? <><path d="M76 81V57c0-53 178-53 178 0v24z" fill="#9a634a" stroke="#43372f" strokeWidth="3"/><rect x="132" y="52" width="66" height="19" rx="5" fill="#f3b05f"/><path d="M212 61h57" stroke="#557776" strokeDasharray="4 4" strokeWidth="2"/></> : null}
+      {visual === "lava" ? <><path d="M76 81V57c0-53 178-53 178 0v24z" fill="#9a634a" stroke="#43372f" strokeWidth="3"/><rect x="132" y="52" width="66" height="19" rx="5" fill="#f3b05f"/><path d="M197 60H272M192 76l21 21M124 37l-26-17" stroke="#557776" strokeDasharray="4 4" strokeWidth="2"/></> : null}
       {visual === "split" ? <><ellipse cx="165" cy="51" rx="144" ry="46" fill="white" stroke="#315f5b" strokeWidth="2"/><path d="M60 37q104-39 211 0M60 65q104 39 211 0" stroke="#e7bd59" strokeWidth="9" strokeLinecap="round" fill="none"/><circle cx="101" cy="50" r="19" fill="#815b4f"/><circle cx="165" cy="50" r="19" fill="#ead9ac"/><circle cx="229" cy="50" r="19" fill="#e7a5b8"/></> : null}
+      {visual === "lava" ? <g fontSize="10" fontWeight="700" textAnchor="middle" fill="#102d2c"><text x="105" y="14">Batter cover</text><text x="289" y="63">Insert</text><text x="231" y="104">Batter base</text></g> : null}
     </svg><div className={styles.diagramLegend}>{info.labels.map(label => <span key={label}>{label}</span>)}</div>
   </figure>;
 }
 
 function Highlight({ text }: { text: string }) {
-  return <>{text.split(/((?:−|-)?\d+(?:[.,]\d+)?(?:\s*[–-]\s*\d+(?:[.,]\d+)?)?\s*°C|\b\d+(?:\s*[–-]\s*\d+)?\s*(?:min|sec|hours?)\b)/gi).map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : part)}</>;
+  return <>{text.split(/((?:−|-)?\d+(?:[.,]\d+)?(?:\s*[–-]\s*\d+(?:[.,]\d+)?)?\s*°C|\b\d+(?:\s*[–-]\s*\d+)?\s*(?:min(?:ute)?s?|sec(?:ond)?s?|hours?)\b)/gi).map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : part)}</>;
 }
 
 export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: string) => void }) {
@@ -31,31 +32,39 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
   useEffect(() => { setChecked(new Set()); }, [pack.recipe.key, pack.sha256]);
   function toggle(n: number) { setChecked(prev => { const next = new Set(prev); if (next.has(n)) next.delete(n); else next.add(n); return next; }); }
   let order = 0;
+  function jump(id: string) {
+    const section = document.getElementById("cook-" + id);
+    section?.scrollIntoView({ block: "start", behavior: "instant" });
+    (section?.querySelector<HTMLElement>("h3") ?? section)?.focus({ preventScroll: true });
+  }
   return <article className={styles.cook}>
+    <nav className={styles.cookJump} aria-label="Jump within recipe">
+      <button className={styles.allRecipes} onClick={() => choose("")}>← All recipes</button>
+      {[[ "ingredients", "Ingredients" ], [ "method", "Method" ], [ "checks", "Checks" ],
+        ...(cook.visual ? [["visual", "Diagram"]] : []),
+        ...(pack.recipe.source_evidence.length ? [["reference", "Batch source"]] : [])].map(([id,label]) =>
+        <button key={id} onClick={() => jump(id)}>{label}</button>)}
+    </nav>
     <header className={styles.cookHero}><p className={styles.kicker}>{pack.recipe.code} / {pack.recipe.station}</p>
       <h2 tabIndex={-1}>{pack.recipe.name}</h2><p>{cook.intro}</p>
       <span>{pack.recipe.source_status}</span><small>Kitchen playbook • {pack.recipe.version}</small>
     </header>
     <div className={styles.boundary}><strong>Cooking reference, not an inventory approval.</strong> Follow holds and confirm the current release with the kitchen lead before service.</div>
-    <nav className={styles.cookJump} aria-label="Jump within recipe">
-      {[["ingredients", "Ingredients"], ["method", "Method"], ["checks", "Checks"], ...(pack.recipe.source_evidence.length ? [["reference", "Batch source"]] : [])].map(([id,label]) =>
-        <button key={id} onClick={() => document.getElementById("cook-" + id)?.scrollIntoView({block:"start"})}>{label}</button>)}
-    </nav>
     {cook.flow.length ? <ol className={styles.flow} aria-label="Cooking sequence">{cook.flow.map((step,index) => <li key={index}><b>{String(index+1).padStart(2,"0")}</b>{step}</li>)}</ol> : null}
     <div className={styles.cookGrid}>
-      <section id="cook-ingredients" className={styles.cookPanel}><h3>Ingredients &amp; portions</h3>
+      <section id="cook-ingredients" className={styles.cookPanel}><h3 tabIndex={-1}>Ingredients &amp; portions</h3>
         {cook.ingredients.map(([group, rows], n) => <div key={n}><h4>{group}</h4><dl className={styles.measurements}>{rows.map(([name, amount], i) => <div key={i}><dt>{name}</dt><dd>{amount}</dd></div>)}</dl></div>)}
         {cook.setup.map(([label, rows], n) => <div key={n}><h4>{label}</h4><ul>{rows.map((line,i) => <li key={i}><Highlight text={line}/></li>)}</ul></div>)}
         {!cook.ingredients.length && !cook.setup.length ? <p>Exact weights are not recorded on this card. Check the batch source or the listed hold before preparation.</p> : null}
         {cook.related ? <button onClick={() => choose("playbook:" + cook.related)}>Open shared prep · {cook.related}</button> : null}
       </section>
-      <section id="cook-method" className={styles.cookPanel}><div className={styles.methodHead}><h3>Method</h3>{checked.size ? <button onClick={() => setChecked(new Set())}>Reset steps</button> : null}</div>
+      <section id="cook-method" className={styles.cookPanel}><div className={styles.methodHead}><h3 tabIndex={-1}>Method</h3>{checked.size ? <button onClick={() => setChecked(new Set())}>Reset steps</button> : null}</div>
         {cook.method.map(([label, lines], n) => <div key={n}><h4>{label}</h4><ol className={styles.steps}>{lines.map((line,i) => { const step = ++order; return <li key={i}><label><input type="checkbox" checked={checked.has(step)} onChange={() => toggle(step)} /><span><b className={styles.stepNumber}>{step}.</b> <Highlight text={line}/></span></label></li>; })}</ol></div>)}
       </section>
     </div>
     {cook.visual ? <Diagram visual={cook.visual}/> : null}
-    <section id="cook-checks" className={styles.boundary}><h3>Checks before service</h3><p>{cook.note}</p><p>{pack.recipe.allergen_note}</p></section>
-    {pack.recipe.source_evidence.length ? <section id="cook-reference"><h3>Exact batch source</h3><p>Older pages may contain trials or neighboring recipes. The cook view and current status take precedence.</p>
+    <section id="cook-checks" className={styles.boundary}><h3 tabIndex={-1}>Checks before service</h3><p>{cook.note}</p><p>{pack.recipe.allergen_note}</p></section>
+    {pack.recipe.source_evidence.length ? <section id="cook-reference"><h3 tabIndex={-1}>Batch source &amp; version history</h3><p>Older pages may contain trials or neighboring recipes. The cook view and current status take precedence.</p>
       {pack.recipe.source_evidence.map((page,i) => <details key={i} className={styles.source}><summary>{page.label}</summary>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className={styles.batchPage} src={page.image} alt={page.label} loading="lazy"/></details>)}</section> : null}

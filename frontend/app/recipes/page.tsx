@@ -196,7 +196,7 @@ export default function RecipeLibrary() {
         </div>
         <div className={styles.indexLine}>
           <div className={styles.indexCount}>
-            {actor && !loading ? <span className={styles.resultCount} aria-live="polite">{filtered.length} {filtered.length === 1 ? "recipe" : "recipes"}</span> : null}
+            {actor && (!loading || filtered.length > 0) ? <span className={styles.resultCount} aria-live="polite">{filtered.length} {filtered.length === 1 ? "recipe" : "recipes"}</span> : null}
             {hasFilters && filtered.length ? <button onClick={clearFilters}>Clear filters</button> : null}
           </div>
           {actor && (bookRows.length > 0 || (online && canPublish && actor.id === libraryActor)) ? <div className={styles.indexActions} aria-label="Kitchen playbook tools">
@@ -214,7 +214,7 @@ export default function RecipeLibrary() {
           </section> : null}
         </div>
         {bookState ? <p role="status" className={styles.downloadStatus}>{bookState}</p> : null}
-        {loading ? <p role="status">Checking the recipe library…</p> : null}
+        {loading ? <p role="status" className={filtered.length ? "sr-only" : undefined}>Checking the recipe library…</p> : null}
         {!filtered.length && !loading ? <div className={styles.emptyResults}>
           <h3>{hasFilters ? "No matches in this view" : activeMode === "saved" ? "No recipes saved yet" : activeMode === "approved" ? "No approved recipes yet" : "No recipe references here"}</h3>
           <p>{hasFilters ? (otherMatches ? "Try a different recipe category or station." : "Check the spelling or try a shorter search.") : activeMode === "saved" ? "Open a recipe online to save it automatically, or save the whole playbook." : activeMode === "approved" ? "Only released recipes appear here. Check the playbook for clearly marked kitchen trials." : "Try another recipe category."}</p>

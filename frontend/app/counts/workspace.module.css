@@ -46,3 +46,7 @@
  .boardHead{align-items:start;gap:0 8px}
  .offlineLink{padding-inline:0}
 }
+@media(max-width:560px){
+ .search label{flex-basis:100px}
+ .search button{padding-inline:8px}
+}

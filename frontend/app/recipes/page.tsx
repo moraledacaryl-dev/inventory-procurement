@@ -176,7 +176,7 @@ export default function RecipeLibrary() {
       </div>
     </header>
     <div className={styles.accountLine}>{actor
-      ? <p>Viewing as <strong>{actor.label}</strong> <span aria-hidden="true">·</span> {ownCopies.length} saved on this device</p>
+      ? <p>Viewing as <strong>{actor.label}</strong> <span aria-hidden="true">·</span> {ownCopies.length} recipe copies saved on this device</p>
       : <p><Link href="/login?next=%2Frecipes" prefetch={false}>Sign in</Link> while connected to open your recipes.</p>}</div>
     {error ? <p role="alert" className={styles.warning}>{error}</p> : null}
     <div className={styles.layout + (selected ? " " + styles.hasSelection : "") + (focusView ? " " + styles.focusView : "")}>

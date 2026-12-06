@@ -1,6 +1,6 @@
 import { offlineState } from "./offlineCounts";
 export type RecipeCard = { key: string; code: string; name: string; version: string; status: string; formulation_role: string; kind: "recipe" | "source" | "playbook"; source_status?: string; station?: string };
-export type CookView = { intro: string; ingredients: [string, [string, string][]][]; setup: [string, string[]][]; method: [string, string[]][]; note: string; flow: string[]; related: string | null; visual: "proof" | "waterbath" | "lava" | "split" | null };
+export type CookView = { intro: string; ingredients: [string, [string, string][]][]; portion_bases?: (number | null)[]; setup: [string, string[]][]; method: [string, string[]][]; note: string; flow: string[]; related: string | null; visual: "proof" | "waterbath" | "lava" | "split" | null };
 export type RecipePack = { schema_version: 1; actor: { id: string; label: string }; sha256: string; saved_at: string; recipe: RecipeCard & { cook_view?: CookView; source: string | null; notes: string | null; release_blockers: string[]; yield: { quantity: string | null; unit: string | null; source: string; verified: boolean }; ingredients: { name: string; quantity: string; unit: string | null; optional: boolean; issues: string[]; component: string | null; waste_factor?: string }[]; source_evidence: { label: string; sha256: string; text: string; image: string }[]; allergen_note: string; guidance: string } };
 const DB = "hidden-oasis-offline-recipes-v1";
 let opening: Promise<IDBDatabase> | null = null;

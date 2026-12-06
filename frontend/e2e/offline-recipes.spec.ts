@@ -142,7 +142,8 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     await expect(page.getByRole("heading", { name: second, exact: true })).toBeVisible();
     await expect(page.getByText("Ganache placement", { exact: true })).toBeVisible();
     await expect(page.getByText("HOLD • SYNTHETIC", { exact: true }).last()).toBeVisible();
-    await page.getByLabel("Target portions").fill("6");
+    await page.getByRole("navigation", { name: "Jump within recipe" }).getByRole("button", { name: "Ingredients", exact: true }).click();
+    await page.getByLabel("Target portions").press("6");
     await expect(page.getByText("75 g", { exact: true })).toBeVisible();
     await expect(page.getByText("15 / 30 g", { exact: true })).toBeVisible();
     await expect(page.getByText("6–9 g", { exact: true })).toBeVisible();

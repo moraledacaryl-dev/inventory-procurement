@@ -114,10 +114,16 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     const common = { station: "Synthetic wok", intro: "Synthetic portions for browser QA.",
       ingredients: [["One demo batch", [["Test item", "25 g"], ["Test split", "5 / 10 g"], ["Test range", "2–3 g"], ["Test unmeasured", "to taste"]]], ["Other batch", [["Unscaled stock", "80 ml"]]]], portion_bases: [2, null], setup: [], note: "Synthetic reference only.",
       method: [["Service", ["Use the test step for 2 min."]], ["Batch prep", ["Weigh the ingredient."]], ["Storage", ["Label the covered container."]]], flow: ["CHECK"], related: null, visual: null, pages: [] };
-    const first = "Synthetic meal " + token, second = "Synthetic hold " + token;
+    const first = "Synthetic meal " + token, second = "Synthetic hold " + token, bread = "Synthetic bread " + token;
     const edition = { schema_version: 1, edition: "Browser test " + token, references: [], cards: [
       { ...common, code: "X01", name: first, label: "WORKING TRIAL" },
-      { ...common, code: "X02", name: second, label: "HOLD • SYNTHETIC", visual: "lava" }
+      { ...common, code: "X02", name: second, label: "HOLD • SYNTHETIC", visual: "lava" },
+      { ...common, code: "X03", name: bread, label: "WORKING TRIAL",
+        intro: "400 g total flour. Synthetic bakery batch.", portion_bases: undefined, visual: "proof",
+        ingredients: [["Tangzhong", [["Bread flour / milk", "20 g / 60 g"]]],
+          ["Main dough", [["Bread flour", "380 g"], ["Sugar / other", "25 g / 15 g"]]],
+          ["Egg wash trial", [["Egg wash", "30 g"]]]]
+      }
     ] };
     await page.goto(origin + "/recipes");
     await page.getByText("Install a private playbook edition", { exact: true }).click();
@@ -126,9 +132,9 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     });
     page.once("dialog", dialog => void dialog.accept());
     await page.getByRole("button", { name: "Publish to kitchen library", exact: true }).click();
-    await expect(page.getByText(/Published 2 cards/)).toBeVisible();
+    await expect(page.getByText(/Published 3 cards/)).toBeVisible();
     await page.getByRole("button", { name: "Save all playbook cards offline" }).click();
-    await expect(page.getByText("2 playbook cards saved on this device.")).toBeVisible({ timeout: 60000 });
+    await expect(page.getByText("3 playbook cards saved on this device.")).toBeVisible({ timeout: 60000 });
     if (proxy) await proxy.stop(); else await context.setOffline(true);
     await page.reload();
     await expect(page.getByText("Offline · saved copies", { exact: true })).toBeVisible();
@@ -136,7 +142,8 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     await expect(page.getByRole("heading", { name: second, exact: true })).toBeVisible();
     await expect(page.getByText("Ganache placement", { exact: true })).toBeVisible();
     await expect(page.getByText("HOLD • SYNTHETIC", { exact: true }).last()).toBeVisible();
-    await page.getByLabel("Target portions").fill("6");
+    await page.getByRole("navigation", { name: "Jump within recipe" }).getByRole("button", { name: "Ingredients", exact: true }).click();
+    await page.getByLabel("Target portions").press("6");
     await expect(page.getByText("75 g", { exact: true })).toBeVisible();
     await expect(page.getByText("15 / 30 g", { exact: true })).toBeVisible();
     await expect(page.getByText("6–9 g", { exact: true })).toBeVisible();
@@ -156,6 +163,22 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     await expect(prep.getByRole("checkbox")).not.toBeChecked();
     await page.getByRole("button", { name: "Reset steps" }).click();
     await expect(service.getByRole("checkbox")).not.toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true);
+    await nav.getByRole("button", { name: "← All recipes" }).click();
+    await page.getByRole("button", { name: new RegExp(bread) }).click();
+    const flour = page.getByLabel("Target total flour (g)");
+    await expect(flour).toBeVisible();
+    await expect(page.getByLabel("Target portions")).toHaveCount(0);
+    await flour.fill("800");
+    await expect(page.getByText("40 g / 120 g", { exact: true })).toBeVisible();
+    await expect(page.getByText("760 g", { exact: true })).toBeVisible();
+    await expect(page.getByText("50 g / 30 g", { exact: true })).toBeVisible();
+    await expect(page.getByText("30 g", { exact: true })).toBeVisible();
+    await flour.fill("0");
+    await expect(flour).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText("25 g / 15 g", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    await expect(flour).toHaveValue("");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true);
   } finally { await proxy?.stop(); }
 });

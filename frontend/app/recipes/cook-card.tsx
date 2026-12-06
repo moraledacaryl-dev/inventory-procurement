@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { RecipePack, CookView } from "../../lib/offlineRecipes";
-import { scaleIngredient } from "../../lib/portionScale";
+import { flourBatchBasis, scaleIngredient } from "../../lib/portionScale";
 import styles from "./reader.module.css";
 
 const illustrations = {
@@ -57,22 +57,25 @@ function methodStage(label: string): Stage {
 function IngredientScale({ cook }: { cook: CookView }) {
   const [value, setValue] = useState("");
   const id = useId();
-  const target = /^\d{1,3}$/.test(value) && Number(value) >= 1 && Number(value) <= 120 ? Number(value) : null;
-  const bases = cook.portion_bases ?? [];
+  const flour = !cook.portion_bases?.some(base => base !== null) ? flourBatchBasis(cook.intro, cook.ingredients) : null;
+  const [min, max] = flour ? [50, 10000] : [1, 120];
+  const target = /^\d{1,5}$/.test(value) && Number(value) >= min && Number(value) <= max ? Number(value) : null;
+  const bases = flour?.groups ?? cook.portion_bases ?? [];
   const scalable = bases.some(base => base !== null);
+  const quantity = (n: number) => flour ? `${n.toLocaleString("en-PH")} g total flour` : `${n} ${n === 1 ? "portion" : "portions"}`;
   if (!cook.ingredients.length) return null;
   return <>
     {scalable ? <div className={styles.portionScale}>
-      <label htmlFor={id}>Target portions</label>
-      <div><input id={id} type="number" min={1} max={120} step={1} value={value} placeholder="Original" onChange={e => setValue(e.target.value)} aria-describedby={id + "-help"} aria-invalid={value !== "" && target === null} />
+      <label htmlFor={id}>{flour ? "Target total flour (g)" : "Target portions"}</label>
+      <div><input id={id} type="number" inputMode="numeric" min={min} max={max} step={1} value={value} placeholder={flour ? String(flour.grams) : "Original"} onChange={e => setValue(e.target.value)} aria-describedby={id + "-help"} aria-invalid={value !== "" && target === null} />
         <button type="button" onClick={() => setValue("")} disabled={!value}>Reset</button></div>
-      <p id={id + "-help"}>{value !== "" && target === null ? "Enter a whole number from 1 to 120." : "Ingredient totals only. Cook in normal batches; timings and temperatures stay the same."}</p>
-      <p role="status" className="sr-only">{target ? `Quantities calculated for ${target} portions for marked sections.` : "Showing original quantities."}</p>
+      <p id={id + "-help"}>{value !== "" && target === null ? `Enter a whole number from ${min.toLocaleString("en-PH")} to ${max.toLocaleString("en-PH")}.` : flour ? "Include flour in both tangzhong and main dough. Egg wash stays as written; mix more as needed. Timings and temperatures stay the same." : "Ingredient totals only. Cook in normal batches; timings and temperatures stay the same."}</p>
+      <p role="status" className="sr-only">{target ? `Quantities calculated for ${quantity(target)} for marked sections.` : "Showing original quantities."}</p>
     </div> : <p className={styles.scaleHint}>Original quantities only. This card has no confirmed portion count for its ingredient groups.</p>}
     {cook.ingredients.map(([group, rows], n) => {
       const base = bases[n];
       return <div key={n}><h4>{group}</h4>
-        {scalable ? <p className={styles.scaleHint}>{base ? (target ? `For ${target} portions · source: ${base}` : `Source: ${base} ${base === 1 ? "portion" : "portions"}`) : "Original batch · not scaled"}</p> : null}
+        {scalable ? <p className={styles.scaleHint}>{base ? (target ? `For ${quantity(target)} · source: ${base}` : `Source: ${quantity(base)}`) : "Original batch · not scaled"}</p> : null}
         <dl className={styles.measurements}>{rows.map(([name, amount], i) => {
           const needsScale = target !== null && !!base && target !== base;
           const scaled = needsScale ? scaleIngredient(amount, target / base) : null;

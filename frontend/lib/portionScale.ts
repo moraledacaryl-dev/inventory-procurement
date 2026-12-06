@@ -25,3 +25,22 @@ export function scaleIngredient(source: string, factor: number): string | null {
   })).join(" / ");
   return tooSmall ? null : result;
 }
+
+// Some doughs have a documented flour weight but no fixed yield. Require
+// both the stated baseline and matching weighed flour in the two dough groups.
+export function flourBatchBasis(intro: string, groups: [string, [string, string][]][]) {
+  const declared = Number(intro.match(/^(\d+) g total flour\b/i)?.[1]);
+  if (!Number.isSafeInteger(declared) || declared < 50 || declared > 10000) return null;
+  const groupsToScale = groups.map(([title, rows]) => {
+    if (!/^(?:tangzhong|main dough)$/i.test(title)) return null;
+    const flour = rows.filter(([name]) => /^bread flour(?:\s+\/|$)/i.test(name));
+    if (flour.length !== 1) return null;
+    const weight = Number(flour[0][1].match(/^(\d+(?:\.\d+)?) g(?:\s+\/|$)/)?.[1]);
+    if (!(weight > 0) || rows.some(([, amount]) => scaleIngredient(amount, 1) === null)) return null;
+    return weight;
+  });
+  if (groupsToScale.filter(weight => weight !== null).length !== 2 ||
+      !["tangzhong", "main dough"].every(title => groups.some(([name], i) => name.toLowerCase() === title && groupsToScale[i] !== null)) ||
+      groupsToScale.reduce<number>((total, weight) => total + (weight ?? 0), 0) !== declared) return null;
+  return { grams: declared, groups: groupsToScale.map(weight => weight === null ? null : declared) };
+}

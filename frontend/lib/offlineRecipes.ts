@@ -1,6 +1,7 @@
 import { offlineState } from "./offlineCounts";
-export type RecipeCard = { key: string; code: string; name: string; version: string; status: string; formulation_role: string; kind: "recipe" | "source"; source_status?: string };
-export type RecipePack = { schema_version: 1; actor: { id: string; label: string }; sha256: string; saved_at: string; recipe: RecipeCard & { source: string | null; notes: string | null; release_blockers: string[]; yield: { quantity: string | null; unit: string | null; source: string; verified: boolean }; ingredients: { name: string; quantity: string; unit: string | null; optional: boolean; issues: string[]; component: string | null; waste_factor?: string }[]; source_evidence: { label: string; sha256: string; text: string; image: string }[]; allergen_note: string; guidance: string } };
+export type RecipeCard = { key: string; code: string; name: string; version: string; status: string; formulation_role: string; kind: "recipe" | "source" | "playbook"; source_status?: string; station?: string };
+export type CookView = { intro: string; ingredients: [string, [string, string][]][]; setup: [string, string[]][]; method: [string, string[]][]; note: string; flow: string[]; related: string | null; visual: "proof" | "waterbath" | "lava" | "split" | null };
+export type RecipePack = { schema_version: 1; actor: { id: string; label: string }; sha256: string; saved_at: string; recipe: RecipeCard & { cook_view?: CookView; source: string | null; notes: string | null; release_blockers: string[]; yield: { quantity: string | null; unit: string | null; source: string; verified: boolean }; ingredients: { name: string; quantity: string; unit: string | null; optional: boolean; issues: string[]; component: string | null; waste_factor?: string }[]; source_evidence: { label: string; sha256: string; text: string; image: string }[]; allergen_note: string; guidance: string } };
 const DB = "hidden-oasis-offline-recipes-v1";
 let opening: Promise<IDBDatabase> | null = null;
 function database() {
@@ -24,6 +25,27 @@ export async function storeRecipe(pack: RecipePack, stillCurrent: () => boolean 
   const db = await database(); if (!stillCurrent()) return;
   const tx = db.transaction("recipes", "readwrite"); const complete = done(tx);
   try { tx.objectStore("recipes").put({ ...pack, id: `${pack.actor.id}:${pack.recipe.key}` }); } catch (error) { tx.abort(); await complete.catch(() => undefined); throw error; }
+  await complete;
+}
+export async function storePlaybook(actorId: string, packs: RecipePack[]) {
+  if (!packs.length || packs.some(pack => pack.actor.id !== actorId || pack.recipe.kind !== "playbook")) {
+    throw new Error("This playbook does not match your signed-in account.");
+  }
+  const db = await database();
+  if ((await offlineState()).actor?.id !== actorId) throw new Error("The account changed. Reopen the library.");
+  const tx = db.transaction("recipes", "readwrite");
+  const complete = done(tx);
+  const store = tx.objectStore("recipes");
+  const current = store.getAll();
+  current.onsuccess = () => {
+    try {
+      const keys = new Set(packs.map(pack => pack.recipe.key));
+      for (const row of current.result) {
+        if (row.actor.id === actorId && row.recipe.kind === "playbook" && !keys.has(row.recipe.key)) store.delete(row.id);
+      }
+      for (const pack of packs) store.put({ ...pack, id: `${actorId}:${pack.recipe.key}` });
+    } catch { tx.abort(); }
+  };
   await complete;
 }
 export async function removeRecipe(actorId: string, key: string) {

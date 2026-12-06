@@ -103,3 +103,42 @@ test("retired recipes are removed on reconnect instead of presented as a current
   await expect(page.getByText("Approved recipe snapshot", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/0 recipe copies saved on this device/)).toBeVisible();
 });
+
+test("staff can save a full synthetic cook playbook and open a never-viewed hold offline", async ({ page, context, browserName }) => {
+  test.setTimeout(150000);
+  const proxy = browserName === "webkit" ? await offlineOrigin(application) : null;
+  try {
+    const origin = proxy?.url || application;
+    await login(page, email!, password!, origin);
+    const token = randomUUID().slice(0, 6);
+    const common = { station: "Synthetic wok", intro: "Synthetic portions for browser QA.",
+      ingredients: [["One demo batch", [["Test item", "25 g"]]]], setup: [], note: "Synthetic reference only.",
+      method: [["Service", ["Use the test step for 2 min."]]], flow: ["CHECK"], related: null, visual: null, pages: [] };
+    const first = "Synthetic meal " + token, second = "Synthetic hold " + token;
+    const edition = { schema_version: 1, edition: "Browser test " + token, references: [], cards: [
+      { ...common, code: "X01", name: first, label: "WORKING TRIAL" },
+      { ...common, code: "X02", name: second, label: "HOLD • SYNTHETIC", visual: "lava" }
+    ] };
+    await page.goto(origin + "/recipes");
+    await page.getByText("Install a private playbook edition", { exact: true }).click();
+    await page.getByLabel("Private playbook file").setInputFiles({
+      name: "synthetic-playbook.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(edition))
+    });
+    page.once("dialog", dialog => void dialog.accept());
+    await page.getByRole("button", { name: "Publish to kitchen library", exact: true }).click();
+    await expect(page.getByText(/Published 2 cards/)).toBeVisible();
+    await page.getByRole("button", { name: "Save all playbook cards offline" }).click();
+    await expect(page.getByText("2 playbook cards saved on this device.")).toBeVisible({ timeout: 60000 });
+    if (proxy) await proxy.stop(); else await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByText("Offline · saved copies", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: new RegExp(second) }).click();
+    await expect(page.getByRole("heading", { name: second, exact: true })).toBeVisible();
+    await expect(page.getByText("Ganache placement", { exact: true })).toBeVisible();
+    await expect(page.getByText("HOLD • SYNTHETIC", { exact: true }).last()).toBeVisible();
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Reset steps" }).click();
+    await expect(page.getByRole("checkbox")).not.toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true);
+  } finally { await proxy?.stop(); }
+});

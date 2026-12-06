@@ -12,15 +12,35 @@ import { FeedbackBanner } from "../../components/FeedbackBanner";
 import { FormField, FormSection } from "../../components/FormField";
 import { StatusBadge } from "../../components/StatusBadge";
 import { api } from "../../lib/api";
+import styles from "./workspace.module.css";
 
 type Location={id:string;code:string;name:string;is_active:boolean};
-type Count={id:string;count_number:string;location_id:string;location_code:string;location_name:string;status:string;notes:string|null;blind_count:boolean;approval_threshold:string;created_at:string;posted_document_id:string|null;progress:{total_lines:number;counted_lines:number;remaining_lines:number;completion_percent:number;variance_lines:number|null;absolute_variance:string|null;estimated_value_variance:string|null;live_drift_lines:number|null}};
+type CountView = "active" | "history";
+type Count = {
+  id:string; count_number:string; location_code:string; location_name:string; status:string;
+  created_at?:string;
+  progress:{total_lines:number; counted_lines:number; variance_lines:number|null; observations_saved?:number};
+};
+const nextAction = (status:string) => status==="open"?"Continue counting":status==="pending_approval"?"Review count":status==="survey_review"?"View observations":"View count";
+const countDate = (iso:string) => new Intl.DateTimeFormat("en-PH",{dateStyle:"medium",timeZone:"Asia/Manila"}).format(new Date(iso));
+function CountProgress({count}:{count:Count}){
+  const {total_lines:total,counted_lines:counted,observations_saved:observations,variance_lines:variance}=count.progress;
+  return <div className={styles.progress}>
+    {total ? <><p><strong>{counted} of {total}</strong> stock items counted</p><progress aria-label={count.count_number+" stock item count progress"} max={total} value={counted}/></> : null}
+    {observations ? <p><strong>{observations}</strong> {observations===1?"observation":"observations"} saved{total ? " separately" : ""}</p> :
+      !total ? <p>{count.status==="open"?"No observations saved yet":"No observations recorded"}</p> : null}
+    {variance !== null && variance > 0 ? <p>{variance} {variance===1?"difference":"differences"} for review</p> : null}
+  </div>;
+}
 
 export default function CountsPage(){
   const router=useRouter();
   const[locations,setLocations]=useState<Location[]>([]);
   const[counts,setCounts]=useState<Count[]>([]);
   const[page,setPage]=useState(1);
+  const[view,setView]=useState<CountView>("active");
+  const[referenceOpened,setReferenceOpened]=useState(false);
+  const newCount=useRef<HTMLDetailsElement>(null);
   const[searchDraft,setSearchDraft]=useState("");
   const[search,setSearch]=useState("");
   const[pagination,setPagination]=useState<{page:number;page_size:number;total:number;has_previous:boolean;has_next:boolean}|null>(null);
@@ -34,7 +54,7 @@ export default function CountsPage(){
     const request=++latestRequest.current;
     setLoading(true);setError("");
     try{
-      const params=new URLSearchParams({page:String(page),page_size:"25"});
+      const params=new URLSearchParams({page:String(page),page_size:"25",view});
       if(search)params.set("q",search);
       const[l,result]=await Promise.all([
         api<Location[]>("/counts/locations"),
@@ -45,36 +65,71 @@ export default function CountsPage(){
       }
     }catch(exception){if(request===latestRequest.current)setError((exception as Error).message)}
     finally{if(request===latestRequest.current)setLoading(false)}
-  },[page,search]);
+  },[page,search,view]);
   useEffect(()=>{void load()},[load]);
 
   async function create(event:FormEvent<HTMLFormElement>){event.preventDefault();const form=event.currentTarget;const data=new FormData(form);setSaving(true);setFeedback(null);try{const count=await api<Count>("/counts",{method:"POST",body:JSON.stringify({location_id:data.get("location_id"),notes:data.get("notes")||null,blind_count:data.get("blind_count")==="on",approval_threshold:Number(data.get("approval_threshold")||0)})});form.reset();router.push(`/counts/${count.id}`)}catch(exception){setFeedback({tone:"error",title:"Count could not be created",message:(exception as Error).message})}finally{setSaving(false)}}
 
 
-  return <AppShell title="Counts" description="Count what you can see on the shelf, then save and send it for review.">
+  function changeView(next:CountView){
+    if(next===view)return;
+    latestRequest.current++;setLoading(true);setCounts([]);setPagination(null);setPage(1);setView(next);setError("");
+  }
+  function showStart(){
+    const panel=newCount.current;
+    if(!panel)return;
+    panel.open=true;
+    panel.querySelector("select")?.focus();
+  }
+  const active=view==="active";
+  return <AppShell title="Counts" description="Record what’s physically on the shelf. Review and stock posting stay separate.">
+    <div className={styles.workspace}>
     {!loading&&locations.length===0?<FeedbackBanner tone="warning" title="A storage location is needed first" message="Ask the owner to add the actual storage area in Locations and assign your count access. Do not use a guessed location. Recipe approval is not needed to start."/>:null}
-    <Can permission="locations.*"><p><Link href="/locations">Set up actual storage locations</Link> · <Link href="/users">Set up count staff</Link></p></Can>
-    <Can permission="counts.create"><details className="card workflow-disclosure"><summary><div className="topline"><div><h2>Start a new count</h2><p>Pick the storage area you will count. You will enter item quantities on the next screen.</p></div></div><span className="disclosure-mark" aria-hidden="true">+</span></summary><div className="workflow-disclosure-body"><form onSubmit={create}><FormSection title="Where will you count?"><FormField label="Location" name="count-location" required><select name="location_id" required defaultValue=""><option value="">Select location</option>{locations.map(row=><option key={row.id} value={row.id}>{row.code} — {row.name}</option>)}</select></FormField><FormField label="Review limit (for managers)" name="count-threshold" required hint="Set how much difference an authorized approver may accept automatically. Leave 0 unless your supervisor tells you otherwise. Staff counts with differences can still require approval."><input name="approval_threshold" type="number" min="0" step="0.0001" defaultValue="0"/></FormField><FormField label="Notes" name="count-notes" optional><textarea name="notes"/></FormField><label className="check-control"><input type="checkbox" name="blind_count" defaultChecked/><span><strong>Count without seeing expected stock</strong><small>Recommended: the number already saved in the system stays hidden until review.</small></span></label></FormSection><div className="form-actions"><button className="primary" disabled={saving}>{saving?"Starting…":"Start counting items"}</button></div></form>{feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}</div></details></Can>
 
-    {feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}
-    <div className="count-quick-start"><p><strong>Counting without WiFi?</strong> Prepare your open count on this device before leaving the connected area.</p><Link className="primary" href="/counts/offline">Prepare offline counting</Link></div>
-    <section className="card section-gap"><div className="topline"><div><h2>Counts in progress and completed</h2><p>Choose Continue to finish a count. Choose Review if a count needs approval.</p></div></div>
-    <form className="count-search-form" role="search" onSubmit={event=>{event.preventDefault();setPage(1);setSearch(searchDraft.trim())}}>
-      <label><span>Find a count or storage area</span><input aria-label="Search counts or locations" value={searchDraft} onChange={event=>setSearchDraft(event.target.value)} placeholder="Count number or storage area" maxLength={100}/></label>
-      <button type="submit" className="secondary">Search</button>
-      {search?<button type="button" className="text-button" onClick={()=>{setSearchDraft("");setSearch("");setPage(1)}}>Clear search</button>:null}
-    </form>
-    {loading ? <p role="status">Loading count sessions…</p> : null}
-    {error ? <div role="alert"><p>{error}</p><button className="secondary" onClick={()=>void load()}>Retry loading counts</button></div> : null}
-    {!loading&&!error&&!counts.length ? <p>No matching counts. Start a count for your actual storage area.</p> : null}
-    <ul className="count-session-list" aria-label="Saved count sessions">{counts.map(count=><li key={count.id}>
-      <div className="count-session-heading"><div><h3><Link href={"/counts/"+count.id}>{count.count_number}</Link></h3><p>{count.location_code} — {count.location_name}</p></div><StatusBadge status={count.status}/></div>
-      <Link className={count.status==="open"?"primary":"secondary"} href={"/counts/"+count.id}>{count.status==="open"?"Continue counting":count.status==="pending_approval"?"Review count":count.status==="survey_review"?"View observations":"View count"}</Link>
-      <p className="count-session-progress">{count.progress.total_lines ? count.progress.counted_lines+" of "+count.progress.total_lines+" verified items counted" : "Record ingredients and prepared stock you physically find."}{count.progress.variance_lines!==null&&count.progress.variance_lines>0 ? " · "+count.progress.variance_lines+" differences for review" : ""}</p>
-    </li>)}</ul>
-    <details className="count-table-options"><summary>Table and export options</summary>
-    <DataTable columns={["Count","Storage area","Status","Items counted","Differences","Next step"]} rows={counts.map(count=>[<Link className="catalogue-link" href={`/counts/${count.id}`} key={count.id}>{count.count_number}</Link>,`${count.location_code} — ${count.location_name}`,<StatusBadge key={`${count.id}-status`} status={count.status}/>,`${count.progress.counted_lines} / ${count.progress.total_lines}`,count.progress.variance_lines===null?"Hidden until review":count.progress.variance_lines,<Link className="catalogue-link" href={`/counts/${count.id}`} key={`${count.id}-action`}>{count.status==="open"?"Continue counting":count.status==="pending_approval"?"Review count":"View count"}</Link>])} rowIds={counts.map(row=>row.id)} loading={loading} error={error} onRetry={()=>void load()} searchable={false} paginated={false} exportFileName="hidden-oasis-count-sessions" emptyTitle="No count sessions" emptyMessage="Start a count for your storage area."/>
-    </details><ServerPager pagination={pagination} name="count" previousLabel="Previous counts" nextLabel="Next counts" busy={loading} onPrevious={()=>setPage(p=>Math.max(1,p-1))} onNext={()=>setPage(p=>p+1)}/></section>
-    <details className="count-reference"><summary>Browse all 344 ingredient and prepared-stock names</summary><IngredientCountChecklist/></details>
+
+
+    <section className={styles.board} aria-labelledby="count-board-title">
+      <div className={styles.boardHead}>
+        <div><p className={styles.kicker}>Hidden Oasis · Inventory</p><h2 id="count-board-title">Stocktake desk</h2></div>
+        <Link className={styles.offlineLink} href="/counts/offline">Prepare offline counting</Link>
+      </div>
+    <Can permission="counts.create"><details ref={newCount} className={styles.start}><summary><h2>Start a new count</h2><span aria-hidden="true">+</span></summary><div className={styles.startForm}><form onSubmit={create}><FormSection title="Where will you count?"><FormField label="Location" name="count-location" required><select name="location_id" required defaultValue=""><option value="">Select location</option>{locations.map(row=><option key={row.id} value={row.id}>{row.code} — {row.name}</option>)}</select></FormField><FormField label="Review limit (for managers)" name="count-threshold" required hint="Set how much difference an authorized approver may accept automatically. Leave 0 unless your supervisor tells you otherwise. Staff counts with differences can still require approval."><input name="approval_threshold" type="number" min="0" step="0.0001" defaultValue="0"/></FormField><FormField label="Notes" name="count-notes" optional><textarea name="notes"/></FormField><label className="check-control"><input type="checkbox" name="blind_count" defaultChecked/><span><strong>Count without seeing expected stock</strong><small>Recommended: the number already saved in the system stays hidden until review.</small></span></label></FormSection><div className="form-actions"><button className="primary" disabled={saving}>{saving?"Starting…":"Start counting items"}</button></div></form>{feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}</div></details></Can>
+      <div className={styles.views} role="group" aria-label="Count views">
+        <button type="button" aria-pressed={active} onClick={()=>changeView("active")}>Active counts</button>
+        <button type="button" aria-pressed={!active} onClick={()=>changeView("history")}>History</button>
+      </div>
+      <div className={styles.tools}>
+        <form className={styles.search} role="search" onSubmit={event=>{event.preventDefault();setPage(1);setSearch(searchDraft.trim())}}>
+          <label><span className="sr-only">Find a count or storage area</span><input aria-label="Search counts or locations" value={searchDraft} onChange={event=>setSearchDraft(event.target.value)} placeholder="Count number or storage area" maxLength={100}/></label>
+          <button type="submit" className="secondary">Search</button>
+          {search?<button type="button" className="text-button" onClick={()=>{setSearchDraft("");setSearch("");setPage(1)}}>Clear search</button>:null}
+        </form>
+        {pagination&&!loading?<p className={styles.tally} aria-live="polite">{pagination.total} {active?"active":"historical"} {pagination.total===1?"count":"counts"}</p>:null}
+      </div>
+      <p className={styles.help}>{active?"Resume a count or open one awaiting review.":"Posted and cancelled counts remain available for audit."}</p>
+      {loading?<p role="status" className={styles.help}>Loading count sessions…</p>:null}
+      {error?<div role="alert"><p>{error}</p><button className="secondary" onClick={()=>void load()}>Retry loading counts</button></div>:null}
+      {!loading&&!error&&!counts.length?<div className={styles.empty}>
+        <h3>{search?"No matching counts":active?"No active counts":"No count history yet"}</h3>
+        <p>{search?"Check the storage area or count number, or switch views.":active?"Start a count for the storage area you’re checking. Finished and cancelled counts are in History.":"Posted and cancelled sessions will appear here. Nothing is deleted when you switch views."}</p>
+        {!search&&active&&locations.length>0?<Can permission="counts.create"><button type="button" className="primary" onClick={showStart}>Choose a storage area</button></Can>:null}
+      </div>:null}
+      {!error&&counts.length>0?<ul className={styles.sessions} aria-label={active?"Active count sessions":"Count history"}>{counts.map(count=><li key={count.id} className={styles.session}>
+        <div className={styles.sessionTop}><p>{count.location_code}{count.created_at?<> · <time dateTime={count.created_at}>{countDate(count.created_at)}</time></>:null}</p><StatusBadge status={count.status} tone={count.status==="open"?"info":count.status==="pending_approval"?"warning":undefined} label={count.status==="pending_approval"?"Awaiting approval":count.status==="survey_review"?"Observations for review":undefined}/></div>
+        <h3>{count.location_name}</h3>
+        <Link className={styles.countNumber} href={"/counts/"+count.id}>{count.count_number}</Link>
+        <CountProgress count={count}/>
+        <Link className={(count.status==="open"?"primary":"secondary")+" "+styles.next} href={"/counts/"+count.id} aria-label={nextAction(count.status)+" · "+count.count_number}>{nextAction(count.status)}</Link>
+      </li>)}</ul>:null}
+      <ServerPager pagination={pagination} name="count" previousLabel="Previous counts" nextLabel="Next counts" busy={loading} onPrevious={()=>setPage(p=>Math.max(1,p-1))} onNext={()=>setPage(p=>p+1)}/>
+      {!error&&counts.length>0?<details className={styles.advanced}><summary>Table and export options</summary>
+        <DataTable columns={["Count","Storage area","Status","Items counted","Observations saved","Differences","Next step"]} rows={counts.map(count=>[<Link className="catalogue-link" href={`/counts/${count.id}`} key={count.id}>{count.count_number}</Link>,`${count.location_code} — ${count.location_name}`,<StatusBadge key={`${count.id}-status`} status={count.status}/>,`${count.progress.counted_lines} / ${count.progress.total_lines}`,count.progress.observations_saved??0,count.progress.variance_lines===null?"Hidden until review":count.progress.variance_lines,<Link className="catalogue-link" href={`/counts/${count.id}`} key={`${count.id}-action`}>{nextAction(count.status)}</Link>])} rowIds={counts.map(row=>row.id)} loading={loading} error={error} onRetry={()=>void load()} searchable={false} paginated={false} exportFileName={"hidden-oasis-count-"+view} emptyTitle="No count sessions" emptyMessage="Start a count for your storage area."/>
+      </details>:null}
+    </section>
+    <div className={styles.reference}>
+      <details className="count-reference" onToggle={event=>{if(event.currentTarget.open)setReferenceOpened(true)}}><summary>Browse all 344 ingredient and prepared-stock names</summary>{referenceOpened?<IngredientCountChecklist/>:null}</details>
+      <Can permission="locations.*"><details className={styles.advanced}><summary>Count setup</summary><p><Link href="/locations">Set up actual storage locations</Link> · <Link href="/users">Set up count staff</Link></p></details></Can>
+    </div>
+    </div>
   </AppShell>;
 }

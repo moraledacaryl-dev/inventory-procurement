@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel, Field, model_validator, field_serializer
@@ -193,6 +194,7 @@ def count_workspace(
     page: int | None = Query(default=None, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
     q: str | None = Query(default=None, max_length=100),
+    view: Literal["all", "active", "history", "open"] = "all",
     db: Session = Depends(get_db),
     user: User = Depends(require_permission("counts.read")),
 ):
@@ -205,6 +207,13 @@ def count_workspace(
     stmt = select(CountSession)
     if allowed is not None:
         stmt = stmt.where(CountSession.location_id.in_(allowed))
+    terminal = ("posted", "cancelled")
+    if view == "active":
+        stmt = stmt.where(CountSession.status.not_in(terminal))
+    elif view == "history":
+        stmt = stmt.where(CountSession.status.in_(terminal))
+    elif view == "open":
+        stmt = stmt.where(CountSession.status == "open")
     if q and q.strip():
         term = f"%{q.strip()}%"
         stmt = stmt.join(Location, Location.id == CountSession.location_id).where(
@@ -226,6 +235,12 @@ def count_workspace(
     ).unique().all()
     loc_ids = {session.location_id for session in sessions}
     locations = {row.id: row for row in db.scalars(select(Location).where(Location.id.in_(loc_ids))).all()} if loc_ids else {}
+    count_ids = [session.id for session in sessions]
+    observations_by_count = dict(db.execute(
+        select(CountException.count_session_id, func.count())
+        .where(CountException.count_session_id.in_(count_ids))
+        .group_by(CountException.count_session_id)
+    ).all()) if count_ids else {}
     rows = []
     for session in sessions:
         lines = session.lines
@@ -240,9 +255,11 @@ def count_workspace(
             "location_code": loc.code if loc else session.location_id,
             "location_name": loc.name if loc else "Unknown location",
             "status": session.status,
+            "created_at": (session.created_at if session.created_at.tzinfo else session.created_at.replace(tzinfo=timezone.utc)).isoformat(),
             "progress": {
                 "counted_lines": sum(line.counted_quantity is not None for line in lines),
                 "total_lines": len(lines),
+                "observations_saved": observations_by_count.get(session.id, 0),
                 "variance_lines": None if hide else sum(
                     line.counted_quantity is not None
                     and Decimal(line.counted_quantity) != Decimal(line.system_quantity)

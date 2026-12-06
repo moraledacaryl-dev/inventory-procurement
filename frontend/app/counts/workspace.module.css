@@ -1,0 +1,52 @@
+.workspace{--desk-ink:#23362e;--desk-mute:#51665b;--desk-line:#dbe7de;--desk-paper:#fffef9;max-width:1180px;margin-inline:auto}
+.start{margin:6px 0 1px}
+.start summary{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:5px 10px;border:1px solid #adc0b0;border-radius:6px;cursor:pointer;color:#274a38;background:#eef4ed}
+.start summary::-webkit-details-marker{display:none}
+.start summary h2{margin:0;font-size:15px;line-height:1.25}
+.start summary span{font-size:18px;line-height:1}
+.start[open] summary span{transform:rotate(45deg)}
+.startForm{margin-top:6px;border:1px solid var(--desk-line);border-radius:8px;padding:10px 12px;background:#f8fbf7}
+.board{background:var(--desk-paper);border:1px solid var(--desk-line);border-radius:12px;padding:clamp(12px,2.3vw,24px);min-width:0;color:var(--desk-ink)}
+.boardHead,.tools{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px 14px}
+.kicker{margin:0;color:#3e6350;letter-spacing:.14em;text-transform:uppercase;font-weight:750;font-size:11px}
+.boardHead h2{font:400 clamp(30px,4vw,45px)/1.11 Georgia,"Times New Roman",serif;letter-spacing:-.028em;margin:2px 0 0}
+.offlineLink{display:inline-flex;align-items:center;min-height:44px;padding-inline:6px;font-weight:700;text-decoration:underline;text-underline-offset:3px;color:#28513b}
+.views{display:flex;gap:13px;border-bottom:1px solid var(--desk-line);margin:8px 0}
+.views button{border:0;border-bottom:3px solid transparent;background:none;cursor:pointer;min-height:44px;padding:3px 5px;color:var(--desk-mute);font-size:15px;font-weight:690}
+.views button[aria-pressed=true]{border-color:#28513b;color:var(--desk-ink);font-weight:780}
+.search{display:flex;align-items:center;flex-wrap:wrap;gap:6px;flex:1 1 300px;max-width:620px}
+.search label{flex:1 1 180px;min-width:0}
+.search input{width:100%;min-height:44px;border:1px solid #a8b9ad;background:#fff;border-radius:6px;padding:6px 9px;font-size:16px}
+.search button{min-height:44px}
+.tally,.help{font-size:14px;color:var(--desk-mute);margin:5px 0;line-height:1.42}
+.tally{font-weight:700}
+.empty{margin:12px 0 5px;padding:clamp(14px,3vw,25px);background:#eff4ee;border:1px solid var(--desk-line);border-radius:8px}
+.empty h3{font:400 26px/1.12 Georgia,"Times New Roman",serif;margin:0 0 5px}
+.empty p{color:var(--desk-mute);font-size:15px;max-width:64ch;margin:0 0 10px}
+.empty button{min-height:44px}
+.sessions{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,266px),1fr));gap:10px;list-style:none;margin:12px 0;padding:0}
+.session{display:flex;flex-direction:column;align-items:start;min-width:0;border:1px solid var(--desk-line);border-radius:8px;padding:13px;background:#fff}
+.sessionTop{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;width:100%}
+.sessionTop>p{color:var(--desk-mute);font-size:12px;font-weight:650;margin:0;overflow-wrap:anywhere}
+.session h3{font-size:clamp(19px,2.4vw,23px);line-height:1.22;margin:7px 0 0;overflow-wrap:anywhere}
+.countNumber{display:inline-flex;align-items:center;min-height:32px;color:#2c5941;text-decoration:underline;text-underline-offset:3px;font-size:13px;font-variant-numeric:tabular-nums}
+.progress{width:100%;color:var(--desk-mute);margin:1px 0 9px;font-variant-numeric:tabular-nums}
+.progress p{margin:3px 0;line-height:1.38}
+.progress strong{color:var(--desk-ink)}
+.progress progress{display:block;width:100%;height:9px;accent-color:#32654b;margin:4px 0}
+.next{display:inline-flex;align-items:center;justify-content:center;margin-top:auto;min-height:44px}
+.advanced{margin-top:7px}
+.advanced summary{display:list-item;cursor:pointer;color:#3a5b4a;font-size:14px;font-weight:700;padding:11px 4px;min-height:44px}
+.reference a{text-decoration:underline;text-underline-offset:3px;color:#28513b}
+@media(max-width:560px){
+ .board{padding:12px}
+ .sessions{grid-template-columns:minmax(0,1fr)}
+ .session{padding:12px}
+ .next{width:100%}
+ .boardHead{align-items:start;gap:0 8px}
+ .offlineLink{padding-inline:0}
+}
+@media(max-width:560px){
+ .search label{flex-basis:100px}
+ .search button{padding-inline:8px}
+}

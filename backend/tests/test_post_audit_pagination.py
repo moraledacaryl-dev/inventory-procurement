@@ -154,3 +154,39 @@ def test_purchase_order_paging_does_not_truncate_commitments(client):
     assert filtered["purchase_orders"][0]["id"] == orders[0]["id"]
     assert filtered["summary"]["open_purchase_orders"] == 3
     assert Decimal(filtered["summary"]["open_commitment_value"]) == Decimal("66")
+
+
+def test_count_workspace_filters_before_pagination_and_counts_observations(client):
+    headers = owner(client)
+    location, _ = seed_catalogue(client, headers)
+
+    def create():
+        response = client.post("/api/v1/counts", headers=headers, json={"location_id": location["id"]})
+        assert response.status_code == 201
+        return response.json()
+
+    active = create()
+    history = [create() for _ in range(3)]
+    for row in history:
+        assert client.post(f"/api/v1/counts/{row['id']}/cancel-guided", headers=headers).status_code == 200
+    created = client.post(f"/api/v1/counts/{active['id']}/exceptions", headers=headers, json={
+        "request_key": "paged-count-observation", "item_name": "Unmapped flour", "category": "Dry stores",
+        "brand_pack": "Unverified", "observed_unit": "kg", "count_note": "Synthetic fixture",
+        "physical_observation": {"quantity": 0, "stock_form": "Purchased / raw"},
+    })
+    assert created.status_code == 201
+    view = "/api/v1/counts/workspace"
+    for mode in ("active", "open"):
+        result = client.get(f"{view}?page=1&page_size=1&view={mode}&q=Paginated", headers=headers).json()
+        assert result["pagination"]["total"] == 1
+        assert result["rows"][0]["id"] == active["id"]
+        assert result["rows"][0]["created_at"].endswith("+00:00")
+        assert result["rows"][0]["progress"]["observations_saved"] == 1
+        assert result["rows"][0]["progress"]["variance_lines"] is None
+        assert "exceptions" not in result["rows"][0]
+    result = client.get(f"{view}?page=1&page_size=2&view=history", headers=headers).json()
+    assert result["pagination"]["total"] == 3
+    assert result["pagination"]["has_next"] is True
+    assert {row["status"] for row in result["rows"]} == {"cancelled"}
+    assert len(client.get(view, headers=headers).json()) == 4
+    assert client.get(f"{view}?page=1&view=unexpected", headers=headers).status_code == 422

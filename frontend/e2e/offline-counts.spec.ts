@@ -97,3 +97,40 @@ test('failed local storage writes retain the form and never claim the count was 
   await expect(page.locator('main > [role="alert"]')).toContainText('Not saved:'); await expect(page.getByLabel('Observed quantity · leave blank if unknown')).toHaveValue('1');
   await expect(page.getByText('0 waiting to sync', { exact: true })).toBeVisible();
 });
+
+test('stocktake desk keeps active and cancelled sessions separate and carries over search', async ({ page }) => {
+  await login(page);
+  const run = randomUUID().slice(0,8);
+  const name = `Synthetic bakery ${run}`;
+  const place = await page.request.post('/api/v1/locations', {data:{code:`DESK-${run}`,name}});
+  expect(place.status()).toBe(201);
+  const location = await place.json();
+  async function makeCount(){
+    const response = await page.request.post('/api/v1/counts',{data:{location_id:location.id}});
+    expect(response.status()).toBe(201);
+    return response.json();
+  }
+  const active = await makeCount(), closed = await makeCount();
+  expect((await page.request.post(`/api/v1/counts/${closed.id}/cancel-guided`)).status()).toBe(200);
+  expect((await page.request.post(`/api/v1/counts/${active.id}/exceptions`,{data:{
+    request_key:`desk-${run}`,item_name:"Synthetic flour",category:"Dry",brand_pack:"Synthetic test bag",
+    count_note:"Recorded on fixture shelf",observed_unit:"kg",physical_observation:{quantity:0,stock_form:"Purchased / raw"},
+  }})).status()).toBe(201);
+  await page.goto('/counts');
+  await page.getByRole('textbox',{name:'Search counts or locations'}).fill(name);
+  await page.getByRole('button',{name:'Search',exact:true}).click();
+  const live = page.getByRole('list',{name:'Active count sessions'});
+  await expect(live.getByRole('heading',{name,exact:true})).toBeVisible();
+  await expect(live.getByText(/1 observation saved/)).toBeVisible();
+  await expect(live.getByRole('link',{name:active.count_number,exact:true})).toBeVisible();
+  await expect(live.getByRole('link',{name:closed.count_number,exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'History',exact:true}).click();
+  const history = page.getByRole('list',{name:'Count history'});
+  await expect(history.getByRole('link',{name:closed.count_number,exact:true})).toBeVisible();
+  await expect(history.getByText('Cancelled',{exact:true})).toBeVisible();
+  await expect(history.getByRole('link',{name:active.count_number,exact:true})).toHaveCount(0);
+  await expect(page.getByRole('textbox',{name:'Search counts or locations'})).toHaveValue(name);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+2)).toBe(true);
+  await page.getByRole('button',{name:'Active counts',exact:true}).click();
+  await expect(live.getByRole('link',{name:`Continue counting · ${active.count_number}`,exact:true})).toBeVisible();
+});

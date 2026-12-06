@@ -102,6 +102,11 @@ def test_guided_and_legacy_count_lifecycle_is_location_scoped(client):
         ids.append(created.json()["id"])
     assert {x["location_id"] for x in client.get("/api/v1/counts", headers=counter).json()} == {a}
     assert {x["location_id"] for x in client.get("/api/v1/counts/workspace", headers=counter).json()} == {a}
+    active = client.get("/api/v1/counts/workspace?page=1&view=active", headers=counter).json()
+    assert {x["id"] for x in active["rows"]} == {ids[0]}
+    assert active["pagination"]["total"] == 1
+    history = client.get("/api/v1/counts/workspace?page=1&view=history", headers=counter).json()
+    assert history["pagination"]["total"] == 0
     assert client.get(f"/api/v1/counts/{ids[1]}/detail", headers=counter).status_code == 403
     assert client.get(f"/api/v1/counts/{ids[1]}/worksheet", headers=counter).status_code == 403
     assert client.post("/api/v1/counts", headers=counter,

@@ -38,3 +38,25 @@
   .cookJump button{padding-inline:3px;font-size:12px}
   .cook [id^=cook-]{scroll-margin-top:112px}
 }
+
+/* Stage bands are labelled in text so colour is not needed to tell them apart. */
+.reader{font-size:16px}
+.reader .cards strong{font-size:17px}
+.reader .cards :is(span,small){font-size:14px}
+.cook{font-size:clamp(18px,1.8vw,21px);line-height:1.54}
+.cook h3{font-size:clamp(22px,2vw,26px)}
+.cook h4{font-size:18px}
+.cookJump button{font-size:14px}
+.stageIndex{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.stageIndex button{min-height:44px;padding:6px 9px;font-size:14px;color:#174f3d}
+.stage{--phase-ink:#214a3a;--phase-bg:#e8f5ef;border:1px solid #c7ded6;border-radius:11px;padding:0 10px 7px;margin:0 0 14px}
+.stage[data-stage=service]{--phase-ink:#203e71;--phase-bg:#e9f0ff;border-color:#ccd9ef}
+.stage[data-stage=storage]{--phase-ink:#62470c;--phase-bg:#fff3d8;border-color:#e6d4ac}
+.stage[data-stage=mixed],.stage[data-stage=review]{--phase-ink:#52442b;--phase-bg:#f6f1e8;border-color:#ded3bd}
+.stage>header{margin:0 -10px 8px;padding:8px 10px;background:var(--phase-bg);color:var(--phase-ink);border-radius:10px 10px 0 0}
+.stage>header h4{font-size:20px;margin:0}
+.stage>header p{font-size:14px;margin:0}
+.stage h5{font-size:16px;margin:8px 0 2px;color:var(--phase-ink)}
+.stage .stepNumber{color:var(--phase-ink)}
+@media(max-width:470px){.cookJump button{font-size:12px}}
+@media print{.stageIndex{display:none}}

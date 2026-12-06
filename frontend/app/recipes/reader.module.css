@@ -69,14 +69,14 @@
 .measurements dd small{display:block;color:#705216;font-size:12px}
 
 /* Shared kitchen workspace: fast catalogue, uncluttered reader, legible states. */
-.reader{--ho-ink:#15312d;--ho-muted:#466259;--ho-surface:#fff;--ho-mint:#edf6f0;--ho-line:#c7dbd0;--ho-accent:#194e3f;max-width:1320px;color:var(--ho-ink);font-family:inherit}
+.reader{--ho-ink:#15312d;--ho-muted:#466259;--ho-surface:#fff;--ho-mint:#edf6f0;--ho-line:#c7dbd0;--ho-accent:#194e3f;max-width:1320px;color:var(--ho-ink);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
 .reader :is(input,button,select,a,summary,[tabindex]):focus-visible{outline:3px solid #236961;outline-offset:3px}
-.header{background:#123531;color:#f8fdf9;border-radius:20px;padding:clamp(18px,3vw,34px);align-items:center;margin-bottom:10px}
+.header{background:#123531;color:#f8fdf9;border-radius:20px;padding:clamp(14px,1.9vw,23px);align-items:center;margin-bottom:8px}
 .header a{color:#d5efe0;font-size:14px}
-.header h1{font-size:clamp(32px,4.5vw,48px);line-height:1.05;letter-spacing:-.045em;margin:4px 0 8px}
+.header h1{font-size:clamp(29px,3.8vw,42px);line-height:1.05;letter-spacing:-.045em;margin:3px 0 5px}
 .eyebrow,.header .eyebrow{color:#42685a;font-size:12px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;margin:0}
-.header .eyebrow{color:#c2e5d6;margin-top:16px}
-.header .lede{color:#e0eee8;margin:0;max-width:44ch}
+.header .eyebrow{color:#c2e5d6;margin-top:8px}
+.header .lede{color:#e0eee8;margin:0;max-width:54ch;font-size:15px}
 .connection{min-width:180px;justify-items:stretch;gap:6px}
 .connection strong{background:#d8f0e2;color:#174638;border-color:#d8f0e2;padding:6px 11px;font-size:14px}
 .connection strong[data-online=false]{background:#fff0cc;color:#63470c;border-color:#fff0cc}
@@ -89,7 +89,7 @@
 .hasSelection>.catalogue{display:none}
 .hasSelection>.sheet{max-width:1100px;width:100%;margin-inline:auto}
 .catalogue,.sheet{border-color:var(--ho-line);border-radius:18px}
-.catalogueHead{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:14px}
+.catalogueHead{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:9px}
 .catalogueHead h2{margin:2px 0 0;letter-spacing:-.02em}
 .resultCount{font-size:14px;font-weight:700;color:#245747;background:#edf6f0;border-radius:20px;padding:3px 10px;white-space:nowrap}
 .findControls{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
@@ -103,9 +103,10 @@
 .downloadRow p,.downloadStatus{font-size:14px;margin:4px 0;color:#355c4e}
 .reader .downloadRow button{background:#194e3f;color:#fff;border-color:#194e3f}
 .reader .downloadRow button:hover{background:#123b30}
-.playbookTools>details{border-top:1px solid var(--ho-line);margin-top:7px}
-.playbookTools>details+details{margin-top:0}
-.playbookTools>details>summary{color:#235948}
+.playbookOptions{display:flex;align-items:start;gap:0 18px;flex-wrap:wrap;border-top:1px solid var(--ho-line);margin-top:6px}
+.playbookOptions>details[open]{flex:1 0 min(100%,420px)}
+.playbookOptions summary{font-size:13px;color:#235948}
+.playbookOptions p{font-size:14px;max-width:70ch}
 .playbookTools .downloadStatus{font-weight:700}
 .cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px;max-height:none;overflow:visible}
 .cards li{min-width:0;display:flex}
@@ -135,6 +136,7 @@
 .referenceActions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
 .reader .referenceActions button{border-color:#acc5b8;color:#225647;background:#f6fbf8;font-size:14px}
 .cookPanel{background:#fff;padding:clamp(12px,2vw,22px)}
+.measurements dd{max-width:clamp(115px,17vw,205px)}
 .cook .boundary{font-size:clamp(15px,1.5vw,17px);margin:10px 0}
 .stepProgress{border:1px solid #b9d5c8;background:#f1f9f4;border-radius:11px;padding:9px 11px;margin-bottom:12px}
 .stepProgress>div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -146,8 +148,9 @@
 @media(max-width:650px){
   .findControls{grid-template-columns:minmax(0,1fr);gap:8px}
   .downloadRow{flex-direction:column;align-items:stretch;gap:4px}
-  .header{flex-direction:column;align-items:stretch;gap:12px}
-  .header .eyebrow{margin-top:11px}
+  .header{flex-direction:column;align-items:stretch;gap:7px}
+  .header .connection{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+  .header .eyebrow{margin-top:6px}
   .compactHeader{gap:0}
   .compactHeader .connection{width:auto;flex-wrap:wrap}
 }

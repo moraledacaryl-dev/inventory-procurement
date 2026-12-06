@@ -168,7 +168,7 @@ export default function RecipeLibrary() {
     <header className={styles.header + (detail?.recipe.cook_view ? " " + styles.compactHeader : "")}>
       <div><Link href="/counts" prefetch={false}>← Inventory &amp; counts</Link>
         <p className={styles.eyebrow}>Hidden Oasis · Kitchen workspace</p>
-        <h1>Recipe library</h1><p className={styles.lede}>Find your station, set the batch size, then follow the card from prep to service.</p>
+        <h1>Recipe library</h1><p className={styles.lede}>Find your station and cook from the card.</p>
       </div>
       <div className={styles.connection}>
         <strong role="status" data-online={online}>{online ? "Connected" : "Offline · saved copies"}</strong>
@@ -198,9 +198,11 @@ export default function RecipeLibrary() {
               <p>{online ? `${savedBookCount} of ${bookRows.length} cards saved on this device. Save again after a new edition.` : "Showing copies on this device. Reconnect to check for updates."}</p></div>
             {online ? <button disabled={bookBusy} onClick={() => void saveEntirePlaybook()}>Save all playbook cards offline</button> : null}
           </div> : null}
-          {online && canPublish && actor.id === libraryActor ? <details><summary>Install a private playbook edition</summary><p>Upload the owner’s playbook JSON. It is not added to Git or production BOMs.</p><label>Private playbook file<input type="file" accept=".json,application/json" onChange={e => setPrivateFile(e.target.files?.[0] || null)}/></label><button disabled={!privateFile || bookBusy} onClick={() => void publishPrivateFile()}>Publish to kitchen library</button></details> : null}
           {bookState ? <p role="status" className={styles.downloadStatus}>{bookState}</p> : null}
-          <details><summary>About offline copies</summary><p>Use the same device, browser and account. Private tabs and clearing browser data can erase copies. Reconnect to check current versions.</p></details>
+          <div className={styles.playbookOptions}>
+            <details><summary>About offline copies</summary><p>Use the same device, browser and account. Private tabs and clearing browser data can erase copies. Reconnect to check current versions.</p></details>
+            {online && canPublish && actor.id === libraryActor ? <details><summary>Install a private playbook edition</summary><p>Upload the owner’s playbook JSON. It is not added to Git or production BOMs.</p><label>Private playbook file<input type="file" accept=".json,application/json" onChange={e => setPrivateFile(e.target.files?.[0] || null)}/></label><button disabled={!privateFile || bookBusy} onClick={() => void publishPrivateFile()}>Publish to kitchen library</button></details> : null}
+          </div>
         </section> : null}
         {loading ? <p role="status">Checking the recipe library…</p> : null}
         {!filtered.length && !loading ? <div className={styles.emptyResults}>

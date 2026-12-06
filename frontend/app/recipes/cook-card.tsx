@@ -13,14 +13,19 @@ const illustrations = {
 
 function Diagram({ visual }: { visual: NonNullable<CookView["visual"]> }) {
   const info = illustrations[visual];
-  return <figure id="cook-visual" className={styles.diagram} tabIndex={-1}><figcaption><strong>{info.title}</strong><p>{info.description}</p></figcaption>
-    <svg viewBox="0 0 330 112" aria-hidden="true">
-      {visual === "proof" ? <><path d="M25 73H305" stroke="#557776" strokeWidth="2"/><path d="M35 72q22-32 44 0M117 72q42-58 84 0M225 72q40-110 80 0" fill="#bee4d5" stroke="#315f5b" strokeWidth="2"/></> : null}
+  return <figure id="cook-visual" className={styles.diagram} data-visual={visual} tabIndex={-1}>
+    <figcaption><span className={styles.eyebrow}>{visual === "proof" ? "Field note · Proofing" : "Field note · Visual guide"}</span><strong>{info.title}</strong><p>{info.description}</p></figcaption>
+    {visual === "proof" ? <ol className={styles.proofStages}>{info.labels.map((label, i) => <li key={label}>
+      <svg viewBox="0 0 106 56" aria-hidden="true">
+        <path d={["M31 44C34 24 72 24 75 44Z", "M23 44c3-28 57-28 60 0Z", "M15 44c2-41 74-41 76 0Z"][i]} fill={["#eee0bc", "#e4ca92", "#d6b372"][i]} stroke="#66512e" strokeWidth="1.5" strokeLinejoin="round"/>
+        <path d="M7 44.5h92" fill="none" stroke="#847454" strokeWidth="1"/>
+      </svg><span><b aria-hidden="true">{String(i + 1).padStart(2,"0")}</b>{label}</span>
+    </li>)}</ol> : <><svg viewBox="0 0 330 112" aria-hidden="true">
       {visual === "waterbath" ? <><path d="M58 37v45h214V37" fill="none" stroke="#315f5b" strokeWidth="4"/><path d="M62 56h206v22H62z" fill="#a0d3dd"/><path d="M110 21v51h110V21" fill="#e7c289" stroke="#315f5b" strokeWidth="4"/><path d="M115 36h100" stroke="#fff0bb" strokeWidth="4"/></> : null}
       {visual === "lava" ? <><path d="M76 81V57c0-53 178-53 178 0v24z" fill="#9a634a" stroke="#43372f" strokeWidth="3"/><rect x="132" y="52" width="66" height="19" rx="5" fill="#f3b05f"/><path d="M197 60H272M192 76l21 21M124 37l-26-17" stroke="#557776" strokeDasharray="4 4" strokeWidth="2"/></> : null}
       {visual === "split" ? <><ellipse cx="165" cy="51" rx="144" ry="46" fill="white" stroke="#315f5b" strokeWidth="2"/><path d="M60 37q104-39 211 0M60 65q104 39 211 0" stroke="#e7bd59" strokeWidth="9" strokeLinecap="round" fill="none"/><circle cx="101" cy="50" r="19" fill="#815b4f"/><circle cx="165" cy="50" r="19" fill="#ead9ac"/><circle cx="229" cy="50" r="19" fill="#e7a5b8"/></> : null}
       {visual === "lava" ? <g fontSize="10" fontWeight="700" textAnchor="middle" fill="#102d2c"><text x="105" y="14">Batter cover</text><text x="289" y="63">Insert</text><text x="231" y="104">Batter base</text></g> : null}
-    </svg><div className={styles.diagramLegend}>{info.labels.map(label => <span key={label}>{label}</span>)}</div>
+    </svg><div className={styles.diagramLegend}>{info.labels.map(label => <span key={label}>{label}</span>)}</div></>}
   </figure>;
 }
 
@@ -102,6 +107,7 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
   const done = stepIds.filter(({ key }) => checked.has(key)).length;
   const next = stepIds.find(({ key }) => !checked.has(key));
   const hasPrep = groups.some(stage => stage.key === "prep");
+  const proofInPrep = cook.visual === "proof" && hasPrep;
   const jumps = groups.filter(stage => stage.key === "prep" || stage.key === "service" || (!hasPrep && stage.key === "mixed"))
     .map(stage => [stage.key, stage.key === "mixed" ? "Combined" : stage.title]);
   function jump(id: string, step?: number) {
@@ -119,15 +125,19 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
         ].map(([id,label]) =>
         <button key={id} onClick={() => jump(id)}>{label}</button>)}
     </nav>
-    <header className={styles.cookHero}><p className={styles.kicker}>{pack.recipe.code} / {pack.recipe.station}</p>
-      <h2 tabIndex={-1}>{pack.recipe.name}</h2><p>{cook.intro}</p>
-      <span className={styles.statusBadge} data-tone={statusTone(pack.recipe.source_status)}>{pack.recipe.source_status}</span><small>Kitchen playbook • {pack.recipe.version}</small>
+    <header className={styles.cookHero}>
+      <p className={styles.kicker}>{pack.recipe.station} <span aria-hidden="true">/</span> {pack.recipe.code}</p>
+      <h2 tabIndex={-1}>{pack.recipe.name}</h2>
+      <p className={styles.cardIntro}>{cook.intro}</p>
+      <div className={styles.recipeMeta}>
+        <span className={styles.statusBadge} data-tone={statusTone(pack.recipe.source_status)}>{pack.recipe.source_status}</span>
+        {cook.visual || pack.recipe.source_evidence.length ? <div className={styles.referenceActions} aria-label="Recipe references">
+          {cook.visual ? <button onClick={() => jump("visual")}>Diagram</button> : null}
+          {pack.recipe.source_evidence.length ? <button onClick={() => jump("reference")}>Batch source</button> : null}
+        </div> : null}
+      </div>
     </header>
-    <div className={styles.boundary}><strong>Cooking reference, not an inventory approval.</strong> Follow holds and confirm the current release with the kitchen lead before service.</div>
-    {cook.visual || pack.recipe.source_evidence.length ? <div className={styles.referenceActions} aria-label="Recipe references">
-      {cook.visual ? <button onClick={() => jump("visual")}>Diagram</button> : null}
-      {pack.recipe.source_evidence.length ? <button onClick={() => jump("reference")}>Batch source</button> : null}
-    </div> : null}
+    <div className={styles.recipeNotice}><strong>Cooking reference, not an inventory approval.</strong> Follow holds and confirm the current release with the kitchen lead before service.</div>
     {cook.flow.length ? <ol className={styles.flow} aria-label="Cooking sequence">{cook.flow.map((step,index) => <li key={index}><b>{String(index+1).padStart(2,"0")}</b>{step}</li>)}</ol> : null}
     <div className={styles.cookGrid}>
       <section id="cook-ingredients" className={styles.cookPanel}><h3 tabIndex={-1}>Ingredients &amp; portions</h3>
@@ -152,15 +162,17 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
             {stage.sections.map(({ label, lines, n }) => <div key={n}><h5>{label}</h5>
               <ol className={styles.steps}>{lines.map((line, i) => { const step = ++order; const key = n * 100 + i; return <li key={key} id={"cook-step-" + key}><label><input type="checkbox" checked={checked.has(key)} onChange={() => toggle(key)} /><span><b className={styles.stepNumber}>{step}.</b> <Highlight text={line}/></span></label></li>; })}</ol>
             </div>)}
+            {proofInPrep && stage.key === "prep" ? <Diagram visual="proof"/> : null}
           </section>;
         })}
       </section>
     </div>
-    {cook.visual ? <Diagram visual={cook.visual}/> : null}
+    {cook.visual && !proofInPrep ? <Diagram visual={cook.visual}/> : null}
     <section id="cook-checks" className={styles.boundary}><h3 tabIndex={-1}>Checks before service</h3><p>{cook.note}</p><p>{pack.recipe.allergen_note}</p></section>
     {pack.recipe.source_evidence.length ? <section id="cook-reference"><h3 tabIndex={-1}>Batch source &amp; version history</h3><p>Older pages may contain trials or neighboring recipes. The cook view and current status take precedence.</p>
       {pack.recipe.source_evidence.map((page,i) => <details key={i} className={styles.source}><summary>{page.label}</summary>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className={styles.batchPage} src={page.image} alt={page.label} loading="lazy"/></details>)}</section> : null}
+    <p className={styles.versionLine}>Kitchen playbook · {pack.recipe.version}</p>
   </article>;
 }

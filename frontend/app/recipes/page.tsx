@@ -167,8 +167,8 @@ export default function RecipeLibrary() {
   return <main className={styles.reader}>
     <header className={styles.header + (detail?.recipe.cook_view ? " " + styles.compactHeader : "")}>
       <div><Link href="/counts" prefetch={false}>← Inventory &amp; counts</Link>
-        <p className={styles.eyebrow}>Hidden Oasis · Kitchen workspace</p>
-        <h1>Recipe library</h1><p className={styles.lede}>Find your station and cook from the card.</p>
+        <p className={styles.eyebrow}>Hidden Oasis · Kitchen field guide</p>
+        <h1>Recipe library</h1><p className={styles.lede}>A working guide for prep, service and kitchen trials.</p>
       </div>
       <div className={styles.connection}>
         <strong role="status" data-online={online}>{online ? "Connected" : "Offline · saved copies"}</strong>
@@ -194,7 +194,7 @@ export default function RecipeLibrary() {
         </div>
         {actor && (bookRows.length > 0 || (online && canPublish && actor.id === libraryActor)) ? <section className={styles.playbookTools} aria-label="Kitchen playbook tools">
           {bookRows.length ? <div className={styles.downloadRow}>
-            <div><strong>{online ? "Take the kitchen playbook offline" : "Cooking from saved copies"}</strong>
+            <div><strong>{online ? "Offline playbook" : "Cooking from saved copies"}</strong>
               <p>{online ? `${savedBookCount} of ${bookRows.length} cards saved on this device. Save again after a new edition.` : "Showing copies on this device. Reconnect to check for updates."}</p></div>
             {online ? <button disabled={bookBusy} onClick={() => void saveEntirePlaybook()}>Save all playbook cards offline</button> : null}
           </div> : null}

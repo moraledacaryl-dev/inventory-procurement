@@ -180,6 +180,11 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true);
     await nav.getByRole("button", { name: "← All recipes" }).click();
     await page.getByRole("button", { name: new RegExp(bread) }).click();
+    const proof = page.locator("#cook-visual");
+    await expect(prep.locator("#cook-visual")).toContainText("Puffy and ready");
+    await expect(proof).toHaveCount(1);
+    await page.getByRole("button", { name: "Diagram", exact: true }).click();
+    await expect(proof).toBeFocused();
     const flour = page.getByLabel("Target total flour (g)");
     await expect(flour).toBeVisible();
     await expect(page.getByLabel("Target portions")).toHaveCount(0);

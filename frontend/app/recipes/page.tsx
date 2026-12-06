@@ -31,6 +31,7 @@ export default function RecipeLibrary() {
   const [revision, setRevision] = useState(0);
   const request = useRef(0);
   const sheet = useRef<HTMLElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   useEffect(() => { copiesRef.current = copies; }, [copies]);
 
   const local = useCallback(async () => {
@@ -104,7 +105,11 @@ export default function RecipeLibrary() {
     return () => cancelAnimationFrame(frame);
   }, [pack?.recipe.key, actor?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function choose(key: string) { setError(""); setSelected(key); window.history.pushState(null, "", key ? "/recipes?recipe=" + encodeURIComponent(key) : "/recipes"); }
+  function choose(key: string) {
+    setError(""); setSelected(key);
+    window.history.pushState(null, "", key ? "/recipes?recipe=" + encodeURIComponent(key) : "/recipes");
+    if (!key) requestAnimationFrame(() => { search.current?.focus({ preventScroll: true }); search.current?.scrollIntoView({ block: "center", behavior: "instant" }); });
+  }
   const ownCopies = copies.filter(copy => copy.actor.id === actor?.id);
   const available = online && actor?.id === libraryActor ? cards : ownCopies.map(copy => copy.recipe);
   const bookRows = available.filter(row => row.kind === "playbook");
@@ -147,29 +152,31 @@ export default function RecipeLibrary() {
     } catch (e) { setBookState("Playbook not published: " + (e as Error).message); }
     finally { setBookBusy(false); }
   }
-  const detail = pack?.actor.id === actor?.id ? pack : null;
+  const detail = pack?.recipe.key === selected && pack.actor.id === actor?.id ? pack : null;
+  const focusView = selected.startsWith("playbook:");
 
   return <main className={styles.reader}>
-    <header className={styles.header}><div><Link href="/counts">← Inventory &amp; counts</Link><h1>Recipe library</h1><p>Open a recipe while connected. Its ingredients, notes and source pages save on this device for offline reading.</p></div><div className={styles.connection}><strong role="status">{online ? "Connected" : "Offline · saved copies"}</strong><button onClick={() => void load()} disabled={loading}>Check connection / refresh</button></div></header>
-    {actor ? <p>Viewing as <strong>{actor.label}</strong> · {ownCopies.length} recipe copies saved on this device</p> : <p><Link href="/login?next=%2Frecipes">Sign in</Link> while connected to open your recipes.</p>}
+    <header className={styles.header}><div><Link href="/counts" prefetch={false}>← Inventory &amp; counts</Link><h1>Recipe library</h1><p>Open a recipe while connected. Its ingredients, notes and source pages save on this device for offline reading.</p></div><div className={styles.connection}><strong role="status">{online ? "Connected" : "Offline · saved copies"}</strong><button onClick={() => void load()} disabled={loading}>Check connection / refresh</button></div></header>
+    {actor ? <p>Viewing as <strong>{actor.label}</strong> · {ownCopies.length} recipe copies saved on this device</p> : <p><Link href="/login?next=%2Frecipes" prefetch={false}>Sign in</Link> while connected to open your recipes.</p>}
     {error ? <p role="alert" className={styles.warning}>{error}</p> : null}
-    <p className={styles.storageNote}>Use regular browsing and the same account/device; private tabs may discard copies. Do not clear browser data before offline use. Reconnect to check current versions; approvals and production require connectivity.</p>
+    <div className={styles.layout + (selected ? " " + styles.hasSelection : "") + (focusView ? " " + styles.focusView : "")}>
+      <section className={styles.catalogue} aria-label="Recipe catalogue"><h2>Find a recipe</h2><label>Search recipes<input ref={search} value={query} onChange={e => setQuery(e.target.value)} placeholder="Name, recipe code or version" /></label>
+        <div className={styles.filters} aria-label="Recipe categories">{[...(bookRows.length ? [["playbook", "Playbook (" + bookRows.length + ")"]] : []), ["approved", "Approved (" + countApproved + ")"], ["saved", "Saved on device (" + ownCopies.length + ")"], ...(countReview ? [["review", "Drafts & references (" + countReview + ")"]] : [])].map(([value, label]) => <button key={value} aria-pressed={activeMode === value} onClick={() => setMode(value)}>{label}</button>)}</div>
+        {activeMode === "playbook" && stations.length ? <label>Station<select value={station} onChange={e => setStation(e.target.value)}><option value="">All stations</option>{stations.map(value => <option key={value}>{value}</option>)}</select></label> : null}
+    
     {actor && (bookRows.length > 0 || (online && canPublish && actor.id === libraryActor)) ? <section className={styles.playbookTools} aria-label="Kitchen playbook tools">
-      {bookRows.length ? <><strong>Kitchen playbook</strong><p>Save the entire edition while connected. Recipes and batch pages stay with this browser and staff account.</p>
+      {bookRows.length ? <><strong>Offline kitchen playbook</strong>
         {online ? <button disabled={bookBusy} onClick={() => void saveEntirePlaybook()}>Save all playbook cards offline</button> : null}</> : null}
       {online && canPublish && actor.id === libraryActor ? <details><summary>Install a private playbook edition</summary><p>Upload the owner’s playbook JSON. It is not added to Git or production BOMs.</p><label>Private playbook file<input type="file" accept=".json,application/json" onChange={e => setPrivateFile(e.target.files?.[0] || null)}/></label><button disabled={!privateFile || bookBusy} onClick={() => void publishPrivateFile()}>Publish to kitchen library</button></details> : null}
       {bookState ? <p role="status">{bookState}</p> : null}
+      <details><summary>About offline copies</summary><p>Use the same device, browser and account. Private tabs and clearing browser data can erase copies. Reconnect to check current versions.</p></details>
     </section> : null}
-    <div className={styles.layout + (selected ? " " + styles.hasSelection : "")}>
-      <section className={styles.catalogue} aria-label="Recipe catalogue"><h2>Find a recipe</h2><label>Search recipes<input value={query} onChange={e => setQuery(e.target.value)} placeholder="Name, recipe code or version" /></label>
-        <div className={styles.filters} aria-label="Recipe categories">{[...(bookRows.length ? [["playbook", "Playbook (" + bookRows.length + ")"]] : []), ["approved", "Approved (" + countApproved + ")"], ["saved", "Saved on device (" + ownCopies.length + ")"], ...(countReview ? [["review", "Drafts & references (" + countReview + ")"]] : [])].map(([value, label]) => <button key={value} aria-pressed={activeMode === value} onClick={() => setMode(value)}>{label}</button>)}</div>
-        {activeMode === "playbook" && stations.length ? <label>Station<select value={station} onChange={e => setStation(e.target.value)}><option value="">All stations</option>{stations.map(value => <option key={value}>{value}</option>)}</select></label> : null}
         {loading ? <p role="status">Checking the recipe library…</p> : null}
         {!filtered.length && !loading ? <p>{activeMode === "approved" ? "No approved kitchen recipes match. The owner must release a tested version before it is available for staff production." : activeMode === "saved" ? "Open a recipe while connected and wait for Saved on this device." : "No matching recipe references."}</p> : null}
         <ul className={styles.cards}>{filtered.map(row => <li key={row.key}><button aria-current={selected === row.key ? "true" : undefined} onClick={() => choose(row.key)}><strong>{row.name}</strong><span>{row.code}{row.kind === "recipe" ? " · version " + row.version : row.kind === "playbook" ? " · " + row.station : " · R15 source reference"}</span><span>{row.kind === "playbook" ? row.source_status : row.status === "approved" ? "Approved kitchen recipe" : row.formulation_role === "control_reference" || row.formulation_role === "control" ? "Original control · not released" : "Draft / trial · not released"}</span>{ownCopies.some(copy => copy.recipe.key === row.key) ? <small>Saved on this device</small> : null}</button></li>)}</ul>
       </section>
       <section className={styles.sheet} ref={sheet} aria-label="Recipe reading area">
-        {selected ? <button className={styles.back} onClick={() => choose("")}>← All recipes</button> : null}
+        {selected && !detail?.recipe.cook_view ? <button className={styles.back} onClick={() => choose("")}>← All recipes</button> : null}
         {reading ? <p role="status">Checking this recipe version…</p> : null}
         {detail?.recipe.cook_view ? <>
           <p role="status" className={styles.storageNote}>{saveStatus}{!online ? " · Offline snapshot" : ""}</p>

@@ -133,6 +133,15 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     page.once("dialog", dialog => void dialog.accept());
     await page.getByRole("button", { name: "Publish to kitchen library", exact: true }).click();
     await expect(page.getByText(/Published 3 cards/)).toBeVisible();
+    const search = page.getByRole("searchbox", { name: "Search recipes", exact: true });
+    await search.fill(token + " hold");
+    const catalogue = page.getByRole("region", { name: "Recipe catalogue" });
+    await expect(catalogue.getByRole("button", { name: new RegExp(second) })).toBeVisible();
+    await expect(catalogue.getByRole("button", { name: new RegExp(first) })).toHaveCount(0);
+    await search.fill("no matching title");
+    await expect(page.getByRole("heading", { name: "No matches in this view" })).toBeVisible();
+    await page.getByRole("button", { name: "Clear search and station" }).click();
+    await expect(search).toHaveValue("");
     await page.getByRole("button", { name: "Save all playbook cards offline" }).click();
     await expect(page.getByText("3 playbook cards saved on this device.")).toBeVisible({ timeout: 60000 });
     if (proxy) await proxy.stop(); else await context.setOffline(true);
@@ -159,7 +168,12 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     await expect(prep).toContainText("Weigh the ingredient.");
     await expect(service).toContainText("Use the test step for 2 min.");
     await expect(page.getByRole("region", { name: "Storage & holding" })).toContainText("Label the covered container.");
+    await page.getByRole("button", { name: "Jump to first step", exact: true }).click();
+    await expect(prep.getByRole("checkbox")).toBeFocused();
     await service.getByRole("checkbox").check();
+    await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Next unchecked step", exact: true }).click();
+    await expect(prep.getByRole("checkbox")).toBeFocused();
     await expect(prep.getByRole("checkbox")).not.toBeChecked();
     await page.getByRole("button", { name: "Reset steps" }).click();
     await expect(service.getByRole("checkbox")).not.toBeChecked();

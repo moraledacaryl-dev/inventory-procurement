@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { RecipePack, CookView } from "../../lib/offlineRecipes";
 import { flourBatchBasis, scaleIngredient } from "../../lib/portionScale";
 import styles from "./reader.module.css";
+import { statusTone } from "./reader-presentation";
 
 const illustrations = {
   proof: { title: "Read the proof, not just the clock", labels: ["Shape", "In progress", "Puffy and ready"], description: "Compare the height and shape. Use the proof cues and size in this card before baking." },
@@ -96,29 +97,37 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
     ...stage, sections: cook.method.map(([label, lines], n) => ({ label, lines, n }))
       .filter(section => methodStage(section.label) === stage.key),
   })).filter(stage => stage.sections.length);
+  const stepIds = groups.flatMap(stage => stage.sections.flatMap(({ lines, n }) =>
+    lines.map((_, i) => ({ key: n * 100 + i, stage: stage.key }))));
+  const done = stepIds.filter(({ key }) => checked.has(key)).length;
+  const next = stepIds.find(({ key }) => !checked.has(key));
   const hasPrep = groups.some(stage => stage.key === "prep");
   const jumps = groups.filter(stage => stage.key === "prep" || stage.key === "service" || (!hasPrep && stage.key === "mixed"))
     .map(stage => [stage.key, stage.key === "mixed" ? "Combined" : stage.title]);
-  function jump(id: string) {
+  function jump(id: string, step?: number) {
     const section = document.getElementById("cook-" + id);
     if (!section) return;
-    const inset = (nav.current?.offsetHeight ?? 0) + 12;
-    window.scrollTo({ top: section.getBoundingClientRect().top + window.scrollY - inset, behavior: "instant" });
-    (section.querySelector<HTMLElement>("h3, h4") ?? section)?.focus({ preventScroll: true });
+    const target = step === undefined ? section : document.getElementById("cook-step-" + step) ?? section;
+    const inset = (nav.current?.offsetHeight ?? 0) + 14;
+    window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - inset, behavior: "instant" });
+    (target.querySelector<HTMLElement>("h3, h4, input") ?? target)?.focus({ preventScroll: true });
   }
   return <article className={styles.cook}>
     <nav ref={nav} className={styles.cookJump} aria-label="Jump within recipe">
       <button className={styles.allRecipes} onClick={() => choose("")}>← All recipes</button>
       {[[ "ingredients", "Ingredients" ], ...(jumps.length ? jumps : [["method", "Method"]]), [ "checks", "Checks" ],
-        ...(cook.visual ? [["visual", "Diagram"]] : []),
-        ...(pack.recipe.source_evidence.length ? [["reference", "Batch source"]] : [])].map(([id,label]) =>
+        ].map(([id,label]) =>
         <button key={id} onClick={() => jump(id)}>{label}</button>)}
     </nav>
     <header className={styles.cookHero}><p className={styles.kicker}>{pack.recipe.code} / {pack.recipe.station}</p>
       <h2 tabIndex={-1}>{pack.recipe.name}</h2><p>{cook.intro}</p>
-      <span>{pack.recipe.source_status}</span><small>Kitchen playbook • {pack.recipe.version}</small>
+      <span className={styles.statusBadge} data-tone={statusTone(pack.recipe.source_status)}>{pack.recipe.source_status}</span><small>Kitchen playbook • {pack.recipe.version}</small>
     </header>
     <div className={styles.boundary}><strong>Cooking reference, not an inventory approval.</strong> Follow holds and confirm the current release with the kitchen lead before service.</div>
+    {cook.visual || pack.recipe.source_evidence.length ? <div className={styles.referenceActions} aria-label="Recipe references">
+      {cook.visual ? <button onClick={() => jump("visual")}>Diagram</button> : null}
+      {pack.recipe.source_evidence.length ? <button onClick={() => jump("reference")}>Batch source</button> : null}
+    </div> : null}
     {cook.flow.length ? <ol className={styles.flow} aria-label="Cooking sequence">{cook.flow.map((step,index) => <li key={index}><b>{String(index+1).padStart(2,"0")}</b>{step}</li>)}</ol> : null}
     <div className={styles.cookGrid}>
       <section id="cook-ingredients" className={styles.cookPanel}><h3 tabIndex={-1}>Ingredients &amp; portions</h3>
@@ -127,7 +136,12 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
         {!cook.ingredients.length && !cook.setup.length ? <p>Exact weights are not recorded on this card. Check the batch source or the listed hold before preparation.</p> : null}
         {cook.related ? <button onClick={() => choose("playbook:" + cook.related)}>Open shared prep · {cook.related}</button> : null}
       </section>
-      <section id="cook-method" className={styles.cookPanel}><div className={styles.methodHead}><h3 tabIndex={-1}>Method</h3>{checked.size ? <button onClick={() => setChecked(new Set())}>Reset steps</button> : null}</div>
+      <section id="cook-method" className={styles.cookPanel}><div className={styles.methodHead}><h3 tabIndex={-1}>Method</h3>{done ? <button onClick={() => setChecked(new Set())}>Reset steps</button> : null}</div>
+        {stepIds.length ? <div className={styles.stepProgress}>
+          <div><p aria-live="polite"><strong>{done} of {stepIds.length}</strong> steps checked</p>
+            {next ? <button onClick={() => jump(next.stage, next.key)}>{done ? "Next unchecked step" : "Jump to first step"}</button> : <span>Checklist complete</span>}</div>
+          <progress aria-label="Recipe checklist progress" value={done} max={stepIds.length}/>
+        </div> : null}
         <div className={styles.stageIndex} aria-label="Method stages">
           {groups.map(stage => <button key={stage.key} onClick={() => jump(stage.key)}>{stage.title}</button>)}
         </div>
@@ -136,7 +150,7 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
           return <section key={stage.key} id={"cook-" + stage.key} className={styles.stage} data-stage={stage.key} aria-labelledby={"label-" + stage.key}>
             <header><h4 id={"label-" + stage.key} tabIndex={-1}>{stage.title}</h4><p>{stage.note}</p></header>
             {stage.sections.map(({ label, lines, n }) => <div key={n}><h5>{label}</h5>
-              <ol className={styles.steps}>{lines.map((line, i) => { const step = ++order; const key = n * 100 + i; return <li key={key}><label><input type="checkbox" checked={checked.has(key)} onChange={() => toggle(key)} /><span><b className={styles.stepNumber}>{step}.</b> <Highlight text={line}/></span></label></li>; })}</ol>
+              <ol className={styles.steps}>{lines.map((line, i) => { const step = ++order; const key = n * 100 + i; return <li key={key} id={"cook-step-" + key}><label><input type="checkbox" checked={checked.has(key)} onChange={() => toggle(key)} /><span><b className={styles.stepNumber}>{step}.</b> <Highlight text={line}/></span></label></li>; })}</ol>
             </div>)}
           </section>;
         })}

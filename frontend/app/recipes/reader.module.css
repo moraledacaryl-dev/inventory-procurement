@@ -67,3 +67,97 @@
 .portionScale input{max-width:150px;font-size:17px}
 .portionScale p,.scaleHint{font-size:13px;color:#405c51;margin:7px 0 3px}
 .measurements dd small{display:block;color:#705216;font-size:12px}
+
+/* Shared kitchen workspace: fast catalogue, uncluttered reader, legible states. */
+.reader{--ho-ink:#15312d;--ho-muted:#466259;--ho-surface:#fff;--ho-mint:#edf6f0;--ho-line:#c7dbd0;--ho-accent:#194e3f;max-width:1320px;color:var(--ho-ink);font-family:inherit}
+.reader :is(input,button,select,a,summary,[tabindex]):focus-visible{outline:3px solid #236961;outline-offset:3px}
+.header{background:#123531;color:#f8fdf9;border-radius:20px;padding:clamp(18px,3vw,34px);align-items:center;margin-bottom:10px}
+.header a{color:#d5efe0;font-size:14px}
+.header h1{font-size:clamp(32px,4.5vw,48px);line-height:1.05;letter-spacing:-.045em;margin:4px 0 8px}
+.eyebrow,.header .eyebrow{color:#42685a;font-size:12px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;margin:0}
+.header .eyebrow{color:#c2e5d6;margin-top:16px}
+.header .lede{color:#e0eee8;margin:0;max-width:44ch}
+.connection{min-width:180px;justify-items:stretch;gap:6px}
+.connection strong{background:#d8f0e2;color:#174638;border-color:#d8f0e2;padding:6px 11px;font-size:14px}
+.connection strong[data-online=false]{background:#fff0cc;color:#63470c;border-color:#fff0cc}
+.connection button{border-color:#a8c1b5;color:#194e3f}
+.accountLine{font-size:14px;color:var(--ho-muted)}
+.accountLine p{margin:0 3px 10px}
+.layout:not(.hasSelection){grid-template-columns:minmax(0,1fr);margin-top:12px}
+.layout:not(.hasSelection)>.sheet{display:none}
+.hasSelection{grid-template-columns:minmax(0,1fr);margin-top:12px}
+.hasSelection>.catalogue{display:none}
+.hasSelection>.sheet{max-width:1100px;width:100%;margin-inline:auto}
+.catalogue,.sheet{border-color:var(--ho-line);border-radius:18px}
+.catalogueHead{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:14px}
+.catalogueHead h2{margin:2px 0 0;letter-spacing:-.02em}
+.resultCount{font-size:14px;font-weight:700;color:#245747;background:#edf6f0;border-radius:20px;padding:3px 10px;white-space:nowrap}
+.findControls{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+.findControls>label:only-child{grid-column:1/-1}
+.findControls :is(input,select){border-color:#a5bfb0;color:#173b30}
+.reader .filters button{border-color:#b6cabf;color:#225647;font-size:14px}
+.reader .filters button[aria-pressed=true]{background:#194e3f;border-color:#194e3f;color:white}
+.playbookTools{margin:12px 0 18px;border-radius:14px}
+.downloadRow{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.downloadRow strong{font-size:17px}
+.downloadRow p,.downloadStatus{font-size:14px;margin:4px 0;color:#355c4e}
+.reader .downloadRow button{background:#194e3f;color:#fff;border-color:#194e3f}
+.reader .downloadRow button:hover{background:#123b30}
+.playbookTools>details{border-top:1px solid var(--ho-line);margin-top:7px}
+.playbookTools>details+details{margin-top:0}
+.playbookTools>details>summary{color:#235948}
+.playbookTools .downloadStatus{font-weight:700}
+.cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px;max-height:none;overflow:visible}
+.cards li{min-width:0;display:flex}
+.cards button{align-content:start;grid-template-rows:auto auto 1fr;border-color:var(--ho-line);border-radius:13px;padding:13px;background:#fcfffd;color:var(--ho-ink);overflow-wrap:anywhere}
+.cards button:hover{background:#ecf7f0;border-color:#86af99}
+.reader .cards strong{font-size:19px;line-height:1.24;margin:2px 0 4px}
+.reader .cards .cardMeta{font-size:13px;color:var(--ho-muted);font-weight:650}
+.cardBottom{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.statusBadge,.cookHero .statusBadge,.cards .statusBadge{display:inline-block;background:#eaf0ef;color:#2e534a;border-radius:7px;padding:4px 8px;font-size:12px;line-height:1.38;font-weight:740;max-width:100%;overflow-wrap:anywhere}
+.statusBadge[data-tone=hold],.cookHero .statusBadge[data-tone=hold],.cards .statusBadge[data-tone=hold]{background:#ffecde;color:#84361c}
+.statusBadge[data-tone=trial],.cookHero .statusBadge[data-tone=trial],.cards .statusBadge[data-tone=trial]{background:#fff0c8;color:#674707}
+.statusBadge[data-tone=approved],.cookHero .statusBadge[data-tone=approved],.cards .statusBadge[data-tone=approved]{background:#dff3e5;color:#18523b}
+.reader .cards small{font-size:12px;line-height:1.45}
+.emptyResults{background:#f2f8f4;border:1px solid var(--ho-line);border-radius:13px;padding:18px;margin:12px 0}
+.emptyResults h3,.emptyResults p{margin:0 0 8px}
+.compactHeader{background:transparent;color:var(--ho-ink);padding:0;margin-bottom:0;gap:8px}
+.compactHeader a{color:#194e3f}
+.compactHeader :is(.eyebrow,.lede){display:none}
+.compactHeader h1{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(100%);white-space:nowrap}
+.compactHeader .connection{display:flex;align-items:center;min-width:0}
+.compactHeader .connection button{background:transparent;font-size:13px;padding:3px 8px}
+.compactHeader+.accountLine p{margin-bottom:0}
+.storageNote{margin:0 0 6px}
+.cookHero{margin-top:0}
+.cookHero small{margin-left:10px}
+.cookJump{border-color:var(--ho-line);background:#fff}
+.referenceActions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
+.reader .referenceActions button{border-color:#acc5b8;color:#225647;background:#f6fbf8;font-size:14px}
+.cookPanel{background:#fff;padding:clamp(12px,2vw,22px)}
+.cook .boundary{font-size:clamp(15px,1.5vw,17px);margin:10px 0}
+.stepProgress{border:1px solid #b9d5c8;background:#f1f9f4;border-radius:11px;padding:9px 11px;margin-bottom:12px}
+.stepProgress>div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.stepProgress :is(p,span){font-size:15px;color:#234d3e;margin:0}
+.reader .stepProgress button{color:#194e3f;border-color:#accebe;font-size:14px;padding:4px 9px}
+.stepProgress progress{display:block;width:100%;height:11px;margin-top:7px;accent-color:#236657}
+.stage>header h4{letter-spacing:-.015em}
+.steps label:has(input:checked){background:#e4f4e9}
+@media(max-width:650px){
+  .findControls{grid-template-columns:minmax(0,1fr);gap:8px}
+  .downloadRow{flex-direction:column;align-items:stretch;gap:4px}
+  .header{flex-direction:column;align-items:stretch;gap:12px}
+  .header .eyebrow{margin-top:11px}
+  .compactHeader{gap:0}
+  .compactHeader .connection{width:auto;flex-wrap:wrap}
+}
+@media(max-width:470px){
+  .reader{padding:10px}
+  .catalogue,.hasSelection>.sheet{padding:10px}
+  .cookJump{grid-template-columns:repeat(3,minmax(0,1fr));padding:4px 1px}
+  .cookJump button{min-height:44px}
+  .header .lede{font-size:15px}
+  .cardBottom{gap:8px}
+  .reader .cards strong{font-size:18px}
+}
+@media print{.accountLine,.referenceActions,.stepProgress,.compactHeader{display:none!important}}

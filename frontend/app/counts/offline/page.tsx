@@ -12,6 +12,7 @@ const stockForms = ["Purchased / raw", "Prepared: form to verify", "Prepared: ra
 export default function OfflineCounting() {
   const [state, setState] = useState<Awaited<ReturnType<typeof offlineState>> | null>(null);
   const [countOptions, setCountOptions] = useState<CountOption[]>([]);
+  const [countListReady, setCountListReady] = useState(false);
   const [online, setOnline] = useState(true);
   const [selectedId, setSelectedId] = useState("");
   const [prepareId, setPrepareId] = useState("");
@@ -33,10 +34,12 @@ export default function OfflineCounting() {
   const refresh = useCallback(async () => { const next = await offlineState(); setState(next); return next; }, []);
 
   const loadOnline = useCallback(async () => {
+    setCountListReady(false);
     try {
       await verifyOfflineActor();
-      const result = await offlineApi<{ rows: CountOption[] }>("/counts/workspace?page=1&page_size=100");
+      const result = await offlineApi<{ rows: CountOption[] }>("/counts/workspace?page=1&page_size=100&view=open");
       setCountOptions(result.rows.filter(c => c.status === "open")); await refresh();
+      setCountListReady(true);
       setOnline(true); setError("");
     } catch (e) {
       if (!(e instanceof ApiError)) { setOnline(false); await refresh().catch(() => undefined); return; }
@@ -130,6 +133,7 @@ export default function OfflineCounting() {
     {message ? <p className={styles.success} role="status">{message}</p> : null}
     <section className={styles.card}><details open={showSetup} onToggle={event => setShowSetup(event.currentTarget.open)}><summary className={styles.setupSummary}>Prepare this device on WiFi</summary><p>Start a count online for your actual storage area. Choose that count below and prepare a copy on the device you will carry. Keep using the same staff account.</p>
       {state?.actor ? <p>Counting as <strong>{state.actor.label}</strong></p> : <p>Sign in while connected to prepare or reopen your saved counts.</p>}
+      {online && countListReady && !countOptions.length ? <p role="status"><strong>No open counts to prepare.</strong> Start a count online first. Any copies already on this device stay below.</p> : null}
       <form onSubmit={event => void prepare(event)} className={styles.toolbar}><label>Open count to prepare<select ref={prepareSelect} required value={prepareId} onChange={e => setPrepareId(e.target.value)}><option value="">Choose an open count</option>{countOptions.map(c => <option key={c.id} value={c.id}>{c.count_number} · {c.location_name}</option>)}</select></label><button disabled={!online || busy || !countOptions.length}>{busy ? "Please wait…" : "Prepare offline copy"}</button><Link href="/counts">Start or find a count</Link></form>
     </details></section>
     {(state?.packs.length || 0) > 1 ? <section className={styles.card}><label>Prepared count on this device<select value={selectedId} onChange={e => setSelectedId(e.target.value)}>{!pack ? <option value="">Choose a saved count</option> : null}{state?.packs.map(p => <option key={p.count.id} value={p.count.id}>{p.count.number} · {p.count.location_label}</option>)}</select></label></section> : null}

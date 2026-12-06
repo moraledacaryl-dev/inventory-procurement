@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../lib/api";
 import { OfflineActor, offlineApi, offlineState, rememberOfflineActor, verifyOfflineActor } from "../../lib/offlineCounts";
-import { RecipeCard, RecipePack, prepareRecipeShell, pruneRecipeCopies, recipeCopies, removeRecipe, storeRecipe } from "../../lib/offlineRecipes";
+import { RecipeCard, RecipePack, prepareRecipeShell, pruneRecipeCopies, recipeCopies, removeRecipe, storeRecipe, storePlaybook } from "../../lib/offlineRecipes";
 import styles from "./reader.module.css";
+import { CookCard } from "./cook-card";
 
 export default function RecipeLibrary() {
   const [actor, setActor] = useState<OfflineActor | null>(null);
@@ -16,7 +17,12 @@ export default function RecipeLibrary() {
   const [selected, setSelected] = useState("");
   const [pack, setPack] = useState<RecipePack | null>(null);
   const [query, setQuery] = useState("");
-  const [mode, setMode] = useState("approved");
+  const [mode, setMode] = useState("default");
+  const [station, setStation] = useState("");
+  const [canPublish, setCanPublish] = useState(false);
+  const [bookState, setBookState] = useState("");
+  const [bookBusy, setBookBusy] = useState(false);
+  const [privateFile, setPrivateFile] = useState<File | null>(null);
   const [online, setOnline] = useState(true);
   const [loading, setLoading] = useState(true);
   const [reading, setReading] = useState(false);
@@ -36,14 +42,14 @@ export default function RecipeLibrary() {
     request.current++;
     setReading(false);
     setSaveStatus(status => status === "Saving for offline viewing…" ? "Not saved offline: checking the current recipe. Retry after reconnecting if needed." : status);
-    setLoading(true); setError("");
+    setLoading(true); setError(""); setCanPublish(false);
     try {
       await verifyOfflineActor();
-      const library = await offlineApi<{ actor: OfflineActor; rows: RecipeCard[] }>("/recipe-library");
+      const library = await offlineApi<{ actor: OfflineActor; rows: RecipeCard[]; playbook_manage_allowed?: boolean }>("/recipe-library");
       const current = (await offlineState()).actor;
       if (current?.id !== library.actor.id) throw new Error("Your account changed. Reload the recipe library.");
       await pruneRecipeCopies(library.actor.id, library.rows.map(row => row.key));
-      await local(); setCards(library.rows); setLibraryActor(library.actor.id); setOnline(true); setRevision(value => value + 1);
+      await local(); setCards(library.rows); setCanPublish(!!library.playbook_manage_allowed); setLibraryActor(library.actor.id); setOnline(true); setRevision(value => value + 1);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) { await rememberOfflineActor(null).catch(() => undefined); setError("Sign in while connected to reopen your recipe copies. They remain on this device."); }
       else if (e instanceof TypeError) setOnline(false);
@@ -53,7 +59,7 @@ export default function RecipeLibrary() {
   }, [local]);
   useEffect(() => {
     const key = new URLSearchParams(window.location.search).get("recipe") || "";
-    setSelected(key); if (key.startsWith("source:")) setMode("review");
+    setSelected(key); if (key.startsWith("source:")) setMode("review"); else if (key.startsWith("live:")) setMode("approved"); else if (key.startsWith("playbook:")) setMode("playbook");
     setOnline(navigator.onLine);
     void local().catch(e => setError("Offline recipe storage is unavailable: " + (e as Error).message));
     if (navigator.onLine) void load(); else setLoading(false);
@@ -101,9 +107,46 @@ export default function RecipeLibrary() {
   function choose(key: string) { setError(""); setSelected(key); window.history.pushState(null, "", key ? "/recipes?recipe=" + encodeURIComponent(key) : "/recipes"); }
   const ownCopies = copies.filter(copy => copy.actor.id === actor?.id);
   const available = online && actor?.id === libraryActor ? cards : ownCopies.map(copy => copy.recipe);
+  const bookRows = available.filter(row => row.kind === "playbook");
+  const activeMode = mode === "default" ? (bookRows.length ? "playbook" : "approved") : mode;
   const countApproved = available.filter(row => row.status === "approved").length;
-  const countReview = available.length - countApproved;
-  const filtered = available.filter(row => (mode === "saved" ? ownCopies.some(copy => copy.recipe.key === row.key) : mode === "approved" ? row.status === "approved" : row.status !== "approved") && (row.name + " " + row.code + " " + row.version).toLowerCase().includes(query.toLowerCase()));
+  const countReview = available.length - countApproved - bookRows.length;
+  const stations = Array.from(new Set(bookRows.flatMap(row => row.station ? [row.station] : []))).sort();
+  const savedKeys = new Set(ownCopies.map(copy => copy.recipe.key));
+  const filtered = available.filter(row =>
+    (activeMode === "saved" ? savedKeys.has(row.key) : activeMode === "playbook" ? row.kind === "playbook" :
+      activeMode === "approved" ? row.status === "approved" : row.status !== "approved" && row.kind !== "playbook")
+    && (activeMode !== "playbook" || !station || row.station === station)
+    && [row.name, row.code, row.version, row.station, row.source_status].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  async function saveEntirePlaybook() {
+    if (!actor || bookBusy) return;
+    setBookBusy(true); setBookState("Downloading cook cards and batch pages…");
+    try {
+      const current = await verifyOfflineActor();
+      if (current.id !== actor.id) throw new Error("Your account changed; reopen the library.");
+      const bundle = await offlineApi<{ actor: OfflineActor; edition: string; copies: RecipePack[] }>("/recipe-library/playbook");
+      if (bundle.actor.id !== actor.id) throw new Error("This edition was requested by a different account.");
+      await prepareRecipeShell();
+      await storePlaybook(actor.id, bundle.copies);
+      const saved = await local();
+      if (saved.current?.id !== actor.id) throw new Error("Your account changed; reopen the library.");
+      setBookState(`${bundle.copies.length} playbook cards saved on this device.`);
+    } catch (e) { setBookState("Playbook not saved: " + (e as Error).message); }
+    finally { setBookBusy(false); }
+  }
+  async function publishPrivateFile() {
+    if (!privateFile || bookBusy || !canPublish || actor?.id !== libraryActor) return;
+    if (privateFile.size > 9000000) { setBookState("Choose a private recipe package under 9 MB."); return; }
+    if (!window.confirm("Replace the current kitchen playbook with this private edition? This does not change recipes, BOMs or stock.")) return;
+    setBookBusy(true); setBookState("Publishing private playbook…");
+    try {
+      const published = await offlineApi<{ edition: string; count: number }>("/recipe-library/playbook", { method: "PUT", body: await privateFile.text() });
+      setPrivateFile(null); setStation(""); setMode("playbook");
+      await load();
+      setBookState(`Published ${published.count} cards • ${published.edition}. Save this edition for offline use.`);
+    } catch (e) { setBookState("Playbook not published: " + (e as Error).message); }
+    finally { setBookBusy(false); }
+  }
   const detail = pack?.actor.id === actor?.id ? pack : null;
 
   return <main className={styles.reader}>
@@ -111,17 +154,28 @@ export default function RecipeLibrary() {
     {actor ? <p>Viewing as <strong>{actor.label}</strong> · {ownCopies.length} recipe copies saved on this device</p> : <p><Link href="/login?next=%2Frecipes">Sign in</Link> while connected to open your recipes.</p>}
     {error ? <p role="alert" className={styles.warning}>{error}</p> : null}
     <p className={styles.storageNote}>Use regular browsing and the same account/device; private tabs may discard copies. Do not clear browser data before offline use. Reconnect to check current versions; approvals and production require connectivity.</p>
+    {actor && (bookRows.length > 0 || (online && canPublish && actor.id === libraryActor)) ? <section className={styles.playbookTools} aria-label="Kitchen playbook tools">
+      {bookRows.length ? <><strong>Kitchen playbook</strong><p>Save the entire edition while connected. Recipes and batch pages stay with this browser and staff account.</p>
+        {online ? <button disabled={bookBusy} onClick={() => void saveEntirePlaybook()}>Save all playbook cards offline</button> : null}</> : null}
+      {online && canPublish && actor.id === libraryActor ? <details><summary>Install a private playbook edition</summary><p>Upload the owner’s playbook JSON. It is not added to Git or production BOMs.</p><label>Private playbook file<input type="file" accept=".json,application/json" onChange={e => setPrivateFile(e.target.files?.[0] || null)}/></label><button disabled={!privateFile || bookBusy} onClick={() => void publishPrivateFile()}>Publish to kitchen library</button></details> : null}
+      {bookState ? <p role="status">{bookState}</p> : null}
+    </section> : null}
     <div className={styles.layout + (selected ? " " + styles.hasSelection : "")}>
       <section className={styles.catalogue} aria-label="Recipe catalogue"><h2>Find a recipe</h2><label>Search recipes<input value={query} onChange={e => setQuery(e.target.value)} placeholder="Name, recipe code or version" /></label>
-        <div className={styles.filters} aria-label="Recipe categories">{[["approved", "Approved (" + countApproved + ")"], ["saved", "Saved on device (" + ownCopies.length + ")"], ...(countReview ? [["review", "Drafts & references (" + countReview + ")"]] : [])].map(([value, label]) => <button key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>)}</div>
+        <div className={styles.filters} aria-label="Recipe categories">{[...(bookRows.length ? [["playbook", "Playbook (" + bookRows.length + ")"]] : []), ["approved", "Approved (" + countApproved + ")"], ["saved", "Saved on device (" + ownCopies.length + ")"], ...(countReview ? [["review", "Drafts & references (" + countReview + ")"]] : [])].map(([value, label]) => <button key={value} aria-pressed={activeMode === value} onClick={() => setMode(value)}>{label}</button>)}</div>
+        {activeMode === "playbook" && stations.length ? <label>Station<select value={station} onChange={e => setStation(e.target.value)}><option value="">All stations</option>{stations.map(value => <option key={value}>{value}</option>)}</select></label> : null}
         {loading ? <p role="status">Checking the recipe library…</p> : null}
-        {!filtered.length && !loading ? <p>{mode === "approved" ? "No approved kitchen recipes match. The owner must release a tested version before it is available for staff production." : mode === "saved" ? "Open a recipe while connected and wait for Saved on this device." : "No matching recipe references."}</p> : null}
-        <ul className={styles.cards}>{filtered.map(row => <li key={row.key}><button aria-current={selected === row.key ? "true" : undefined} onClick={() => choose(row.key)}><strong>{row.name}</strong><span>{row.code}{row.kind === "recipe" ? " · version " + row.version : " · R15 source reference"}</span><span>{row.status === "approved" ? "Approved kitchen recipe" : row.formulation_role === "control_reference" || row.formulation_role === "control" ? "Original control · not released" : "Draft / trial · not released"}</span>{ownCopies.some(copy => copy.recipe.key === row.key) ? <small>Saved on this device</small> : null}</button></li>)}</ul>
+        {!filtered.length && !loading ? <p>{activeMode === "approved" ? "No approved kitchen recipes match. The owner must release a tested version before it is available for staff production." : activeMode === "saved" ? "Open a recipe while connected and wait for Saved on this device." : "No matching recipe references."}</p> : null}
+        <ul className={styles.cards}>{filtered.map(row => <li key={row.key}><button aria-current={selected === row.key ? "true" : undefined} onClick={() => choose(row.key)}><strong>{row.name}</strong><span>{row.code}{row.kind === "recipe" ? " · version " + row.version : row.kind === "playbook" ? " · " + row.station : " · R15 source reference"}</span><span>{row.kind === "playbook" ? row.source_status : row.status === "approved" ? "Approved kitchen recipe" : row.formulation_role === "control_reference" || row.formulation_role === "control" ? "Original control · not released" : "Draft / trial · not released"}</span>{ownCopies.some(copy => copy.recipe.key === row.key) ? <small>Saved on this device</small> : null}</button></li>)}</ul>
       </section>
       <section className={styles.sheet} ref={sheet} aria-label="Recipe reading area">
         {selected ? <button className={styles.back} onClick={() => choose("")}>← All recipes</button> : null}
         {reading ? <p role="status">Checking this recipe version…</p> : null}
-        {detail ? <>
+        {detail?.recipe.cook_view ? <>
+          <p role="status" className={styles.storageNote}>{saveStatus}{!online ? " · Offline snapshot" : ""}</p>
+          {saveStatus.startsWith("Not saved") && online ? <button onClick={() => setRevision(value => value + 1)}>Retry offline save</button> : null}
+          <CookCard pack={detail} choose={choose} />
+        </> : detail ? <>
           <div className={detail.recipe.status === "approved" ? styles.approved : styles.draft}><strong>{detail.recipe.status === "approved" ? "Approved recipe snapshot" : "Draft reference — not production approved"}</strong><p>{detail.recipe.status === "approved" ? "Use the recorded version. Reconnect before production to verify it is still current." : "For source review and controlled kitchen trials only. Viewing or saving does not approve or activate it."}</p></div>
           <h2 tabIndex={-1}>{detail.recipe.name}</h2><p>{detail.recipe.code}{detail.recipe.kind === "recipe" ? " · version " + detail.recipe.version : " · R15 source reference"} · {detail.recipe.formulation_role.replaceAll("_", " ")}</p>
           <div className={styles.saveState}><strong role="status">{saveStatus}</strong><p>Last checked {new Date(detail.saved_at).toLocaleString()} · {detail.recipe.source_status || detail.recipe.status}</p>{saveStatus.startsWith("Not saved") && online ? <button onClick={() => setRevision(value => value + 1)}>Retry offline save</button> : null}{ownCopies.some(copy => copy.recipe.key === detail.recipe.key) ? <button onClick={() => { if (window.confirm("Remove this recipe copy from this device? The online recipe and inventory counts stay unchanged.")) void removeRecipe(detail.actor.id, detail.recipe.key).then(async () => { setCopies(await recipeCopies(detail.actor.id)); setSaveStatus("Offline copy removed"); if (!online) setPack(null); }).catch(e => setError((e as Error).message)); }}>Remove device copy</button> : null}</div>

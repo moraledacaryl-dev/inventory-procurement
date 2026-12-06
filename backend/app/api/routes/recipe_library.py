@@ -7,8 +7,10 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import require_permission
@@ -16,6 +18,9 @@ from app.core.roles import has_permission
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.inventory import Item, UnitOfMeasure
+from app.models.audit_log import AuditLog
+from app.models.kitchen_playbook import KitchenPlaybook
+from app.services.kitchen_playbook import PlaybookEdition, payload_sha, playbook_card, playbook_rows
 from app.models.production import Recipe
 from app.models.user import User
 from app.services.material_graph_review import analyze_graph
@@ -65,8 +70,11 @@ def library(db: Session = Depends(get_db), user: User = Depends(require_permissi
     if review:
         _, report, items = references()
         rows.extend(source_card(formula, items) for formula in report['formulas'])
-    return {'actor': {'id': user.id, 'label': user.full_name}, 'rows': rows,
-            'source_review_allowed': review}
+    edition = db.get(KitchenPlaybook, 1)
+    if edition:
+        rows = playbook_rows(edition) + rows
+    return {'actor': actor_identity(user), 'rows': rows,
+            'source_review_allowed': review, 'playbook_manage_allowed': user.role == 'owner'}
 
 
 def source_pages(source):
@@ -120,9 +128,74 @@ def source_evidence(formula):
     return evidence
 
 
+def actor_identity(user):
+    return {'id': user.id, 'label': user.full_name}
+
+
+def snapshot(recipe, user, timestamp=None):
+    return {'schema_version': 1, 'actor': actor_identity(user), 'recipe': recipe,
+            'sha256': payload_sha(recipe), 'saved_at': timestamp or datetime.now(timezone.utc).isoformat()}
+
+
+@router.get('/recipe-library/playbook')
+def playbook_bundle(db: Session = Depends(get_db), user: User = Depends(require_permission('recipes.read'))):
+    edition = db.get(KitchenPlaybook, 1)
+    if not edition:
+        raise HTTPException(404, 'No kitchen playbook has been published.')
+    refs = {ref['page']: ref['jpeg'] for ref in edition.payload['references']}
+    timestamp = datetime.now(timezone.utc).isoformat()
+    return {'actor': actor_identity(user), 'edition': edition.edition,
+            'copies': [snapshot(playbook_card(row, edition.edition, refs), user, timestamp)
+                       for row in edition.payload['cards']]}
+
+
+@router.put('/recipe-library/playbook')
+async def publish_playbook(request: Request, db: Session = Depends(get_db),
+                           user: User = Depends(require_permission('users.*'))):
+    # The body is private and must never appear in validation errors or audit details.
+    buffer = bytearray()
+    async for chunk in request.stream():
+        if len(buffer) + len(chunk) > 9_000_000:
+            raise HTTPException(413, 'The private playbook package must be under 9 MB.')
+        buffer.extend(chunk)
+    try:
+        edition = PlaybookEdition.model_validate_json(buffer)
+    except ValidationError as exc:
+        first = exc.errors(include_input=False, include_context=False, include_url=False)[0]
+        # Do not echo property names or values taken from the file.
+        where = first['loc'][0] if first['loc'] and first['loc'][0] in (
+            'schema_version', 'edition', 'cards', 'references') else 'edition'
+        raise HTTPException(422, f'Invalid private playbook package in {where}. Ask for a fresh export.') from None
+    current = db.scalar(select(KitchenPlaybook).where(KitchenPlaybook.id == 1).with_for_update())
+    payload = edition.model_dump(mode='json')
+    checksum = payload_sha(payload)
+    if current and current.payload == payload:
+        return {'edition': edition.edition, 'count': len(edition.cards)}
+    if current:
+        current.edition = edition.edition
+        current.payload = payload
+    else:
+        db.add(KitchenPlaybook(id=1, edition=edition.edition, payload=payload))
+    db.add(AuditLog(actor_user_id=user.id, action='publish', entity_type='kitchen_playbook', entity_id='1',
+                    details={'edition': edition.edition, 'cards': len(edition.cards), 'sha256': checksum}))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, 'Another upload finished first. Refresh and verify the current edition.') from None
+    return {'edition': edition.edition, 'count': len(edition.cards)}
+
+
 @router.get('/recipe-library/{key}')
 def detail(key: str, db: Session = Depends(get_db), user: User = Depends(require_permission('recipes.read'))):
-    if key.startswith('source:'):
+    if key.startswith('playbook:'):
+        edition = db.get(KitchenPlaybook, 1)
+        row = next((r for r in edition.payload['cards'] if r['code'] == key[9:]), None) if edition else None
+        if row is None:
+            raise HTTPException(404, 'Cook card not found in the current edition.')
+        refs = {ref['page']: ref['jpeg'] for ref in edition.payload['references']}
+        recipe = playbook_card(row, edition.edition, refs)
+    elif key.startswith('source:'):
         if not may_review_sources(db, user):
             raise HTTPException(403, 'Draft source references require existing global recipe-review access')
         graph, report, items = references()
@@ -171,6 +244,4 @@ def detail(key: str, db: Session = Depends(get_db), user: User = Depends(require
                   'guidance': 'Read the recorded recipe notes and ingredient quantities. If the preparation method is missing, confirm it with the supervisor. Do not infer a missing method or shelf life.'}
     else:
         raise HTTPException(404, 'Recipe reference not found')
-    encoded = json.dumps(recipe, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
-    return {'schema_version': 1, 'actor': {'id': user.id, 'label': user.full_name}, 'recipe': recipe,
-            'sha256': hashlib.sha256(encoded).hexdigest(), 'saved_at': datetime.now(timezone.utc).isoformat()}
+    return snapshot(recipe, user)

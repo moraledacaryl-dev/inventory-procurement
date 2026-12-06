@@ -126,6 +126,7 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
       }
     ] };
     await page.goto(origin + "/recipes");
+    await page.getByRole("button", { name: "Offline and library settings", exact: true }).click();
     await page.getByText("Install a private playbook edition", { exact: true }).click();
     await page.getByLabel("Private playbook file").setInputFiles({
       name: "synthetic-playbook.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(edition))
@@ -136,6 +137,11 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     const search = page.getByRole("searchbox", { name: "Search recipes", exact: true });
     await search.fill(token + " hold");
     const catalogue = page.getByRole("region", { name: "Recipe catalogue" });
+    const firstRecipe = catalogue.getByRole("button", { name: new RegExp(second) });
+    // A cold reader should see a recipe, not scroll past configuration.
+    await expect(page.getByRole("button", { name: "Offline and library settings", exact: true })).toHaveAttribute("aria-expanded", "false");
+    await expect(firstRecipe).toBeInViewport();
+    expect(await firstRecipe.evaluate(e => e.getBoundingClientRect().top < innerHeight * 0.62)).toBe(true);
     await expect(catalogue.getByRole("button", { name: new RegExp(second) })).toBeVisible();
     await expect(catalogue.getByRole("button", { name: new RegExp(first) })).toHaveCount(0);
     await search.fill("no matching title");
@@ -180,6 +186,11 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true);
     await nav.getByRole("button", { name: "← All recipes" }).click();
     await page.getByRole("button", { name: new RegExp(bread) }).click();
+    const proof = page.locator("#cook-visual");
+    await expect(prep.locator("#cook-visual")).toContainText("Puffy and ready");
+    await expect(proof).toHaveCount(1);
+    await page.getByRole("button", { name: "Diagram", exact: true }).click();
+    await expect(proof).toBeFocused();
     const flour = page.getByLabel("Target total flour (g)");
     await expect(flour).toBeVisible();
     await expect(page.getByLabel("Target portions")).toHaveCount(0);

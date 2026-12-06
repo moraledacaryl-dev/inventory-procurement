@@ -23,6 +23,7 @@ export default function RecipeLibrary() {
   const [canPublish, setCanPublish] = useState(false);
   const [bookState, setBookState] = useState("");
   const [bookBusy, setBookBusy] = useState(false);
+  const [showTools, setShowTools] = useState(false);
   const [privateFile, setPrivateFile] = useState<File | null>(null);
   const [online, setOnline] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -107,7 +108,7 @@ export default function RecipeLibrary() {
   }, [pack?.recipe.key, actor?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function choose(key: string) {
-    setError(""); setSelected(key);
+    setError(""); setSelected(key); if (key) setShowTools(false);
     window.history.pushState(null, "", key ? "/recipes?recipe=" + encodeURIComponent(key) : "/recipes");
     if (!key) requestAnimationFrame(() => { search.current?.focus({ preventScroll: true }); search.current?.scrollIntoView({ block: "center", behavior: "instant" }); });
   }
@@ -155,7 +156,7 @@ export default function RecipeLibrary() {
     setBookBusy(true); setBookState("Publishing private playbook…");
     try {
       const published = await offlineApi<{ edition: string; count: number }>("/recipe-library/playbook", { method: "PUT", body: await privateFile.text() });
-      setPrivateFile(null); setStation(""); setMode("playbook");
+      setPrivateFile(null); setStation(""); setMode("playbook"); setShowTools(false);
       await load();
       setBookState(`Published ${published.count} cards • ${published.edition}. Save this edition for offline use.`);
     } catch (e) { setBookState("Playbook not published: " + (e as Error).message); }
@@ -163,48 +164,57 @@ export default function RecipeLibrary() {
   }
   const detail = pack?.recipe.key === selected && pack.actor.id === actor?.id ? pack : null;
   const focusView = selected.startsWith("playbook:");
+  const libraryView = !selected;
 
-  return <main className={styles.reader}>
+  return <main className={styles.reader + (libraryView ? " " + styles.libraryPage : "")}>
     <header className={styles.header + (detail?.recipe.cook_view ? " " + styles.compactHeader : "")}>
       <div><Link href="/counts" prefetch={false}>← Inventory &amp; counts</Link>
-        <p className={styles.eyebrow}>Hidden Oasis · Kitchen workspace</p>
-        <h1>Recipe library</h1><p className={styles.lede}>Find your station and cook from the card.</p>
+        <p className={styles.eyebrow}>Hidden Oasis · Kitchen field guide</p>
+        <h1>Recipe library</h1>
       </div>
       <div className={styles.connection}>
         <strong role="status" data-online={online}>{online ? "Connected" : "Offline · saved copies"}</strong>
-        <button onClick={() => void load()} disabled={loading}>Check connection / refresh</button>
+        <button aria-label="Check connection / refresh" onClick={() => void load()} disabled={loading}>Refresh</button>
       </div>
     </header>
     <div className={styles.accountLine}>{actor
-      ? <p>Viewing as <strong>{actor.label}</strong> <span aria-hidden="true">·</span> {ownCopies.length} recipe copies saved on this device</p>
+      ? <p>Viewing as <strong>{actor.label}</strong><span className={libraryView && bookRows.length > 0 ? "sr-only" : undefined}> · {ownCopies.length} recipe copies saved on this device</span></p>
       : <p><Link href="/login?next=%2Frecipes" prefetch={false}>Sign in</Link> while connected to open your recipes.</p>}</div>
     {error ? <p role="alert" className={styles.warning}>{error}</p> : null}
     <div className={styles.layout + (selected ? " " + styles.hasSelection : "") + (focusView ? " " + styles.focusView : "")}>
       <section className={styles.catalogue} aria-label="Recipe catalogue">
-        <div className={styles.catalogueHead}><div><p className={styles.eyebrow}>Kitchen index</p><h2>Find a recipe</h2></div>
-          {actor && !loading ? <span className={styles.resultCount} aria-live="polite">{filtered.length} {filtered.length === 1 ? "recipe" : "recipes"}</span> : null}
-        </div>
         <div className={styles.findControls}>
-          <label>Search recipes<input ref={search} type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try milk bread or A53" /></label>
+          <label>Search recipes<input ref={search} type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Name or code" /></label>
           {activeMode === "playbook" && stations.length ? <label>Station<select value={station} onChange={e => setStation(e.target.value)}><option value="">All stations</option>{stations.map(value => <option key={value}>{value}</option>)}</select></label> : null}
         </div>
         <div className={styles.filters} aria-label="Recipe categories">
           {[...(bookRows.length ? [["playbook", "Playbook (" + bookRows.length + ")"]] : []), ["approved", "Approved (" + countApproved + ")"], ["saved", "Saved on device (" + ownCopies.length + ")"], ...(countReview ? [["review", "Drafts & references (" + countReview + ")"]] : [])].map(([value, label]) =>
-            <button key={value} aria-pressed={activeMode === value} onClick={() => setMode(value)}>{label}</button>)}
+            <button key={value} aria-label={label} aria-pressed={activeMode === value} onClick={() => setMode(value)}>
+              <span className={value === "saved" || value === "review" ? styles.longTab : undefined}>{label}</span>
+              {value === "saved" || value === "review" ? <span className={styles.shortTab} aria-hidden="true">{value === "saved" ? `Saved (${ownCopies.length})` : `Drafts (${countReview})`}</span> : null}
+            </button>)}
         </div>
-        {actor && (bookRows.length > 0 || (online && canPublish && actor.id === libraryActor)) ? <section className={styles.playbookTools} aria-label="Kitchen playbook tools">
-          {bookRows.length ? <div className={styles.downloadRow}>
-            <div><strong>{online ? "Take the kitchen playbook offline" : "Cooking from saved copies"}</strong>
-              <p>{online ? `${savedBookCount} of ${bookRows.length} cards saved on this device. Save again after a new edition.` : "Showing copies on this device. Reconnect to check for updates."}</p></div>
-            {online ? <button disabled={bookBusy} onClick={() => void saveEntirePlaybook()}>Save all playbook cards offline</button> : null}
-          </div> : null}
-          {bookState ? <p role="status" className={styles.downloadStatus}>{bookState}</p> : null}
-          <div className={styles.playbookOptions}>
-            <details><summary>About offline copies</summary><p>Use the same device, browser and account. Private tabs and clearing browser data can erase copies. Reconnect to check current versions.</p></details>
-            {online && canPublish && actor.id === libraryActor ? <details><summary>Install a private playbook edition</summary><p>Upload the owner’s playbook JSON. It is not added to Git or production BOMs.</p><label>Private playbook file<input type="file" accept=".json,application/json" onChange={e => setPrivateFile(e.target.files?.[0] || null)}/></label><button disabled={!privateFile || bookBusy} onClick={() => void publishPrivateFile()}>Publish to kitchen library</button></details> : null}
+        <div className={styles.indexLine}>
+          <div className={styles.indexCount}>
+            {actor && (!loading || filtered.length > 0) ? <span className={styles.resultCount} aria-live="polite">{filtered.length} {filtered.length === 1 ? "recipe" : "recipes"}</span> : null}
+            {hasFilters && filtered.length ? <button onClick={clearFilters}>Clear filters</button> : null}
           </div>
-        </section> : null}
-        {loading ? <p role="status">Checking the recipe library…</p> : null}
+          {actor && (bookRows.length > 0 || (online && canPublish && actor.id === libraryActor)) ? <div className={styles.indexActions} aria-label="Kitchen playbook tools">
+            {bookRows.length ? <span className={styles.offlineTally}>{online ? `${savedBookCount}/${bookRows.length} saved offline` : "Saved copies only"}</span> : null}
+            {online && bookRows.length > 0 ? <button aria-label="Save all playbook cards offline" disabled={bookBusy} onClick={() => void saveEntirePlaybook()}>Save all offline</button> : null}
+            <button className={styles.moreTools} type="button" aria-expanded={showTools} aria-controls="recipe-library-tools" onClick={() => setShowTools(value => !value)}><span aria-hidden="true">···</span><span className="sr-only">Offline and library settings</span></button>
+          </div> : null}
+        </div>
+        <div id="recipe-library-tools" hidden={!showTools}>
+          {actor ? <section className={styles.playbookTools} aria-label="Offline and edition settings">
+            <div className={styles.playbookOptions}>
+              <details><summary>About offline copies</summary><p>Use the same device, browser and account. Private tabs and clearing browser data can erase copies. After a layout change or a new edition, reopen online and save the playbook again.</p></details>
+              {online && canPublish && actor.id === libraryActor ? <details><summary>Install a private playbook edition</summary><p>Upload the owner’s playbook JSON. It is not added to Git or production BOMs.</p><label>Private playbook file<input type="file" accept=".json,application/json" onChange={e => setPrivateFile(e.target.files?.[0] || null)}/></label><button disabled={!privateFile || bookBusy} onClick={() => void publishPrivateFile()}>Publish to kitchen library</button></details> : null}
+            </div>
+          </section> : null}
+        </div>
+        {bookState ? <p role="status" className={styles.downloadStatus}>{bookState}</p> : null}
+        {loading ? <p role="status" className={filtered.length ? "sr-only" : undefined}>Checking the recipe library…</p> : null}
         {!filtered.length && !loading ? <div className={styles.emptyResults}>
           <h3>{hasFilters ? "No matches in this view" : activeMode === "saved" ? "No recipes saved yet" : activeMode === "approved" ? "No approved recipes yet" : "No recipe references here"}</h3>
           <p>{hasFilters ? (otherMatches ? "Try a different recipe category or station." : "Check the spelling or try a shorter search.") : activeMode === "saved" ? "Open a recipe online to save it automatically, or save the whole playbook." : activeMode === "approved" ? "Only released recipes appear here. Check the playbook for clearly marked kitchen trials." : "Try another recipe category."}</p>
@@ -216,7 +226,8 @@ export default function RecipeLibrary() {
             <span className={styles.cardMeta}>{row.code}{row.kind === "recipe" ? " · version " + row.version : row.kind === "playbook" && row.station ? " · " + row.station : row.kind === "source" ? " · Source reference" : ""}</span>
             <strong>{row.name}</strong>
             <span className={styles.cardBottom}><span className={styles.statusBadge} data-tone={statusTone(label, row.kind === "recipe" && row.status === "approved")}>{label}</span>
-              {savedKeys.has(row.key) ? <small>Saved on this device</small> : null}</span>
+              {savedKeys.has(row.key) && activeMode !== "saved" && (activeMode !== "playbook" || savedBookCount !== bookRows.length) ? <small>Saved on this device</small> : null}</span>
+            <span className={styles.indexArrow} aria-hidden="true">→</span>
           </button></li>;
         })}</ul>
       </section>

@@ -304,3 +304,8 @@
   .indexActions{gap:0 3px}
   .offlineTally{font-size:11px}
 }
+.shortTab{display:none}
+@media(max-width:540px){
+  .libraryPage .longTab{display:none}
+  .libraryPage .shortTab{display:inline}
+}

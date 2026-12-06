@@ -178,7 +178,7 @@ export default function RecipeLibrary() {
       </div>
     </header>
     <div className={styles.accountLine}>{actor
-      ? <p>Viewing as <strong>{actor.label}</strong> <span aria-hidden="true">·</span> {ownCopies.length} recipe copies saved on this device</p>
+      ? <p>Viewing as <strong>{actor.label}</strong><span className={libraryView && bookRows.length > 0 ? "sr-only" : undefined}> · {ownCopies.length} recipe copies saved on this device</span></p>
       : <p><Link href="/login?next=%2Frecipes" prefetch={false}>Sign in</Link> while connected to open your recipes.</p>}</div>
     {error ? <p role="alert" className={styles.warning}>{error}</p> : null}
     <div className={styles.layout + (selected ? " " + styles.hasSelection : "") + (focusView ? " " + styles.focusView : "")}>
@@ -189,7 +189,10 @@ export default function RecipeLibrary() {
         </div>
         <div className={styles.filters} aria-label="Recipe categories">
           {[...(bookRows.length ? [["playbook", "Playbook (" + bookRows.length + ")"]] : []), ["approved", "Approved (" + countApproved + ")"], ["saved", "Saved on device (" + ownCopies.length + ")"], ...(countReview ? [["review", "Drafts & references (" + countReview + ")"]] : [])].map(([value, label]) =>
-            <button key={value} aria-pressed={activeMode === value} onClick={() => setMode(value)}>{label}</button>)}
+            <button key={value} aria-label={label} aria-pressed={activeMode === value} onClick={() => setMode(value)}>
+              <span className={value === "saved" || value === "review" ? styles.longTab : undefined}>{label}</span>
+              {value === "saved" || value === "review" ? <span className={styles.shortTab} aria-hidden="true">{value === "saved" ? `Saved (${ownCopies.length})` : `Drafts (${countReview})`}</span> : null}
+            </button>)}
         </div>
         <div className={styles.indexLine}>
           <div className={styles.indexCount}>
@@ -224,7 +227,7 @@ export default function RecipeLibrary() {
             <strong>{row.name}</strong>
             <span className={styles.cardBottom}><span className={styles.statusBadge} data-tone={statusTone(label, row.kind === "recipe" && row.status === "approved")}>{label}</span>
               {savedKeys.has(row.key) && activeMode !== "saved" && (activeMode !== "playbook" || savedBookCount !== bookRows.length) ? <small>Saved on this device</small> : null}</span>
-            <span className={styles.indexArrow} aria-hidden="true">↗</span>
+            <span className={styles.indexArrow} aria-hidden="true">→</span>
           </button></li>;
         })}</ul>
       </section>

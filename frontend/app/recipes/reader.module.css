@@ -60,3 +60,10 @@
 .stage .stepNumber{color:var(--phase-ink)}
 @media(max-width:470px){.cookJump button{font-size:12px}}
 @media print{.stageIndex{display:none}}
+
+.portionScale{padding:12px;background:#e8f5ef;border:1px solid #beddd0;margin-bottom:13px;border-radius:10px}
+.portionScale label{color:#174f3d;font-weight:750;font-size:16px;margin-bottom:7px}
+.portionScale>div{display:flex;gap:8px}
+.portionScale input{max-width:150px;font-size:17px}
+.portionScale p,.scaleHint{font-size:13px;color:#405c51;margin:7px 0 3px}
+.measurements dd small{display:block;color:#705216;font-size:12px}

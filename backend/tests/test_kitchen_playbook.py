@@ -77,3 +77,21 @@ def test_invalid_edition_does_not_replace_current_edition(client):
     payload["cards"] = [payload["cards"][1]]
     assert client.put(LIBRARY + "/playbook", json=payload, headers=SESSION).status_code == 200
     assert client.get(LIBRARY + "/playbook:X01").status_code == 404
+
+
+def test_portion_bases_match_ingredients():
+    import pytest
+    from pydantic import ValidationError
+    from app.services.kitchen_playbook import PlaybookEdition, playbook_card
+
+    data = fixture()
+    data["cards"][0]["portion_bases"] = [2]
+    record = PlaybookEdition.model_validate(data).model_dump(mode="json")
+    assert playbook_card(record["cards"][0], "Test", {})["cook_view"]["portion_bases"] == [2]
+    assert "portion_bases" not in playbook_card(record["cards"][1], "Test", {})["cook_view"]
+    data["cards"][0]["portion_bases"] = [2, 1]
+    with pytest.raises(ValidationError):
+        PlaybookEdition.model_validate(data)
+    data["cards"][0]["portion_bases"] = [0]
+    with pytest.raises(ValidationError):
+        PlaybookEdition.model_validate(data)

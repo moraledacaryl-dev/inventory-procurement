@@ -28,6 +28,7 @@ class CookCard(Strict):
     label: Text
     intro: Text
     ingredients: list[Group] = Field(max_length=18)
+    portion_bases: list[Annotated[int, Field(ge=1, le=120)] | None] | None = Field(default=None, max_length=18)
     setup: list[Section] = Field(max_length=15)
     method: list[Section] = Field(min_length=1, max_length=18)
     note: Text
@@ -35,6 +36,12 @@ class CookCard(Strict):
     related: Code | None = None
     visual: Literal["proof", "waterbath", "lava", "split"] | None = None
     pages: list[int] = Field(max_length=14)
+
+    @model_validator(mode="after")
+    def portion_bases_match_groups(self):
+        if self.portion_bases is not None and len(self.portion_bases) != len(self.ingredients):
+            raise ValueError("Portion bases must align with ingredient groups.")
+        return self
 
 
 class PlaybookEdition(Strict):
@@ -83,6 +90,8 @@ def playbook_card(row, edition, refs):
             "text": "", "image": "data:image/jpeg;base64," + jpeg,
         })
     view = {k: row[k] for k in ("intro", "ingredients", "setup", "method", "note", "flow", "related", "visual")}
+    if row.get("portion_bases") is not None:
+        view["portion_bases"] = row["portion_bases"]
     return {
         **card_summary(row, edition), "cook_view": view, "source": "Private kitchen playbook",
         "notes": row["note"], "release_blockers": [], "source_evidence": images,

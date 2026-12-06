@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { RecipePack, CookView } from "../../lib/offlineRecipes";
+import { scaleIngredient } from "../../lib/portionScale";
 import styles from "./reader.module.css";
 
 const illustrations = {
@@ -53,6 +54,35 @@ function methodStage(label: string): Stage {
   return stages.find(stage => sourceHeadings[stage.key].includes(normalized))?.key ?? "review";
 }
 
+function IngredientScale({ cook }: { cook: CookView }) {
+  const [value, setValue] = useState("");
+  const id = useId();
+  const target = /^\d{1,3}$/.test(value) && Number(value) >= 1 && Number(value) <= 120 ? Number(value) : null;
+  const bases = cook.portion_bases ?? [];
+  const scalable = bases.some(base => base !== null);
+  if (!cook.ingredients.length) return null;
+  return <>
+    {scalable ? <div className={styles.portionScale}>
+      <label htmlFor={id}>Target portions</label>
+      <div><input id={id} type="number" min={1} max={120} step={1} value={value} placeholder="Original" onChange={e => setValue(e.target.value)} aria-describedby={id + "-help"} aria-invalid={value !== "" && target === null} />
+        <button type="button" onClick={() => setValue("")} disabled={!value}>Reset</button></div>
+      <p id={id + "-help"}>{value !== "" && target === null ? "Enter a whole number from 1 to 120." : "Ingredient totals only. Cook in normal batches; timings and temperatures stay the same."}</p>
+      <p role="status" className="sr-only">{target ? `Quantities calculated for ${target} portions for marked sections.` : "Showing original quantities."}</p>
+    </div> : <p className={styles.scaleHint}>Original quantities only. This card has no confirmed portion count for its ingredient groups.</p>}
+    {cook.ingredients.map(([group, rows], n) => {
+      const base = bases[n];
+      return <div key={n}><h4>{group}</h4>
+        {scalable ? <p className={styles.scaleHint}>{base ? (target ? `For ${target} portions · source: ${base}` : `Source: ${base} ${base === 1 ? "portion" : "portions"}`) : "Original batch · not scaled"}</p> : null}
+        <dl className={styles.measurements}>{rows.map(([name, amount], i) => {
+          const needsScale = target !== null && !!base && target !== base;
+          const scaled = needsScale ? scaleIngredient(amount, target / base) : null;
+          return <div key={i}><dt>{name}</dt><dd>{scaled ?? amount}{needsScale && scaled === null ? <small>Original · check</small> : null}</dd></div>;
+        })}</dl>
+      </div>;
+    })}
+  </>;
+}
+
 export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: string) => void }) {
   const cook = pack.recipe.cook_view!;
   const [checked, setChecked] = useState<Set<number>>(new Set());
@@ -89,7 +119,7 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
     {cook.flow.length ? <ol className={styles.flow} aria-label="Cooking sequence">{cook.flow.map((step,index) => <li key={index}><b>{String(index+1).padStart(2,"0")}</b>{step}</li>)}</ol> : null}
     <div className={styles.cookGrid}>
       <section id="cook-ingredients" className={styles.cookPanel}><h3 tabIndex={-1}>Ingredients &amp; portions</h3>
-        {cook.ingredients.map(([group, rows], n) => <div key={n}><h4>{group}</h4><dl className={styles.measurements}>{rows.map(([name, amount], i) => <div key={i}><dt>{name}</dt><dd>{amount}</dd></div>)}</dl></div>)}
+        <IngredientScale key={pack.recipe.key + pack.sha256} cook={cook} />
         {cook.setup.map(([label, rows], n) => <div key={n}><h4>{label}</h4><ul>{rows.map((line,i) => <li key={i}><Highlight text={line}/></li>)}</ul></div>)}
         {!cook.ingredients.length && !cook.setup.length ? <p>Exact weights are not recorded on this card. Check the batch source or the listed hold before preparation.</p> : null}
         {cook.related ? <button onClick={() => choose("playbook:" + cook.related)}>Open shared prep · {cook.related}</button> : null}

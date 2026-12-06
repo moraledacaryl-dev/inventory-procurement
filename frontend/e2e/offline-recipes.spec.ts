@@ -112,7 +112,7 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     await login(page, email!, password!, origin);
     const token = randomUUID().slice(0, 6);
     const common = { station: "Synthetic wok", intro: "Synthetic portions for browser QA.",
-      ingredients: [["One demo batch", [["Test item", "25 g"]]]], setup: [], note: "Synthetic reference only.",
+      ingredients: [["One demo batch", [["Test item", "25 g"], ["Test split", "5 / 10 g"], ["Test range", "2–3 g"], ["Test unmeasured", "to taste"]]], ["Other batch", [["Unscaled stock", "80 ml"]]]], portion_bases: [2, null], setup: [], note: "Synthetic reference only.",
       method: [["Service", ["Use the test step for 2 min."]], ["Batch prep", ["Weigh the ingredient."]], ["Storage", ["Label the covered container."]]], flow: ["CHECK"], related: null, visual: null, pages: [] };
     const first = "Synthetic meal " + token, second = "Synthetic hold " + token;
     const edition = { schema_version: 1, edition: "Browser test " + token, references: [], cards: [
@@ -136,6 +136,14 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     await expect(page.getByRole("heading", { name: second, exact: true })).toBeVisible();
     await expect(page.getByText("Ganache placement", { exact: true })).toBeVisible();
     await expect(page.getByText("HOLD • SYNTHETIC", { exact: true }).last()).toBeVisible();
+    await page.getByLabel("Target portions").fill("6");
+    await expect(page.getByText("75 g", { exact: true })).toBeVisible();
+    await expect(page.getByText("15 / 30 g", { exact: true })).toBeVisible();
+    await expect(page.getByText("6–9 g", { exact: true })).toBeVisible();
+    await expect(page.getByText("80 ml", { exact: true })).toBeVisible();
+    await expect(page.getByText("Original · check", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    await expect(page.getByText("25 g", { exact: true })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Jump within recipe" });
     await nav.getByRole("button", { name: "Prep", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Prep", exact: true })).toBeFocused();

@@ -1,0 +1,73 @@
+/* Only a loaded count detail has its own compact page heading. */
+:global(.main-area):has(.detail) > :global(.page-heading-bar) { display:none; }
+:global(.main-area):has(.detail) > :global(.page-content) { padding-block-start:clamp(.65rem,2vw,1.15rem); }
+.detail { min-width:0; }
+.header { display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:.25rem 1.25rem; margin-bottom:.7rem; }
+.header p { margin:.2rem 0 0; color:var(--ink); font-size:.85rem; line-height:1.35; overflow-wrap:anywhere; }
+.header .meta { color:var(--muted); font-size:.78rem; }
+.title { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .6rem; }
+.title h1 { margin:0; font-size:clamp(1.38rem,3vw,1.8rem); line-height:1.12; overflow-wrap:anywhere; color:var(--ink); }
+.back, .headerActions a { min-height:44px; display:inline-flex; align-items:center; font-weight:700; font-size:.84rem; }
+.back { min-height:36px; }
+.headerActions { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem .8rem; }
+.worksheet { min-width:0; overflow:visible; }
+.worksheetHead { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.35rem .9rem; }
+.worksheetHead h2, .submit h3, .guidance h2 { margin:0; }
+.progress { min-width:min(13.5rem,100%); max-width:100%; }
+.progress label { display:flex; justify-content:space-between; gap:.65rem; color:var(--ink); font-size:.8rem; line-height:1.35; }
+.progress label span { color:var(--muted); font-weight:600; }
+.progress progress { display:block; margin-top:3px; width:100%; height:6px; accent-color:var(--brand); }
+.search { margin:.55rem 0 .35rem; max-width:min(34rem,100%); font-size:.88rem; font-weight:700; gap:.22rem; }
+.search input { width:100%; min-height:44px; font-size:16px; }
+.hint, .empty { margin:.2rem 0 .55rem; color:var(--muted); font-size:.8rem; }
+.hint a { white-space:nowrap; }
+.worksheet :is(input,button,select,summary,a) { scroll-margin-block:5.5rem; }
+.saveBar { position:sticky; z-index:6; bottom:0; display:flex; justify-content:space-between; align-items:center; gap:.55rem 1rem; margin-top:.45rem; padding:.5rem .7rem max(.5rem,env(safe-area-inset-bottom)); border:1px solid var(--line); border-radius:.7rem; background:var(--surface,#fff); box-shadow:0 -4px 18px #13283c14; }
+.saveBar[data-dirty="true"] { border-color:#8ab1a5; }
+.saveBar button, .submit button { min-height:44px; flex:none; }
+.saveCopy { min-width:0; display:grid; gap:.25rem; color:var(--ink); font-size:.81rem; line-height:1.3; overflow-wrap:anywhere; }
+.saveCopy span { color:var(--danger,#a01e32); }
+.submit { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.55rem 1rem; margin-top:.85rem; padding-top:.8rem; border-top:1px solid var(--line); }
+.submit h3, .guidance h2 { font-size:.97rem; }
+.submit p, .guidance p { color:var(--muted); font-size:.81rem; margin:.2rem 0 0; }
+.guidance { scroll-margin-block-start:5.25rem; }
+@media(max-width:900px) { .header { align-items:center; } .worksheet { padding:clamp(.6rem,2vw,1rem); } }
+@media(max-width:520px) { .headerActions a { min-height:40px; } .progress { width:100%; } .saveBar { gap:.4rem; padding-inline:.45rem; } .saveBar button { font-size:.8rem; } }
+@media(max-height:500px) { .saveBar { padding-block-start:.2rem; padding-block-end:max(.2rem,env(safe-area-inset-bottom)); } }
+@media print { .saveBar { position:static; box-shadow:none; } }
+/* In a count, the number and the Save button have priority over status typography. */
+.progress label strong, .saveCopy strong {font-size:inherit;letter-spacing:normal;}
+.hint a {text-decoration:underline;text-underline-offset:.15em;}
+@media(min-width:600px) and (max-width:900px) {
+  .worksheet[data-compact="true"] :global(.count-table-wrap) table {display:block;width:100%;}
+  .worksheet[data-compact="true"] :global(.count-table-wrap) thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+  .worksheet[data-compact="true"] :global(.count-table-wrap) tbody {display:grid;gap:.55rem;}
+  .worksheet[data-compact="true"] :global(.count-table-wrap) tbody tr {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:start;gap:.2rem .85rem;padding:.75rem .9rem;border:1px solid var(--line);border-radius:.75rem;}
+  .worksheet[data-compact="true"] :global(.count-table-wrap) tbody td {display:block;min-width:0;padding:.15rem 0;border:0;}
+  .worksheet[data-compact="true"] :global(.count-table-wrap) tbody td::before {display:none;}
+  .worksheet[data-compact="true"] :global(.count-table-wrap) tbody td[data-label="Note"] {grid-column:1/-1;}
+  .worksheet[data-compact="true"] :global(.count-table-wrap) tbody td[data-label="Note"] input {min-width:0;min-height:44px;font-size:16px;}
+  .worksheet[data-compact="true"] :global(.count-table-wrap) tbody td[data-label="Your count"] :global(.count-direct-input) {max-width:none;}
+}
+
+/* Secondary actions stay within reach without competing with the count field. */
+.entryNav {display:flex;align-items:center;gap:.4rem;}
+.entryNav :global(.count-direct-input) {flex:1;min-width:0;}
+.nextItem, .noteToggle {display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line-strong);border-radius:.55rem;color:var(--ink);background:var(--surface,#fff);cursor:pointer;}
+.nextItem {flex:0 0 44px;width:44px;}
+.nextItem:hover, .noteToggle:hover {background:var(--brand-soft);}
+.noteToggle {padding:0 .7rem;font-size:.82rem;font-weight:650;}
+.noteArea {min-width:0;display:grid;justify-items:start;gap:.35rem;}
+.noteArea > div {width:100%;}
+.noteArea input {max-width:100%;}
+@media(min-width:600px) and (max-width:900px) {
+ .worksheet[data-compact="true"] .noteToggle {min-height:44px;border-color:transparent;background:transparent;padding-inline:0;}
+ .worksheet[data-compact="true"] .noteToggle:hover {text-decoration:underline;}
+}
+@media(min-width:600px) and (max-width:900px) {
+ .worksheet[data-compact="true"] :global(.count-table-wrap) tbody tr:has(.noteToggle[aria-expanded="false"]) td[data-label="Item"] {grid-column:1;grid-row:1;}
+ .worksheet[data-compact="true"] :global(.count-table-wrap) tbody tr:has(.noteToggle[aria-expanded="false"]) td[data-label="Your count"] {grid-column:2;grid-row:1/3;}
+ .worksheet[data-compact="true"] :global(.count-table-wrap) tbody tr:has(.noteToggle[aria-expanded="false"]) td[data-label="Note"] {grid-column:1;grid-row:2;}
+}@media(min-width:600px) and (max-width:1200px) {
+ .worksheet[data-compact="true"] :global(.count-item-identity) {font-size:.96rem;line-height:1.36;}
+}

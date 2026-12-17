@@ -49,3 +49,25 @@
   .worksheet[data-compact="true"] :global(.count-table-wrap) tbody td[data-label="Note"] input {min-width:0;min-height:44px;font-size:16px;}
   .worksheet[data-compact="true"] :global(.count-table-wrap) tbody td[data-label="Your count"] :global(.count-direct-input) {max-width:none;}
 }
+
+/* Secondary actions stay within reach without competing with the count field. */
+.entryNav {display:flex;align-items:center;gap:.4rem;}
+.entryNav :global(.count-direct-input) {flex:1;min-width:0;}
+.nextItem, .noteToggle {display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line-strong);border-radius:.55rem;color:var(--ink);background:var(--surface,#fff);cursor:pointer;}
+.nextItem {flex:0 0 44px;width:44px;}
+.nextItem:hover, .noteToggle:hover {background:var(--brand-soft);}
+.noteToggle {padding:0 .7rem;font-size:.82rem;font-weight:650;}
+.noteArea {min-width:0;display:grid;justify-items:start;gap:.35rem;}
+.noteArea > div {width:100%;}
+.noteArea input {max-width:100%;}
+@media(min-width:600px) and (max-width:900px) {
+ .worksheet[data-compact="true"] .noteToggle {min-height:44px;border-color:transparent;background:transparent;padding-inline:0;}
+ .worksheet[data-compact="true"] .noteToggle:hover {text-decoration:underline;}
+}
+@media(min-width:600px) and (max-width:900px) {
+ .worksheet[data-compact="true"] :global(.count-table-wrap) tbody tr:has(.noteToggle[aria-expanded="false"]) td[data-label="Item"] {grid-column:1;grid-row:1;}
+ .worksheet[data-compact="true"] :global(.count-table-wrap) tbody tr:has(.noteToggle[aria-expanded="false"]) td[data-label="Your count"] {grid-column:2;grid-row:1/3;}
+ .worksheet[data-compact="true"] :global(.count-table-wrap) tbody tr:has(.noteToggle[aria-expanded="false"]) td[data-label="Note"] {grid-column:1;grid-row:2;}
+}@media(min-width:600px) and (max-width:1200px) {
+ .worksheet[data-compact="true"] :global(.count-item-identity) {font-size:.96rem;line-height:1.36;}
+}

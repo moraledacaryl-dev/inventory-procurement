@@ -5,7 +5,7 @@ test.use({ video: "off" });
 type Measurement = { profile_id: string; gross_g: string };
 type Sealed = { profile_id: string; quantity: number };
 type MeasurementBody = { package_measurements?: Measurement[]; sealed_packages?: Sealed[]; direct_quantity?: string };
-type Entry = MeasurementBody & { item_id: string; counted_quantity?: string|null };
+type Entry = MeasurementBody & { item_id: string; counted_quantity?: string|null; note?: string|null };
 type CapturedBody = { lines?: Entry[] } & MeasurementBody;
 
 test("counter opens a blind count, enters pieces, sets up two weigh methods, and reuses setup", async ({ page, context, baseURL }, info) => {
@@ -15,6 +15,7 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   const counts = "/counts/synthetic-01";
   const location = { id: "fixture-location", code: "F01", name: "Synthetic counting shelf", is_active: true };
   const quantities = new Map<string,string>();
+  const notes = new Map<string,string>();
   const profiles = new Map<string, Record<string,unknown>[]>();
   const writes: { path: string; body: CapturedBody | "unexpected" }[] = [];
   const progress = () => ({ total_lines:3, counted_lines:quantities.size, remaining_lines:3-quantities.size,
@@ -25,9 +26,9 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
     created_by_user_id:"counter1", approved_by_user_id:null, approved_at:null, created_at:"2026-12-01T08:00:00Z", posted_document_id:null };
   const fixtureRows = [["eggs","Synthetic eggs","PC"],["flour","Synthetic flour","G"],["sauce","Synthetic sauce","G"]];
   const detail = () => ({...header, progress:progress(), exceptions:[], lines:fixtureRows.map(([id,name,unit])=>
-    ({id,item_id:id,sku:id.toUpperCase(),item_name:name,base_unit_code:unit,unit_choices:[],barcodes:[],lots:[],
+    ({id,item_id:id,sku:id.toUpperCase(),item_name:name,base_unit_code:unit,unit_choices:[],barcodes:[id==="flour"?"1000102":id==="eggs"?"2000101":"2000103"],lots:[],
       system_quantity:null,snapshot_quantity:null,live_quantity:null,counted_quantity:quantities.get(id)??null,
-      variance_quantity:null,live_drift_quantity:null,note:null}))});
+      variance_quantity:null,live_drift_quantity:null,note:notes.get(id)??null}))});
   function result(item:string, body:MeasurementBody) {
     const rows=profiles.get(item)??[];
     const find=(id:string)=>rows.find(r=>r.id===id);
@@ -81,6 +82,8 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
       for(const line of body.lines) {
         const next=line.package_measurements ? result(line.item_id,line)?.counted_quantity : line.counted_quantity;
         if(next===undefined||next===null) quantities.delete(line.item_id); else quantities.set(line.item_id,String(next));
+        if(line.note === null) notes.delete(line.item_id);
+        else if (line.note !== undefined) notes.set(line.item_id,line.note);
       }
       return reply(detail());
     }
@@ -131,6 +134,17 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
       await noOverflow();
       await captureTablet("ipad-mini-count-"+label);
     }
+    // Landscape does not choose a sidebar mode for the counter.
+    const collapseNav = page.getByRole("button",{name:"Collapse navigation",exact:true});
+    const expandNav = page.getByRole("button",{name:"Expand navigation",exact:true});
+    await expect(collapseNav).toBeVisible();
+    await collapseNav.click();
+    await expect(expandNav).toBeVisible();
+    await page.setViewportSize({width:744,height:1133});
+    await page.setViewportSize({width:1133,height:744});
+    await expect(expandNav).toBeVisible();
+    await expandNav.click();
+    await expect(collapseNav).toBeVisible();
     await page.setViewportSize({width:744,height:1133});
   }
   await expect(saveCounts).toBeDisabled();
@@ -138,7 +152,45 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   await page.getByRole("button",{name:"Save my counts",exact:true}).click();
   await expect(page.getByText("Count progress saved",{exact:true})).toBeVisible();
   await expect(quantity("eggs")).toHaveValue("0");
-  await quantity("eggs").fill("6"); await weigh("flour").click();
+  // Enter advances through actual visible rows without saving or submitting.
+  const search = page.getByLabel("Find an item, SKU or barcode",{exact:true});
+  const submitCount = page.getByRole("button",{name:"Submit saved count",exact:true});
+  const writesBeforeKeyboard = writes.length;
+  await quantity("eggs").fill("6");
+  await expect(quantity("eggs")).toHaveAttribute("enterkeyhint","next");
+  await quantity("eggs").press("Enter");
+  await expect(quantity("flour")).toBeFocused();
+  await row("flour").getByRole("button",{name:"Next item",exact:true}).click();
+  await expect(quantity("sauce")).toBeFocused();
+  await search.fill("20001");
+  await expect(quantity("flour")).toHaveCount(0);
+  await expect(quantity("sauce")).toHaveAttribute("enterkeyhint","done");
+  await quantity("eggs").press("Enter");
+  await expect(quantity("sauce")).toBeFocused();
+  await quantity("sauce").press("Enter");
+  await expect(quantity("sauce")).toBeFocused();
+  expect(writes).toHaveLength(writesBeforeKeyboard);
+  await expect(submitCount).toBeDisabled();
+  await search.clear();
+
+  // Hiding a note is a display choice; it does not clear the draft.
+  const note = page.getByLabel("Note for Synthetic eggs",{exact:true});
+  const noteToggle = (name:string)=>row("eggs").getByRole("button",{name,exact:true});
+  await expect(note).toBeHidden();
+  await expect(noteToggle("Add note")).toHaveAttribute("aria-expanded","false");
+  await noteToggle("Add note").click();
+  await expect(noteToggle("Hide note")).toHaveAttribute("aria-expanded","true");
+  await note.fill("Checked second shelf");
+  await noteToggle("Hide note").click();
+  await expect(note).toBeHidden();
+  await expect(noteToggle("Show note")).toHaveAttribute("aria-expanded","false");
+  await noteToggle("Show note").click();
+  await expect(note).toHaveValue("Checked second shelf");
+  await expect(noteToggle("Hide note")).toHaveAttribute("aria-expanded","true");
+  await expect(page.getByLabel("Note for Synthetic flour",{exact:true})).toBeHidden();
+  await noteToggle("Hide note").click();
+  expect(writes).toHaveLength(writesBeforeKeyboard);
+  await weigh("flour").click();
   let panel=page.getByRole("region",{name:"Count packs or containers for Synthetic flour"});
   await panel.getByRole("button",{name:"Set up a package",exact:true}).click();
   await panel.getByLabel("Package name",{exact:true}).fill("Flour bag 1 kg");
@@ -180,7 +232,7 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   await expect(page.getByText("Count progress saved",{exact:true})).toBeVisible();
   const entries=writes.flatMap(w=>w.path.endsWith("/entries") && w.body!=="unexpected" ? w.body.lines??[] : []).filter(line=>line.counted_quantity!=="0");
   expect(entries).toEqual(expect.arrayContaining([
-    expect.objectContaining({item_id:"eggs",counted_quantity:"6"}),
+    expect.objectContaining({item_id:"eggs",counted_quantity:"6",note:"Checked second shelf"}),
     expect.objectContaining({item_id:"flour",package_measurements:[{profile_id:"flour-profile",gross_g:"310"}],sealed_packages:[{profile_id:"flour-profile",quantity:1}]}),
     expect.objectContaining({item_id:"sauce",package_measurements:[{profile_id:"sauce-profile",gross_g:"425"}]}),
   ]));
@@ -190,6 +242,10 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   await expect(quantity("eggs")).toHaveValue("6");
   await expect(quantity("flour")).toHaveValue("1250");
   await expect(quantity("sauce")).toHaveValue("300");
+  await expect(note).toBeVisible();
+  await expect(note).toHaveValue("Checked second shelf");
+  await expect(noteToggle("Hide note")).toHaveAttribute("aria-expanded","true");
+  await expect(page.getByLabel("Note for Synthetic flour",{exact:true})).toBeHidden();
   await weigh("flour").click();
   panel=page.getByRole("region",{name:"Count packs or containers for Synthetic flour"});
   await panel.getByLabel(/^Choose a matching setup/).selectOption("flour-profile");

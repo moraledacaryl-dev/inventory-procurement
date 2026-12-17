@@ -6,3 +6,9 @@
 .page-content .card.ingredient-count-checklist p { font-size: .875rem; line-height: 1.5; }
 .page-content .card.ingredient-count-checklist > p:not(.field-error),
 .page-content .card.ingredient-count-checklist form > p:not(.field-error) { color: #475569; }
+
+/* The direct field remains the primary action, even with no saved setup. */
+.count-direct-input{position:relative;min-width:0;max-width:16rem}
+.count-direct-input .count-input{padding-right:3.4rem;min-width:0;min-height:44px;font-size:16px;border-radius:9px;font-variant-numeric:tabular-nums}
+.count-direct-input span{position:absolute;top:50%;right:.7rem;transform:translateY(-50%);font-weight:750;color:#37605c;pointer-events:none}
+.count-calculated-label{display:block;font-size:.75rem;color:#225f50;padding-top:.3rem}

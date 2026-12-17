@@ -14,11 +14,15 @@ from app.db.session import get_db
 from app.models.inventory import CountException, CountLine, CountSession, Item, Location, StockBalance, UnitOfMeasure
 from app.models.inventory_operations import InventoryLot, LotBalance, ItemBarcode
 from app.models.user import User
+from app.models.count_packages import CountPackageProfile
 from app.services.controls import add_audit, add_notification
 from app.services.inventory import InventoryError, assert_count_snapshot_current, count_requires_approval, post_document
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids
 from app.services.count_entry import checked_quantity, count_unit_choices, entered_by
 from app.services.count_checklist import ingredient_checklist, verify_checklist_reference
+from app.services.count_packages import (
+    PackageInputs, PackagePreview, PackageProfileCreate, package_total, profile_payload, valid_package_base,
+)
 
 router = APIRouter(prefix="/counts", tags=["guided-counts"])
 
@@ -28,7 +32,7 @@ class CountComponent(BaseModel):
     quantity: Decimal = Field(ge=0)
 
 
-class CountEntryUpdate(BaseModel):
+class CountEntryUpdate(PackageInputs):
     item_id: str
     counted_quantity: Decimal | None = Field(default=None, ge=0)
     components: list[CountComponent] | None = Field(default=None, min_length=1, max_length=20)
@@ -318,6 +322,92 @@ def offline_count_pack(count_id: str, db: Session = Depends(get_db), user: User 
             "catalogue": ingredient_checklist(), "prepared_at": datetime.now(timezone.utc).isoformat()}
 
 
+def require_package_location(db: Session, user: User, location_id: str):
+    require_scoped_locations(db, user, {location_id})
+    assigned = visible_location_ids(db, user)
+    if user.role == "counter" and (assigned is None or location_id not in assigned):
+        fail(403, "A counter must be assigned to this count location to use package profiles")
+
+
+def package_context(db: Session, count_id: str, item_id: str, user: User, *, lock: bool = False):
+    session = session_row(db, count_id, lock=lock)
+    if session is None:
+        fail(404, "Count session not found")
+    require_package_location(db, user, session.location_id)
+    if session.status != "open":
+        fail(409, "Only open count sessions can use package profiles")
+    if not any(line.item_id == item_id for line in session.lines):
+        fail(404, "Item is not part of this count")
+    item = db.get(Item, item_id)
+    unit = db.get(UnitOfMeasure, item.base_unit_id)
+    try:
+        valid_package_base(unit)
+    except ValueError as exc:
+        fail(422, str(exc))
+    return session, unit
+
+
+@router.get("/{count_id}/items/{item_id}/package-profiles")
+def get_count_package_profiles(count_id: str, item_id: str, db: Session = Depends(get_db),
+                               user: User = Depends(require_permission("counts.create"))):
+    session, _ = package_context(db, count_id, item_id, user)
+    return [profile_payload(row) for row in db.scalars(select(CountPackageProfile).where(
+        CountPackageProfile.item_id == item_id, CountPackageProfile.location_id == session.location_id,
+    ).order_by(CountPackageProfile.label_key))]
+
+
+@router.post("/{count_id}/items/{item_id}/package-profiles")
+def create_count_package_profile(count_id: str, item_id: str, payload: PackageProfileCreate,
+                                 db: Session = Depends(get_db), user: User = Depends(require_permission("counts.create"))):
+    session, _ = package_context(db, count_id, item_id, user, lock=True)
+    label_key = payload.package_label.casefold()
+    query = select(CountPackageProfile).where(
+        CountPackageProfile.item_id == item_id, CountPackageProfile.location_id == session.location_id,
+        CountPackageProfile.label_key == label_key,
+    )
+    values = payload.model_dump(exclude={"package_label"})
+
+    def verify_existing(row):
+        if any(getattr(row, name) != value for name, value in values.items()):
+            fail(409, "This package label already has different measurements. Use the saved profile or contact a supervisor.")
+        return profile_payload(row)
+
+    existing = db.scalar(query)
+    if existing is not None:
+        return verify_existing(existing)
+
+    row = CountPackageProfile(
+        item_id=item_id, location_id=session.location_id, package_label=payload.package_label, label_key=label_key,
+        source_count_id=session.id, created_by_user_id=user.id, **values,
+    )
+    try:
+        db.add(row)
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        package_context(db, count_id, item_id, user)
+        existing = db.scalar(query)
+        if existing is None:
+            raise
+        return verify_existing(existing)
+    add_audit(db, actor_user_id=user.id, action="count.package_profile_created", entity_type="count_session",
+              entity_id=session.id, details={"profile": profile_payload(row), "item_id": item_id,
+                                             "location_id": session.location_id})
+    db.commit()
+    return profile_payload(row)
+
+
+@router.post("/{count_id}/items/{item_id}/package-preview")
+def preview_count_package(count_id: str, item_id: str, payload: PackagePreview, db: Session = Depends(get_db),
+                          user: User = Depends(require_permission("counts.create"))):
+    session, unit = package_context(db, count_id, item_id, user)
+    try:
+        total, net_weight, _ = package_total(db, payload, item_id=item_id, location_id=session.location_id, unit=unit)
+    except ValueError as exc:
+        fail(422, str(exc))
+    return {"counted_quantity": str(total), "base_unit_code": unit.code, "net_weight_g": str(net_weight)}
+
+
 @router.put("/{count_id}/entries")
 def save_count_entries(count_id: str, payload: CountEntriesUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.create"))):
     session = session_row(db, count_id, lock=True)
@@ -330,6 +420,7 @@ def save_count_entries(count_id: str, payload: CountEntriesUpdate, db: Session =
     unknown = [line.item_id for line in payload.lines if line.item_id not in by_item]
     if unknown:
         fail(422, "One or more items do not belong to this count session")
+    package_audit = []
     for entry in payload.lines:
         row = by_item[entry.item_id]
         if "previous_quantity" in entry.model_fields_set and (
@@ -339,6 +430,21 @@ def save_count_entries(count_id: str, payload: CountEntriesUpdate, db: Session =
         item = db.get(Item, entry.item_id)
         unit = db.get(UnitOfMeasure, item.base_unit_id)
         quantity = entry.counted_quantity
+        if entry.has_package_counts:
+            if quantity is not None or entry.components is not None:
+                fail(422, "Supply package measurements with an optional direct base amount, not another total")
+            require_package_location(db, user, session.location_id)
+            try:
+                quantity, _net_weight, evidence = package_total(
+                    db, entry, item_id=item.id, location_id=session.location_id, unit=unit
+                )
+            except ValueError as exc:
+                fail(422, str(exc))
+            package_audit.append({"item_id": item.id, "base_unit_code": unit.code,
+                                  "counted_quantity": str(quantity), "direct_quantity": str(entry.direct_quantity)
+                                  if entry.direct_quantity is not None else None, "evidence": evidence})
+        elif entry.direct_quantity is not None:
+            fail(422, "Use the regular count quantity unless package evidence is provided")
         if entry.components is not None:
             if quantity is not None:
                 fail(422, "Supply either a base quantity or components")
@@ -352,7 +458,8 @@ def save_count_entries(count_id: str, payload: CountEntriesUpdate, db: Session =
             fail(422, str(exc))
         row.counted_by_user_id = user.id
         row.note = entry.note.strip() if entry.note else None
-    add_audit(db, actor_user_id=user.id, action="count.entries_saved", entity_type="count_session", entity_id=session.id, details={"saved_lines": len(payload.lines), "entries": payload.model_dump(mode="json")})
+    add_audit(db, actor_user_id=user.id, action="count.entries_saved", entity_type="count_session", entity_id=session.id, details={"saved_lines": len(payload.lines), "entries": payload.model_dump(mode="json"),
+                       **({"package_totals": package_audit} if package_audit else {})})
     db.commit()
     return serialize_session(db, session, user)
 

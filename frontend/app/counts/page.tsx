@@ -127,7 +127,7 @@ export default function CountsPage(){
       </details>:null}
     </section>
     <div className={styles.reference}>
-      <details className="count-reference" onToggle={event=>{if(event.currentTarget.open)setReferenceOpened(true)}}><summary>Browse all 344 ingredient and prepared-stock names</summary>{referenceOpened?<IngredientCountChecklist/>:null}</details>
+      <details className="count-reference" onToggle={event=>{if(event.currentTarget.open)setReferenceOpened(true)}}><summary>Browse ingredient and prepared-stock names</summary>{referenceOpened?<IngredientCountChecklist/>:null}</details>
       <Can permission="locations.*"><details className={styles.advanced}><summary>Count setup</summary><p><Link href="/locations">Set up actual storage locations</Link> · <Link href="/users">Set up count staff</Link></p></details></Can>
     </div>
     </div>

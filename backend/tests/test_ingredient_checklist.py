@@ -1,5 +1,8 @@
 """Empty-catalogue staff stocktake, with no invented Items, units or stock."""
+from collections import Counter
+from hashlib import sha256
 import json
+from pathlib import Path
 from sqlalchemy import select
 from app.db.session import SessionLocal
 from app.models.inventory import CountException, Item, StockDocument, StockMovement
@@ -34,9 +37,9 @@ def test_counter_sees_complete_count_only_names_before_any_items_or_recipes_exis
     response = client.get('/api/v1/counts/ingredient-checklist', headers=counter)
     assert response.status_code == 200, response.text
     catalogue = response.json()
-    assert catalogue['total'] == 344
-    assert catalogue['counts'] == {'RAW_PURCHASED': 213, 'STOCKED_SEMI': 125, 'PACKAGING': 6}
-    assert len({r['review_key'] for r in catalogue['rows']}) == 344
+    assert catalogue['total'] == 353
+    assert catalogue['counts'] == {'RAW_PURCHASED': 222, 'STOCKED_SEMI': 125, 'PACKAGING': 6}
+    assert len({r['review_key'] for r in catalogue['rows']}) == 353
     assert any(r['name'] == 'Fresh garlic' for r in catalogue['rows'])
     assert any(r['name'] == 'Roasted garlic paste' for r in catalogue['rows'])
     assert all(set(r) == {'review_key', 'name', 'kind', 'category'} for r in catalogue['rows'])
@@ -133,3 +136,34 @@ def test_owner_who_entered_observation_cannot_approve_its_later_stock_count(clie
     assert rejected.status_code == 409 and 'entry operator' in rejected.text
     with SessionLocal() as db:
         assert db.query(StockDocument).count() == 0
+
+
+def test_trial_names_only_accept_updated_reference_and_old_r15_remains_valid(client):
+    _, counter, _, cid, _ = context(client)
+    catalogue = client.get('/api/v1/counts/ingredient-checklist', headers=counter).json()
+    original = Path(__file__).resolve().parents[2] / 'docs/r15/source/inventory_graph.json'
+    old_digest = sha256(original.read_bytes()).hexdigest()
+    assert catalogue['version'] == 'R15+DEC06' and catalogue['sha256'] != old_digest
+    new_rows = [row for row in catalogue['rows'] if row['review_key'].startswith('OBS-D06-')]
+    assert [row['review_key'] for row in new_rows] == [f'OBS-D06-{i:02}' for i in range(1, 10)]
+    assert Counter(row['category'] for row in new_rows) == {
+        'Flour & grains': 1, 'Produce': 3, 'Dairy & eggs': 3, 'Sauces & oils': 2
+    }
+    assert [row['name'] for row in new_rows] == [
+        'Dry pancit canton noodles', 'Cabbage', 'Cauliflower', 'Lakatan bananas',
+        'Chocolate ice cream', 'Strawberry ice cream', 'Chocolate syrup',
+        'Strawberry dessert sauce', 'Whipped cream / topping (verify actual product)',
+    ]
+    path = f'/api/v1/counts/{cid}/exceptions'
+    old_observation = observation(catalogue, 'RM-036')
+    old_observation['physical_observation']['catalogue_sha256'] = old_digest
+    assert client.post(path, headers=counter, json=old_observation).status_code == 201
+    new_observation = observation(catalogue, 'OBS-D06-01')
+    fresh_digest = new_observation['physical_observation']['catalogue_sha256']
+    new_observation['physical_observation']['catalogue_sha256'] = old_digest
+    assert client.post(path, headers=counter, json=new_observation).status_code == 422
+    new_observation['physical_observation']['catalogue_sha256'] = fresh_digest
+    assert client.post(path, headers=counter, json=new_observation).status_code == 201
+    with SessionLocal() as db:
+        assert db.query(CountException).count() == 2
+        assert db.query(Item).count() == db.query(Recipe).count() == db.query(StockMovement).count() == 0

@@ -31,11 +31,25 @@ test("counter sees ingredient names, records raw and prepared stock, resumes and
   await expect(checklist.getByRole("cell", { name: "Fresh garlic Produce" })).toBeVisible();
   await capture(page, info.project.name, "counter-visible-ingredients");
   const count = await (await page.request.post("/api/v1/counts", { data: { location_id: location.id, notes: "Synthetic browser stocktake only" } })).json();
-  await page.goto(`/counts/${count.id}`); await checklist.getByLabel("Search ingredients and preparations").fill("Fresh garlic");
+  await page.goto(`/counts/${count.id}`);
+  await checklist.getByLabel("Search ingredients and preparations").fill("Whole shell eggs");
+  await checklist.getByRole("button",{name:"Record Whole shell eggs",exact:true}).click();
+  await expect(checklist.locator("form").getByLabel("Actual count unit")).toHaveValue("pieces");
+  await expect(checklist.locator("form").getByLabel("Observed quantity (blank if unknown)")).toHaveValue("");
+  await checklist.locator("form").getByRole("button",{name:"Close entry"}).click();
+  await checklist.getByLabel("Search ingredients and preparations").fill("Fresh garlic");
   await checklist.getByRole("button", { name: "Record Fresh garlic", exact: true }).click();
   let form = checklist.locator("form");
+  await expect(form.getByLabel("Actual count unit")).toHaveValue("g");
   await form.getByLabel("Observed quantity (blank if unknown)").fill("1.25"); await form.getByLabel("Actual count unit").fill("kg");
   await form.getByLabel("Actual shelf or area").fill("Synthetic dry shelf"); await form.getByLabel("Brand and pack label, if known").fill("Synthetic actual label");
+  await expect(form.getByText("1250 g equivalent.",{exact:false})).toBeVisible();
+  await form.getByText("Record sealed pack size and count",{exact:true}).click();
+  await form.getByLabel("Number of sealed packs").fill("5");
+  await form.getByLabel("Printed net amount per pack").fill("250");
+  await form.getByRole("button",{name:"Keep pack evidence",exact:true}).click();
+  await expect(form.getByLabel("Actual count unit")).toHaveValue("kg");
+  await expect(form.getByLabel("Observed quantity (blank if unknown)")).toHaveValue("1.25");
   await form.getByRole("button", { name: "Save ingredient observation" }).click();
   await expect(checklist.getByText("Fresh garlic: observation saved.", { exact: false })).toBeVisible();
   await expect(checklist.getByRole("button", { name: "Record Fresh garlic", exact: true })).toContainText("1 saved");
@@ -56,6 +70,9 @@ test("counter sees ingredient names, records raw and prepared stock, resumes and
   await expect(page.getByText("Survey is with the supervisor", { exact: true })).toBeVisible();
   expect(await checklist.getByRole("button", { name: /^Record / }).count()).toBe(0);
   const detail = await (await page.request.get(`/api/v1/counts/${count.id}/detail`)).json();
+  expect(detail.exceptions.find((row: {item_name:string}) => row.item_name==="Fresh garlic")).toMatchObject({
+    observed_unit:"kg", count_note:expect.stringContaining("Sealed packs: 5 × 250 g from label; total 1250 g.")
+  });
   expect(detail.status).toBe("survey_review"); expect(detail.posted_document_id).toBeNull(); expect(detail.exceptions).toHaveLength(2);
   expect(detail.lines.every((line: { counted_quantity: string | null }) => line.counted_quantity === null)).toBeTruthy();
   expect(JSON.stringify(detail)).not.toContain("average_cost"); expect((await page.request.get("/api/v1/items")).status()).toBe(403);

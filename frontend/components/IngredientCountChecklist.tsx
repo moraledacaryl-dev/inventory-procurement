@@ -3,12 +3,39 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { CountObservation } from "./CountExceptionsPanel";
+import { combineCount } from "./CountQuantityHelper";
 import { Can } from "./SessionContext";
 
 type Candidate = { review_key: string; name: string; kind: string; category: string };
 type Checklist = { version: string; sha256: string; total: number; counts: Record<string, number>; rows: Candidate[] };
 const types: Record<string, string> = { RAW_PURCHASED: "Purchased ingredient", STOCKED_SEMI: "Prepared stock", PACKAGING: "Packaging" };
 const PAGE_SIZE = 20;
+
+function starterUnit(row: Candidate) {
+  if (row.name === "Whole shell eggs") return "pieces";
+  if (row.review_key === "RM-066" && /^(?:Dairy )?all-purpose cream$/i.test(row.name)) return "mL";
+  if (row.category === "Produce" && /\b(?:carrots?|onions?|tomatoes?|tomato|lettuce|cucumber|potatoes?|potato|cabbage|cauliflower|broccoli|eggplants?|peppers?|celery|okra|garlic|ginger|shallots?|leeks?|beans?|pechay|chili|chilies|chillies|herbs?|basil|parsley|cilantro|coriander|dill|mint)\b/i.test(row.name)) return "g";
+  return "";
+}
+function printedUnit(label: string) {
+  const reported = Array.from(label.matchAll(/\b[0-9]+(?:[.,][0-9]+)?\s*(kilograms?|kg|grams?|g|milliliters?|millilitres?|ml|liters?|litres?|l|pieces?|pcs?)\b/gi))
+    .map(match => {const u=match[1].toLowerCase();return /^(kg|kilo)/.test(u)?"kg":/^(g|gram)/.test(u)?"g":/^(ml|milli)/.test(u)?"mL":/^l/.test(u)?"L":"pieces"});
+  const units=Array.from(new Set(reported));
+  return units.length===1 ? units[0] : "";
+}
+const metricOptions: Record<string,[string,string]> = {g:["kg","0.001"],kg:["g","1000"],ml:["L","0.001"],l:["mL","1000"]};
+function converted(quantity: string, unit: string) {
+  const other=metricOptions[unit.trim().toLowerCase()];
+  if (quantity && other) {
+    try { return combineCount(quantity,other[1],"") + " " + other[0]; } catch { return ""; }
+  }
+  return "";
+}
+function packSummary(count: string, printed: string, unit: string) {
+  if (!/^[1-9][0-9]{0,6}$/.test(count) || !/^[0-9]{1,8}(?:\.[0-9]{1,4})?$/.test(printed) || Number(printed)<=0) return "";
+  try { return "Sealed packs: " + count + " × " + printed + " " + unit + " from label; total " + combineCount(count,printed,"") + " " + unit + "."; }
+  catch { return ""; }
+}
 
 export function IngredientCountChecklist({ countId, observations = [], open = false, unsaved = false, onSaved, onDirtyChange }: {
   countId?: string; observations?: CountObservation[]; open?: boolean; unsaved?: boolean; onSaved?: () => Promise<void>; onDirtyChange?: (dirty: boolean) => void;
@@ -22,6 +49,16 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Candidate | null>(null);
   const [quantity, setQuantity] = useState("");
+  const [unit,setUnit] = useState("");
+  const [label,setLabel] = useState("");
+  const [packCount,setPackCount] = useState("");
+  const [packSize,setPackSize] = useState("");
+  const [packUnit,setPackUnit] = useState("g");
+  const [evidence,setEvidence] = useState("");
+  const draftEvidence=packSummary(packCount,packSize,packUnit);
+  const labelUnit=printedUnit(label);
+  const unitSuggestion=labelUnit||(selected?starterUnit(selected):"");
+  const equivalent=converted(quantity,unit);
   const [busy, setBusy] = useState(false);
   const [requestKey, setRequestKey] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -42,19 +79,21 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
   const visible = catalogue?.rows.filter(row => (!kind || row.kind === kind) && `${row.name} ${row.category}`.toLowerCase().includes(search.toLowerCase()) && (!recorded || (recorded === "yes" ? saved.has(row.review_key) : !saved.has(row.review_key)))) ?? [];
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
-  function choose(row: Candidate) { if (dirty && !window.confirm("Discard this unsaved observation?")) return; setSelected(row); setQuantity(""); setRequestKey(null); setDirty(false); setError(""); setMessage(""); }
+  function choose(row: Candidate) { if (dirty && !window.confirm("Discard this unsaved observation?")) return; setSelected(row); setQuantity(""); setUnit(starterUnit(row)); setLabel(""); setPackCount(""); setPackSize(""); setPackUnit("g"); setEvidence(""); setRequestKey(null); setDirty(false); setError(""); setMessage(""); }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); if (!selected || !catalogue || !countId) return;
     const data = new FormData(e.currentTarget);
-    const key = requestKey ?? crypto.randomUUID(); setRequestKey(key); setBusy(true); setError(""); setMessage("");
     const area = String(data.get("area") ?? "").trim();
     const note = String(data.get("note") ?? "").trim();
+    const countNote=[`Shelf/area: ${area}.`,evidence,note].filter(Boolean).join(" ");
+    if (countNote.length > 500) { setError("Shorten the note so the shelf and package evidence can be saved."); return; }
+    const key = requestKey ?? crypto.randomUUID(); setRequestKey(key); setBusy(true); setError(""); setMessage("");
     try {
       await api(`/counts/${countId}/exceptions`, { method: "POST", body: JSON.stringify({
         request_key: key, item_name: data.get("name"), category: selected.category,
         brand_pack: String(data.get("brand_pack") ?? "").trim() || "Label not verified",
         observed_unit: String(data.get("unit") ?? "").trim() || "Unit not identified",
-        count_note: `Shelf/area: ${area}. ${note}`.trim(),
+        count_note: countNote,
         physical_observation: { review_key: selected.review_key, catalogue_sha256: catalogue.sha256,
           quantity: quantity === "" ? null : quantity, stock_form: data.get("stock_form"),
           batch_label: data.get("batch_label") || null, lot_number: data.get("lot_number") || null, expiry_date: data.get("expiry_date") || null },
@@ -81,9 +120,21 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
         <h3>Record: {selected.name}</h3>
         <label>Physical product or preparation name<input name="name" defaultValue={selected.name} required maxLength={180} /></label>
         <label>Observed quantity (blank if unknown)<input name="quantity" type="number" min="0" step="0.0001" inputMode="decimal" value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
-        <label>Actual count unit<input name="unit" required={quantity !== "" && Number(quantity) > 0} maxLength={80} placeholder="g, kg, L, pieces, or packs with their label" /></label>
+        <label>Actual count unit<input name="unit" value={unit} onChange={e=>setUnit(e.target.value)} required={quantity !== "" && Number(quantity) > 0} maxLength={80} placeholder="g, kg, L, pieces, or packs with their label" /></label>
+        {unitSuggestion && unit && (!labelUnit || labelUnit===unit) ? <small>Suggested: {unitSuggestion}. Use the actual unit you measured.</small> : null}
+        {labelUnit && labelUnit!==unit ? <div><button type="button" className="secondary" disabled={quantity!==""} onClick={()=>{setUnit(labelUnit);setDirty(true);}}>Use label unit: {labelUnit}</button><small> {quantity!==""?"Change the quantity and unit together if needed.": "Use only if it matches what you counted."}</small></div> : null}
+        {equivalent ? <p><output>{equivalent}</output> equivalent. Your actual quantity and unit won’t change.</p> : null}
         <label>Actual shelf or area<input name="area" required maxLength={120} /></label>
-        <label>Brand and pack label, if known<input name="brand_pack" maxLength={180} placeholder="Copy the actual label; leave blank if unknown" /></label>
+        <label>Brand and pack label, if known<input name="brand_pack" value={label} onChange={e=>setLabel(e.target.value)} maxLength={180} placeholder="Copy the actual label; leave blank if unknown" /></label>
+        <details><summary>Record sealed pack size and count</summary>
+          <p>Use identical sealed packs and the net amount printed on the label. Enter the full observed amount above; the pack details only explain it. Do not add these packs a second time. Record any opened stock separately.</p>
+          <label>Number of sealed packs<input inputMode="numeric" value={packCount} onChange={e=>setPackCount(e.target.value)}/></label>
+          <label>Printed net amount per pack<input inputMode="decimal" value={packSize} onChange={e=>setPackSize(e.target.value)}/></label>
+          <label>Printed unit per pack<select value={packUnit} onChange={e=>setPackUnit(e.target.value)}><option>g</option><option>kg</option><option>mL</option><option>L</option><option>pieces</option></select></label>
+          {draftEvidence ? <p><output>{draftEvidence}</output></p> : null}
+          <button type="button" className="secondary" disabled={!draftEvidence || busy} onClick={()=>{setEvidence(draftEvidence);setDirty(true);}}>Keep pack evidence</button>
+        </details>
+        {evidence ? <p>{evidence} <button type="button" className="text-button" disabled={busy} onClick={()=>{setEvidence("");setDirty(true);}}>Remove pack evidence</button></p> : null}
         <label>Physical stock form<select name="stock_form" defaultValue={selected.kind === "RAW_PURCHASED" ? "Purchased / raw" : selected.kind === "PACKAGING" ? "Packaging / supplies" : "Prepared: form to verify"}><option>Purchased / raw</option><option>Prepared: form to verify</option><option>Prepared: raw or marinated</option><option>Prepared: cooked</option><option>Prepared: sauce or mixture</option><option>Prepared: dough or baked</option><option>Packaging / supplies</option></select></label>
         <label>Actual batch label / current or trial<input name="batch_label" maxLength={100} placeholder="Copy the label; do not guess" /></label>
         <label>Lot number, if printed<input name="lot_number" maxLength={100} /></label>

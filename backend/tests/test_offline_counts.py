@@ -27,7 +27,7 @@ def test_offline_pack_exposes_only_count_identity_and_supplied_names(client):
     assert pack['catalogue']['total'] == 353
     assert set(pack['actor']) == {'id', 'label'}
     assert set(pack['count']) == {'id', 'number', 'location_id', 'location_label'}
-    assert all(set(row) == {'name', 'review_key', 'kind', 'category'} for row in pack['catalogue']['rows'])
+    assert all(set(row) == {'name', 'review_key', 'kind', 'category', 'count_default'} for row in pack['catalogue']['rows'])
     client.cookies.clear()
     assert client.get(f'/api/v1/counts/{count_id}/offline-pack').status_code == 401
     client.post(f'/api/v1/counts/{count_id}/cancel-guided', headers=owner)

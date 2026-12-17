@@ -42,8 +42,11 @@ def test_counter_sees_complete_count_only_names_before_any_items_or_recipes_exis
     assert len({r['review_key'] for r in catalogue['rows']}) == 353
     assert any(r['name'] == 'Fresh garlic' for r in catalogue['rows'])
     assert any(r['name'] == 'Roasted garlic paste' for r in catalogue['rows'])
-    assert all(set(r) == {'review_key', 'name', 'kind', 'category'} for r in catalogue['rows'])
-    # No units, expected quantities, ingredient costs or source formulas leak.
+    assert all(set(r) == {'review_key', 'name', 'kind', 'category', 'count_default'} for r in catalogue['rows'])
+    defaults = {r['review_key']: r['count_default'] for r in catalogue['rows']}
+    assert Counter(defaults.values()) == {'weight': 172, 'pieces': 24, 'pack_ml': 30, 'pack_g': 125, 'label': 2}
+    assert [defaults[k] for k in ('RM-036', 'RM-037', 'RM-041', 'RM-066', 'RM-078', 'RM-080', 'OBS-D06-04')] == ['weight', 'weight', 'weight', 'pack_ml', 'pieces', 'pack_g', 'pieces']
+    # No canonical units, expected quantities, costs or formula details leak.
     for field in ['yield_quantity', 'unit_cost', 'formula_id', 'source_quantity', 'base_unit']:
         assert field not in response.text
     assert client.get('/api/v1/items', headers=counter).status_code == 403
@@ -143,7 +146,7 @@ def test_trial_names_only_accept_updated_reference_and_old_r15_remains_valid(cli
     catalogue = client.get('/api/v1/counts/ingredient-checklist', headers=counter).json()
     original = Path(__file__).resolve().parents[2] / 'docs/r15/source/inventory_graph.json'
     old_digest = sha256(original.read_bytes()).hexdigest()
-    assert catalogue['version'] == 'R15+DEC06' and catalogue['sha256'] != old_digest
+    assert catalogue['version'] == 'R15+DEC06+COUNT-MODES' and catalogue['sha256'] != old_digest
     new_rows = [row for row in catalogue['rows'] if row['review_key'].startswith('OBS-D06-')]
     assert [row['review_key'] for row in new_rows] == [f'OBS-D06-{i:02}' for i in range(1, 10)]
     assert Counter(row['category'] for row in new_rows) == {
@@ -167,3 +170,10 @@ def test_trial_names_only_accept_updated_reference_and_old_r15_remains_valid(cli
     with SessionLocal() as db:
         assert db.query(CountException).count() == 2
         assert db.query(Item).count() == db.query(Recipe).count() == db.query(StockMovement).count() == 0
+
+def test_prior_kitchen_reference_accepts_existing_observations_without_guessing_units():
+    from app.services.count_checklist import _checklist_data, verify_checklist_reference
+    catalogue, original_digest, _, prior_digest = _checklist_data()
+    assert len({original_digest, prior_digest, catalogue["sha256"]}) == 3
+    verify_checklist_reference("RM-066", prior_digest)
+    verify_checklist_reference("OBS-D06-09", prior_digest)

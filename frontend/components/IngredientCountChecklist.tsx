@@ -7,12 +7,13 @@ import { combineCount } from "./CountQuantityHelper";
 import { Can } from "./SessionContext";
 import styles from "./IngredientCountChecklist.module.css";
 
-type Candidate = { review_key: string; name: string; kind: string; category: string };
+type Candidate = { review_key: string; name: string; kind: string; category: string; count_default?: "weight" | "pieces" | "pack_ml" | "pack_g" | "label" };
 type Checklist = { version: string; sha256: string; total: number; counts: Record<string, number>; rows: Candidate[] };
 const types: Record<string, string> = { RAW_PURCHASED: "Purchased ingredient", STOCKED_SEMI: "Prepared stock", PACKAGING: "Packaging" };
 const PAGE_SIZE = 20;
 
 function starterUnit(row: Candidate) {
+  if (row.count_default) return ({weight:"g",pieces:"pieces",pack_ml:"mL",pack_g:"g",label:""})[row.count_default];
   if (row.name === "Whole shell eggs") return "pieces";
   if (row.review_key === "RM-066" && /^(?:Dairy )?all-purpose cream$/i.test(row.name)) return "mL";
   if (row.category === "Produce" && /\b(?:carrots?|onions?|tomatoes?|tomato|lettuce|cucumber|potatoes?|potato|cabbage|cauliflower|broccoli|eggplants?|peppers?|celery|okra|garlic|ginger|shallots?|leeks?|beans?|pechay|chili|chilies|chillies|herbs?|basil|parsley|cilantro|coriander|dill|mint)\b/i.test(row.name)) return "g";
@@ -32,10 +33,16 @@ function converted(quantity: string, unit: string) {
   }
   return "";
 }
-function packSummary(count: string, printed: string, unit: string) {
-  if (!/^[1-9][0-9]{0,6}$/.test(count) || !/^[0-9]{1,8}(?:\.[0-9]{1,4})?$/.test(printed) || Number(printed)<=0) return "";
-  try { return "Sealed packs: " + count + " × " + printed + " " + unit + " from label; total " + combineCount(count,printed,"") + " " + unit + "."; }
-  catch { return ""; }
+function packSummary(count: string, printed: string, unit: string, opened: string) {
+  if (!/^[1-9][0-9]{0,6}$/.test(count) || !/^[0-9]{1,8}(?:\.[0-9]{1,4})?$/.test(printed) || Number(printed)<=0) return null;
+  if (unit==="pieces" && (!/^\d+$/.test(printed) || (opened && !/^\d+$/.test(opened)))) return null;
+  if (opened && !/^[0-9]{1,8}(?:\.[0-9]{1,4})?$/.test(opened)) return null;
+  try {
+    const sealed=combineCount(count,printed,"");
+    const total=combineCount(count,printed,opened);
+    if ((total.split(".")[1]?.length??0)>4 || total.split(".")[0].length>10) return null;
+    return { total, note: `Sealed packs: ${count} × ${printed} ${unit} from label; total ${sealed} ${unit}. ${opened==="" ? "Unopened only; opened stock not included." : `Opened amount: ${opened} ${unit}.`}` };
+  } catch { return null; }
 }
 
 export function IngredientCountChecklist({ countId, observations = [], open = false, unsaved = false, onSaved, onDirtyChange }: {
@@ -57,8 +64,10 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
   const [packCount,setPackCount] = useState("");
   const [packSize,setPackSize] = useState("");
   const [packUnit,setPackUnit] = useState("g");
-  const [evidence,setEvidence] = useState("");
-  const draftEvidence=packSummary(packCount,packSize,packUnit);
+  const [packMode,setPackMode] = useState(false);
+  const [showOpened,setShowOpened] = useState(false);
+  const [opened,setOpened] = useState("");
+  const pack=packSummary(packCount,packSize,packUnit,showOpened?opened:"");
   const labelUnit=printedUnit(label);
   const unitSuggestion=labelUnit||(selected?starterUnit(selected):"");
   const equivalent=converted(quantity,unit);
@@ -67,7 +76,7 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
   const [dirty, setDirty] = useState(false);
   const entryRef = useRef<HTMLFormElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (!selected) return; const frame = requestAnimationFrame(() => { if (entryRef.current?.contains(document.activeElement)) return; entryRef.current?.scrollIntoView({ behavior: "instant", block: "start" }); entryRef.current?.querySelector<HTMLInputElement>('input[name="quantity"]')?.focus({ preventScroll: true }); }); return () => cancelAnimationFrame(frame); }, [selected]);
+  useEffect(() => { if (!selected) return; const frame = requestAnimationFrame(() => { if (entryRef.current?.contains(document.activeElement)) return; entryRef.current?.scrollIntoView({ behavior: "instant", block: "start" }); entryRef.current?.querySelector<HTMLInputElement>('input[name="quantity"], input[name="sealed_packs"]')?.focus({ preventScroll: true }); }); return () => cancelAnimationFrame(frame); }, [selected]);
   useEffect(() => { let active = true; api<Checklist>("/counts/ingredient-checklist").then(value => { if (active) setCatalogue(value); }).catch(e => { if (active) setError((e as Error).message); }); return () => { active = false; }; }, []);
   useEffect(() => { if (!dirty) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirty]);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
@@ -92,23 +101,24 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
   function filterCategory(value: string) { setCategory(value); setPage(1); }
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
-  function choose(row: Candidate) { if (dirty && !window.confirm("Discard this unsaved observation?")) return; setSelected(row); setQuantity(""); setUnit(starterUnit(row)); setLabel(""); setPackCount(""); setPackSize(""); setPackUnit("g"); setEvidence(""); setRequestKey(null); setDirty(false); setError(""); setMessage(""); }
+  function choose(row: Candidate) { if (dirty && !window.confirm("Discard this unsaved observation?")) return; setSelected(row); setQuantity(""); setUnit(starterUnit(row)); setLabel(""); setPackCount(""); setPackSize(""); setPackUnit(starterUnit(row)||"g"); setPackMode(row.count_default==="pack_ml"||row.count_default==="pack_g"); setShowOpened(false); setOpened(""); setRequestKey(null); setDirty(false); setError(""); setMessage(""); }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); if (!selected || !catalogue || !countId) return;
     const data = new FormData(e.currentTarget);
     const area = String(data.get("area") ?? "").trim();
     const note = String(data.get("note") ?? "").trim();
-    const countNote=[`Shelf/area: ${area}.`,evidence,note].filter(Boolean).join(" ");
+    if (packMode && !pack) { setError("Enter the number of unopened packs and the printed amount per pack, or switch to a direct count."); return; }
+    const countNote=[`Shelf/area: ${area}.`,packMode?pack?.note:undefined,note].filter(Boolean).join(" ");
     if (countNote.length > 500) { setError("Shorten the note so the shelf and package evidence can be saved."); return; }
     const key = requestKey ?? crypto.randomUUID(); setRequestKey(key); setBusy(true); setError(""); setMessage("");
     try {
       await api(`/counts/${countId}/exceptions`, { method: "POST", body: JSON.stringify({
         request_key: key, item_name: String(data.get("name") ?? "").trim() || selected.name, category: selected.category,
         brand_pack: String(data.get("brand_pack") ?? "").trim() || "Label not verified",
-        observed_unit: String(data.get("unit") ?? "").trim() || "Unit not identified",
+        observed_unit: packMode ? packUnit : String(data.get("unit") ?? "").trim() || "Unit not identified",
         count_note: countNote,
         physical_observation: { review_key: selected.review_key, catalogue_sha256: catalogue.sha256,
-          quantity: quantity === "" ? null : quantity, stock_form: data.get("stock_form"),
+          quantity: packMode ? pack!.total : quantity === "" ? null : quantity, stock_form: data.get("stock_form"),
           batch_label: data.get("batch_label") || null, lot_number: data.get("lot_number") || null, expiry_date: data.get("expiry_date") || null },
       }) });
       const name = selected.name;
@@ -122,7 +132,7 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
       {countId && open ? <Can permission="counts.create"><a href="#report-count-observation" onClick={() => {
         const target=document.getElementById("report-count-observation");
         if(target instanceof HTMLDetailsElement){target.open=true; target.querySelector("summary")?.focus({preventScroll:true});}
-      }}>Report a missing item or unclear count</a></Can> : null}
+      }}>Open missing-item form</a></Can> : null}
     </header>
     {error ? <p role="alert" className="field-error">{error}</p> : null}
     {message ? <p role="status">{message}</p> : null}
@@ -138,6 +148,21 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
       <p className={styles.progress} role="status">{visible.length} matching names{category ? ` in ${category}` : ""} · page {currentPage} of {pages}</p>
       {selected && open ? <form ref={entryRef} key={selected.review_key} onSubmit={e => void save(e)} onChange={() => setDirty(true)} className={`count-observation-form ingredient-observation-form ${styles.entry}`}>
         <h3>Record: {selected.name}</h3>
+        <div className={styles.method}>
+          <strong>{packMode?"Count sealed packs":"Enter quantity"}</strong>
+          <button type="button" className="text-button" onClick={()=>{setPackMode(!packMode);setError("");}}>{packMode?"Enter quantity directly":"Count by pack instead"}</button>
+        </div>
+        {packMode ? <div className={styles.pack}>
+          <p>Count identical unopened packs. Use the net amount printed on each pack. If none are sealed, enter a direct amount instead.</p>
+          <div className={styles.twoFields}>
+            <label>Unopened packs<input name="sealed_packs" type="number" inputMode="numeric" min="1" max="9999999" step="1" required value={packCount} onChange={e=>setPackCount(e.target.value)} /></label>
+            <label>Net amount per pack<input type="number" inputMode="decimal" min={packUnit==="pieces"?"1":"0.0001"} max="99999999" step={packUnit==="pieces"?"1":"0.0001"} required value={packSize} onChange={e=>setPackSize(e.target.value)} /></label>
+            <label>Unit on the label<select value={packUnit} onChange={e=>{setPackUnit(e.target.value); if(opened) setOpened("");}}><option>g</option><option>kg</option><option>mL</option><option>L</option><option>pieces</option></select></label>
+          </div>
+          <button type="button" className="secondary" aria-expanded={showOpened} onClick={()=>{if(showOpened&&opened)setDirty(true);setShowOpened(!showOpened);}}>{showOpened?"Skip opened amount":"Add opened amount"}</button>
+          {showOpened ? <label>Amount left in opened packs ({packUnit})<input type="number" min="0" max="99999999" step={packUnit==="pieces"?"1":"0.0001"} inputMode="decimal" value={opened} onChange={e=>setOpened(e.target.value)} /><small>Enter what is left in the same unit. Leave blank if unknown; don’t use the full size from the label.</small></label>:null}
+          {pack ? <p role="status"><strong>Total: {pack.total} {packUnit}</strong> · {showOpened&&opened!==""?"Includes opened amount":"Unopened only"}</p>:null}
+        </div> : <>
         <p>Leave quantity blank if unknown. Enter 0 only if you checked and found none.</p>
         <div className={styles.twoFields}>
         <label>Observed quantity (blank if unknown)<input name="quantity" type="number" min="0" step="0.0001" inputMode="decimal" value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
@@ -145,17 +170,9 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
         {unitSuggestion && unit && (!labelUnit || labelUnit===unit) ? <small>Suggested: {unitSuggestion}. Use the actual unit you measured.</small> : null}
         {labelUnit && labelUnit!==unit ? <div><button type="button" className="secondary" disabled={quantity!==""} onClick={()=>{setUnit(labelUnit);setDirty(true);}}>Use label unit: {labelUnit}</button><small> {quantity!==""?"Change the quantity and unit together if needed.": "Use only if it matches what you counted."}</small></div> : null}
         {equivalent ? <p><output>{equivalent}</output> equivalent. Your actual quantity and unit won’t change.</p> : null}
+        </>}
         <div className={styles.twoFields}><label>Actual shelf or area<input name="area" defaultValue={lastShelf} required maxLength={120} /></label>
         <label>Brand and pack label, if known<input name="brand_pack" value={label} onChange={e=>setLabel(e.target.value)} maxLength={180} placeholder="Copy the actual label; leave blank if unknown" /></label></div>
-        <details><summary>Record sealed pack size and count</summary>
-          <p>Use identical sealed packs and the net amount printed on the label. Enter the full observed amount above; the pack details only explain it. Do not add these packs a second time. Record any opened stock separately.</p>
-          <label>Number of sealed packs<input inputMode="numeric" value={packCount} onChange={e=>setPackCount(e.target.value)}/></label>
-          <label>Printed net amount per pack<input inputMode="decimal" value={packSize} onChange={e=>setPackSize(e.target.value)}/></label>
-          <label>Printed unit per pack<select value={packUnit} onChange={e=>setPackUnit(e.target.value)}><option>g</option><option>kg</option><option>mL</option><option>L</option><option>pieces</option></select></label>
-          {draftEvidence ? <p><output>{draftEvidence}</output></p> : null}
-          <button type="button" className="secondary" disabled={!draftEvidence || busy} onClick={()=>{setEvidence(draftEvidence);setDirty(true);}}>Keep pack evidence</button>
-        </details>
-        {evidence ? <p>{evidence} <button type="button" className="text-button" disabled={busy} onClick={()=>{setEvidence("");setDirty(true);}}>Remove pack evidence</button></p> : null}
         <label>Physical stock form<select name="stock_form" defaultValue={selected.kind === "RAW_PURCHASED" ? "Purchased / raw" : selected.kind === "PACKAGING" ? "Packaging / supplies" : "Prepared: form to verify"}><option>Purchased / raw</option><option>Prepared: form to verify</option><option>Prepared: raw or marinated</option><option>Prepared: cooked</option><option>Prepared: sauce or mixture</option><option>Prepared: dough or baked</option><option>Packaging / supplies</option></select></label>
         <label>Actual batch label / current or trial<input name="batch_label" maxLength={100} placeholder="Copy the label; do not guess" /></label>
         <details><summary>Optional product name, lot, expiry or note</summary>

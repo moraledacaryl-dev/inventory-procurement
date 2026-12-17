@@ -76,6 +76,18 @@ test("counter sees ingredient names, records raw and prepared stock, resumes and
   await expect(form.getByText("Total: 625 mL",{exact:true})).toBeVisible();
   await form.getByRole("button",{name:"Skip opened amount",exact:true}).click();
   await expect(form.getByText("Total: 500 mL",{exact:true})).toBeVisible();
+  await form.getByText("Optional product name, lot, expiry or note",{exact:true}).click();
+  await form.getByLabel("Expiry date, if printed").fill("2027-01-12");
+  await form.getByRole("button",{name:"Save ingredient observation"}).click();
+  await expect(checklist.getByText("Dairy all-purpose cream: observation saved.",{exact:false})).toBeVisible();
+  await checklist.getByRole("button",{name:"Record Dairy all-purpose cream",exact:true}).click();
+  await form.getByLabel("Unopened packs").fill("1");
+  await form.getByLabel("Net amount per pack").fill("250");
+  await form.getByRole("button",{name:"Add opened amount",exact:true}).click();
+  await form.getByLabel("Amount left in opened packs (mL)",{exact:false}).fill("100");
+  await expect(form.getByText("Total: 350 mL",{exact:true})).toBeVisible();
+  await form.getByText("Optional product name, lot, expiry or note",{exact:true}).click();
+  await form.getByLabel("Expiry date, if printed").fill("2027-01-22");
   await form.getByRole("button",{name:"Save ingredient observation"}).click();
   await expect(checklist.getByText("Dairy all-purpose cream: observation saved.",{exact:false})).toBeVisible();
   await checklist.getByLabel("Stock type").selectOption("STOCKED_SEMI"); await checklist.getByLabel("Search ingredients and preparations").fill("Roasted garlic paste");
@@ -87,6 +99,8 @@ test("counter sees ingredient names, records raw and prepared stock, resumes and
   await form.getByRole("button", { name: "Save ingredient observation" }).click();
   await expect(checklist.getByText("Roasted garlic paste: observation saved.", { exact: false })).toBeVisible(); await page.reload();
   await expect(page.getByText("Observed: 1.25 kg", { exact: false })).toBeVisible(); await expect(page.getByText("Observed: 0 g", { exact: false })).toBeVisible();
+  await expect(page.getByText(/Observed: 500 mL.*2027-01-12/)).toBeVisible();
+  await expect(page.getByText(/Observed: 350 mL.*2027-01-22/)).toBeVisible();
   await capture(page, info.project.name, "saved-checklist-count");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2)).toBeTruthy();
   await page.getByRole("button", { name: "Send observations for review" }).click();
@@ -97,14 +111,21 @@ test("counter sees ingredient names, records raw and prepared stock, resumes and
   expect(detail.exceptions.find((row: {item_name:string}) => row.item_name==="Fresh garlic")).toMatchObject({
     observed_unit:"kg", physical_observation:expect.objectContaining({quantity:"1.25",review_key:"RM-036"})
   });
-  expect(detail.status).toBe("survey_review"); expect(detail.posted_document_id).toBeNull(); expect(detail.exceptions).toHaveLength(3);
-  expect(detail.exceptions.find((row: {item_name:string}) => row.item_name==="Dairy all-purpose cream")).toMatchObject({
-    observed_unit:"mL", count_note:expect.stringContaining("Unopened only; opened stock not included."),
-    physical_observation:expect.objectContaining({quantity:"500",review_key:"RM-066"})
-  });
+  expect(detail.status).toBe("survey_review"); expect(detail.posted_document_id).toBeNull(); expect(detail.exceptions).toHaveLength(4);
+  const cream = detail.exceptions.filter((row: {item_name:string}) => row.item_name==="Dairy all-purpose cream");
+  expect(cream).toHaveLength(2);
+  expect(cream.map((row:{observed_unit:string;count_note:string;physical_observation:{quantity:string;review_key:string;expiry_date:string}}) => ({
+    unit:row.observed_unit, quantity:Number(row.physical_observation.quantity), date:row.physical_observation.expiry_date,
+    key:row.physical_observation.review_key, unopenedOnly:row.count_note.includes("Unopened only; opened stock not included."),
+  }))).toEqual(expect.arrayContaining([
+    {unit:"mL",quantity:500,date:"2027-01-12",key:"RM-066",unopenedOnly:true},
+    {unit:"mL",quantity:350,date:"2027-01-22",key:"RM-066",unopenedOnly:false},
+  ]));
   expect(detail.lines.every((line: { counted_quantity: string | null }) => line.counted_quantity === null)).toBeTruthy();
   expect(JSON.stringify(detail)).not.toContain("average_cost"); expect((await page.request.get("/api/v1/items")).status()).toBe(403);
   await login(page); await page.goto(`/counts/${count.id}`); await expect(page.getByRole("button", { name: "Return survey for counting" })).toBeVisible();
+  await expect(page.getByText(/Observed: 500 mL.*2027-01-12/)).toBeVisible();
+  await expect(page.getByText(/Observed: 350 mL.*2027-01-22/)).toBeVisible();
   page.once("dialog", async dialog => { await dialog.accept("Synthetic second pass for unit verification"); });
   await page.getByRole("button", { name: "Return survey for counting" }).click(); await expect(page.getByText("Survey returned to staff", { exact: true })).toBeVisible();
   expect((await (await page.request.get("/api/v1/items")).json()).length).toBe(initialItems.length);

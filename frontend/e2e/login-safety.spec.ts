@@ -57,8 +57,8 @@ test.describe("session verification", () => {
     // navigation. Finish the page's initial requests before checking Counts.
     await page.waitForLoadState("networkidle");
     await page.goto("/counts");
-    await page.getByText("Browse all 344 ingredient and prepared-stock names", { exact: true }).click();
-    await expect(page.getByRole("region", { name: "Ingredient counting checklist" }).getByText("344 names available", { exact: true })).toBeVisible();
+    await page.getByText("Browse ingredient and prepared-stock names", { exact: true }).click();
+    await expect(page.getByRole("region", { name: "Ingredient counting checklist" }).getByText("353 names available", { exact: true })).toBeVisible();
     expect(errors).toEqual([]);
   });
   test("a temporary session-check failure retains input and allows a successful retry", async ({ page }) => {

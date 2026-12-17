@@ -121,7 +121,8 @@ test('stocktake desk keeps active and cancelled sessions separate and carries ov
   await page.getByRole('button',{name:'Search',exact:true}).click();
   const live = page.getByRole('list',{name:'Active count sessions'});
   await expect(live.getByRole('heading',{name,exact:true})).toBeVisible();
-  await expect(live.getByText(/1 observation saved/)).toBeVisible();
+  const activeCard=live.getByRole('listitem').filter({has:page.getByRole('link',{name:active.count_number,exact:true})});
+  await expect(activeCard.getByText(/^1 observation saved(?:\b|$)/)).toBeVisible();
   await expect(live.getByRole('link',{name:active.count_number,exact:true})).toBeVisible();
   await expect(live.getByRole('link',{name:closed.count_number,exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'History',exact:true}).click();

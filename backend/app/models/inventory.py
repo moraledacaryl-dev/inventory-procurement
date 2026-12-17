@@ -138,6 +138,7 @@ class CountLine(Base):
     system_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=0)
     counted_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
     note: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     counted_by_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True)
     session: Mapped[CountSession] = relationship(back_populates="lines")
 

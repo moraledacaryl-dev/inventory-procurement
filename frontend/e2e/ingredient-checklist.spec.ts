@@ -60,6 +60,7 @@ test("counter sees ingredient names, records raw and prepared stock, resumes and
   await form.getByRole("button", { name: "Save ingredient observation" }).click();
   await expect(checklist.getByText("Fresh garlic: observation saved.", { exact: false })).toBeVisible();
   await expect(checklist.getByRole("button", { name: "Record Fresh garlic", exact: true })).toContainText("1 saved");
+  await expect(checklist.getByRole("button", { name: "Record Fresh garlic", exact: true }).locator("time")).toContainText("PHT");
   await expect(checklist.getByLabel("Search ingredients and preparations")).toHaveValue("Fresh garlic");
   await checklist.getByLabel("Ingredient category").selectOption("");
   await checklist.getByLabel("Search ingredients and preparations").fill("all-purpose cream");
@@ -109,7 +110,7 @@ test("counter sees ingredient names, records raw and prepared stock, resumes and
   expect(await checklist.getByRole("button", { name: /^Record / }).count()).toBe(0);
   const detail = await (await page.request.get(`/api/v1/counts/${count.id}/detail`)).json();
   expect(detail.exceptions.find((row: {item_name:string}) => row.item_name==="Fresh garlic")).toMatchObject({
-    observed_unit:"kg", physical_observation:expect.objectContaining({quantity:"1.25",review_key:"RM-036"})
+    observed_unit:"kg", saved_at:expect.stringMatching(/T.+(?:Z|\+00:00)$/), physical_observation:expect.objectContaining({quantity:"1.25",review_key:"RM-036"})
   });
   expect(detail.status).toBe("survey_review"); expect(detail.posted_document_id).toBeNull(); expect(detail.exceptions).toHaveLength(4);
   const cream = detail.exceptions.filter((row: {item_name:string}) => row.item_name==="Dairy all-purpose cream");

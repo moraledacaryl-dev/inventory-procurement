@@ -41,3 +41,10 @@ The calculator cannot change a stock unit or post an adjustment. Package
 measurements and applied conversions are retained in the audit log; regular
 count approval still applies. Ingredient discoveries not mapped to a verified
 item, and offline counts, use their existing observation workflow.
+
+### Count times and deliveries
+
+- The session's **Created** time is not the time an item was counted.
+- An online checklist observation shows its server save time. Entries made offline show both the original time from the device clock and their later sync time.
+- Each verified worksheet quantity shows its own save time. A note-only edit does not change that time, and a requested recount clears the current time until the item is counted again. Older worksheet quantities without a recorded time stay unlabelled as to when they were counted.
+- Use the item time in Philippine time (PHT) when comparing with the actual receiving entry for a purchase order at that location. Use the receipt time, not the purchase order creation date; a late-entered receipt or inaccurate offline device clock still needs manual reconciliation. No quantities are automatically adjusted based on these times.

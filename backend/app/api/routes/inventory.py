@@ -434,6 +434,8 @@ def post_count(count_id: str, p: CountSubmit, db: Session = Depends(get_db), use
             checked_quantity(entry.counted_quantity, db.get(UnitOfMeasure, db.get(Item, line.item_id).base_unit_id).precision)
         except ValueError as exc:
             raise HTTPException(422, str(exc))
+        if line.checked_at is None or line.counted_quantity != entry.counted_quantity:
+            line.checked_at = datetime.now(timezone.utc)
         line.counted_quantity = entry.counted_quantity
         line.counted_by_user_id = user.id
         line.note = entry.note

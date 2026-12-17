@@ -263,3 +263,42 @@ def test_guided_count_rejects_movement_during_approval_window(client):
     assert detail['posted_document_id'] is None
     balances = client.get(f"/api/v1/stock/balances?item_id={item['id']}&location_id={location['id']}", headers=owner).json()
     assert Decimal(balances[0]['quantity']) == Decimal('4')
+
+
+def test_checked_time_for_zero_corrections_and_clear(client, monkeypatch):
+    from datetime import datetime as real_datetime, timedelta, timezone
+    from app.api.routes import guided_counts
+
+    headers = auth_headers(client)
+    location, item = seed_count_context(client, headers)
+    count = client.post("/api/v1/counts", headers=headers, json={"location_id": location["id"]}).json()
+    assert count["status"] == "open"
+    url = f'/api/v1/counts/{count["id"]}'
+    assert client.get(url + "/detail", headers=headers).json()["lines"][0]["checked_at"] is None
+    start = real_datetime(2026, 12, 17, 9, 20, tzinfo=timezone.utc)
+
+    class Clock:
+        value = start
+
+        @classmethod
+        def now(cls, zone):
+            return cls.value.astimezone(zone)
+
+    monkeypatch.setattr(guided_counts, "datetime", Clock)
+
+    def save(quantity, note=None):
+        response = client.put(url + "/entries", headers=headers, json={
+            "lines": [{"item_id": item["id"], "counted_quantity": quantity, "note": note}]
+        })
+        assert response.status_code == 200, response.text
+        return response.json()["lines"][0]
+
+    initial = save(0)
+    assert Decimal(initial["counted_quantity"]) == 0
+    assert initial["checked_at"] == start.isoformat()
+    Clock.value = start + timedelta(minutes=2)
+    assert save(0, "Shelf note")["checked_at"] == start.isoformat()
+    assert save(1)["checked_at"] == Clock.value.isoformat()
+    assert client.get(url + "/detail", headers=headers).json()["lines"][0]["checked_at"] == Clock.value.isoformat()
+    cleared = save(None)
+    assert cleared["counted_quantity"] is None and cleared["checked_at"] is None

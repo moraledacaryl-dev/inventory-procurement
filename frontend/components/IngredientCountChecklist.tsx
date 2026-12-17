@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { formatDateTime } from "../lib/formatters";
 import { CountObservation } from "./CountExceptionsPanel";
 import { combineCount } from "./CountQuantityHelper";
 import { Can } from "./SessionContext";
@@ -43,6 +44,16 @@ function packSummary(count: string, printed: string, unit: string, opened: strin
     if ((total.split(".")[1]?.length??0)>4 || total.split(".")[0].length>10) return null;
     return { total, note: `Sealed packs: ${count} × ${printed} ${unit} from label; total ${sealed} ${unit}. ${opened==="" ? "Unopened only; opened stock not included." : `Opened amount: ${opened} ${unit}.`}` };
   } catch { return null; }
+}
+
+function LastCheck({ rows }: { rows?: CountObservation[] }) {
+  const last = (rows ?? []).flatMap(row => {
+    const offline = row.physical_observation?.captured_at;
+    const stamp = offline || row.saved_at;
+    return stamp && Number.isFinite(Date.parse(stamp)) ? [{ stamp, offline: Boolean(offline) }] : [];
+  }).sort((a, b) => Date.parse(b.stamp) - Date.parse(a.stamp))[0];
+  if (!last) return null;
+  return <small>{last.offline ? "Last checked offline" : "Last saved"}: <time dateTime={last.stamp}>{formatDateTime(last.stamp)} PHT</time></small>;
 }
 
 export function IngredientCountChecklist({ countId, observations = [], open = false, unsaved = false, onSaved, onDirtyChange }: {
@@ -185,9 +196,9 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
         <div className="count-actions"><button className="primary" disabled={busy || unsaved}>{busy ? "Saving observation…" : "Save ingredient observation"}</button><button type="button" className="secondary" disabled={busy} onClick={() => { if (!dirty || window.confirm("Discard this unsaved observation?")) { setSelected(null); setDirty(false); } }}>Close entry</button></div>
         {unsaved ? <p>Save the verified worksheet entries before adding this observation.</p> : null}
       </form> : null}
-      {countId && open ? <ul className={styles.results} aria-label="Ingredient names">{visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <li key={row.review_key}><Can permission="counts.create"><button type="button" disabled={busy || unsaved} onClick={() => choose(row)} aria-label={"Record " + row.name}><span className={styles.item}><strong>{row.name}</strong><span>{row.category}</span></span><span className={styles.action}>{saved.has(row.review_key) ? saved.get(row.review_key)!.length + " saved · Add another" : "Record"}</span></button></Can></li>)}</ul> : <>      <div className="table-wrap count-table-wrap"><table><thead><tr><th>Name</th><th>Stock type</th><th>Recorded</th>{countId && open ? <th>Next step</th> : null}</tr></thead><tbody>{visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <tr key={row.review_key}>
+      {countId && open ? <ul className={styles.results} aria-label="Ingredient names">{visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <li key={row.review_key}><Can permission="counts.create"><button type="button" disabled={busy || unsaved} onClick={() => choose(row)} aria-label={"Record " + row.name}><span className={styles.item}><strong>{row.name}</strong><span>{row.category}</span><LastCheck rows={saved.get(row.review_key)}/></span><span className={styles.action}>{saved.has(row.review_key) ? saved.get(row.review_key)!.length + " saved · Add another" : "Record"}</span></button></Can></li>)}</ul> : <>      <div className="table-wrap count-table-wrap"><table><thead><tr><th>Name</th><th>Stock type</th><th>Recorded</th>{countId && open ? <th>Next step</th> : null}</tr></thead><tbody>{visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(row => <tr key={row.review_key}>
         <td data-label="Name">{row.name}<small className="count-base-unit">{row.category}</small></td><td data-label="Stock type">{types[row.kind]}</td>
-        <td data-label="Recorded">{saved.has(row.review_key) ? `${saved.get(row.review_key)!.length} saved` : "Not recorded"}</td>
+        <td data-label="Recorded">{saved.has(row.review_key) ? `${saved.get(row.review_key)!.length} saved` : "Not recorded"}<LastCheck rows={saved.get(row.review_key)}/></td>
         {countId && open ? <td data-label="Next step"><Can permission="counts.create"><button className="secondary" disabled={busy || unsaved} onClick={() => choose(row)} aria-label={`Record ${row.name}`}>{saved.has(row.review_key) ? "Add another batch or unit" : "Record count"}</button></Can></td> : null}
       </tr>)}</tbody></table></div></>}
 

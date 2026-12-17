@@ -75,6 +75,12 @@ def live_balances(db: Session, location_id: str) -> dict[str, Decimal]:
     }
 
 
+def iso_count_time(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
+
+
 def serialize_session(db: Session, session: CountSession, viewer: User) -> dict:
     location = db.get(Location, session.location_id)
     item_ids = {line.item_id for line in session.lines}
@@ -131,6 +137,7 @@ def serialize_session(db: Session, session: CountSession, viewer: User) -> dict:
             "variance_quantity": None if hide_blind_values else (str(variance) if variance is not None else None),
             "live_drift_quantity": None if hide_blind_values else str(drift),
             "note": line.note,
+            "checked_at": iso_count_time(line.checked_at),
         })
     return {
         "id": session.id,
@@ -453,7 +460,12 @@ def save_count_entries(count_id: str, payload: CountEntriesUpdate, db: Session =
                 fail(422, "Unit conversion is not verified for this item")
             quantity = sum((part.quantity * choices[part.unit_id] for part in entry.components), Decimal("0"))
         try:
-            row.counted_quantity = checked_quantity(quantity, unit.precision)
+            validated = checked_quantity(quantity, unit.precision)
+            if validated is None:
+                row.checked_at = None
+            elif row.counted_quantity != validated or entry.has_package_counts or entry.components is not None:
+                row.checked_at = datetime.now(timezone.utc)
+            row.counted_quantity = validated
         except ValueError as exc:
             fail(422, str(exc))
         row.counted_by_user_id = user.id
@@ -509,6 +521,7 @@ def request_recount(count_id: str, payload: RecountRequest, db: Session = Depend
         fail(422, "One or more recount items do not belong to this session")
     for item_id in payload.item_ids:
         by_item[item_id].counted_quantity = None
+        by_item[item_id].checked_at = None
         by_item[item_id].note = f"Recount requested: {payload.reason}"
     session.status = "open"
     session.approved_by_user_id = None
@@ -596,10 +609,10 @@ class ExceptionResolve(BaseModel):
 
 
 def exception_payload(row: CountException) -> dict:
-    return {field: getattr(row, field) for field in (
+    return {**{field: getattr(row, field) for field in (
         "id", "item_name", "category", "brand_pack", "observed_unit", "count_note",
         "status", "resolved_item_id", "resolution_note", "physical_observation"
-    )}
+    )}, "saved_at": iso_count_time(row.created_at)}
 
 
 def observation_values(payload):
@@ -677,6 +690,7 @@ def resolve_count_exception(count_id: str, exception_id: str, payload: Exception
         # The observation never silently becomes stock. Staff must explicitly
         # recount the canonical line, including any quantity already entered.
         line.counted_quantity = None
+        line.checked_at = None
         line.note = "Recount including resolved observation: " + row.item_name[:160]
         row.status = "mapped"
         row.resolved_item_id = item.id

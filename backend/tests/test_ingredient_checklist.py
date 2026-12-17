@@ -177,3 +177,28 @@ def test_prior_kitchen_reference_accepts_existing_observations_without_guessing_
     assert len({original_digest, prior_digest, catalogue["sha256"]}) == 3
     verify_checklist_reference("RM-066", prior_digest)
     verify_checklist_reference("OBS-D06-09", prior_digest)
+
+
+def test_each_observation_keeps_its_original_save_time_on_retry(client):
+    from datetime import datetime, timezone
+
+    owner, counter, location, cid, user_id = context(client)
+    catalogue = client.get('/api/v1/counts/ingredient-checklist', headers=counter).json()
+    url = f'/api/v1/counts/{cid}/exceptions'
+    before = datetime.now(timezone.utc)
+    body = observation(catalogue, 'RM-036')
+    first = client.post(url, headers=counter, json=body)
+    assert first.status_code == 201, first.text
+    online = first.json()['exceptions'][0]
+    assert before <= datetime.fromisoformat(online['saved_at']) <= datetime.now(timezone.utc)
+    assert 'captured_at' not in online['physical_observation']
+    retried = client.post(url, headers=counter, json=body).json()['exceptions'][0]
+    assert retried['saved_at'] == online['saved_at']
+    offline = observation(catalogue, 'M-GAR-01', '1.25')
+    offline['offline_actor_id'] = user_id
+    offline['physical_observation']['captured_at'] = '2026-12-16T10:34:00+08:00'
+    response = client.post(url, headers=counter, json=offline)
+    assert response.status_code == 201, response.text
+    entry = next(row for row in response.json()['exceptions'] if row['id'] != online['id'])
+    assert datetime.fromisoformat(entry['physical_observation']['captured_at']) == datetime.fromisoformat('2026-12-16T02:34:00+00:00')
+    assert datetime.fromisoformat(entry['saved_at']) >= before

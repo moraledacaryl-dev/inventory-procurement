@@ -50,3 +50,29 @@
  .search label{flex-basis:100px}
  .search button{padding-inline:8px}
 }
+
+/* Keep the worksheet action prominent without burying setup or offline prep. */
+.secondaryActions{display:flex;align-items:flex-start;flex-wrap:wrap;gap:2px 14px;margin:8px 0}
+.secondaryActions .start{margin:0;min-width:0}
+.secondaryActions .start[open]{flex-basis:100%}
+.secondaryActions .start summary{background:transparent;border-color:#c3d3c6;padding-inline:10px}
+.secondaryActions .offlineLink{font-size:14px}
+.sessionIdentity{width:100%;min-width:0}
+.sessionTop>p{font-size:13px}
+.countNumber{min-height:44px}
+.session .next{width:100%;text-align:center;white-space:normal}
+.featured{grid-column:1/-1;border-color:#89aa93;background:#eef6ec;box-shadow:inset 4px 0 #32654b;padding:clamp(13px,2vw,22px)}
+.featured h3{font-size:clamp(22px,3vw,30px)}
+.featured .progress{margin-bottom:0}
+@media(min-width:720px){
+ .featured{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,max-content);align-items:center;column-gap:clamp(12px,2vw,24px)}
+ .featured .sessionTop{justify-content:flex-start}
+ .featured .next{width:auto;margin-top:0}
+}
+@media(min-width:560px) and (max-width:1024px){
+ .session .next{min-height:48px}
+}
+@media(max-width:420px){
+ .secondaryActions{gap:0 8px}
+ .secondaryActions .offlineLink{padding-inline:0}
+}

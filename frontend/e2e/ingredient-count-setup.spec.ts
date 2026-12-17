@@ -50,9 +50,13 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
     const method=route.request().method();
     const reply=(json:unknown,status=200)=>route.fulfill({json,status});
     if(method==="GET"){
+      if(path==="/ready") return reply({status:"ready",database:"ok"});
       if(path==="/auth/me") return reply({id:"counter1",full_name:"Synthetic Counter",email:"counter@example.invalid",role:"counter",permissions:["counts.read","counts.create","counts.submit","recipes.read"],accessible_modules:["counts","recipes"]});
       if(path==="/counts/locations") return reply([location]);
-      if(path==="/counts/workspace") return reply({rows:[{...header,progress:progress()}],pagination:{page:1,page_size:25,total:1,has_previous:false,has_next:false}});
+      if(path==="/counts/workspace") return reply({rows:[
+        {...header,id:"recent-reviewed",status:"approved",count_number:"COUNT-REVIEWED",location_name:"Demo review shelf",progress:progress()},
+        {...header,progress:progress()},
+      ],pagination:{page:1,page_size:25,total:2,has_previous:false,has_next:false}});
       if(path===counts+"/detail") return reply(detail());
       if(path==="/counts/ingredient-checklist") return reply({version:"fixture",sha256:"test",total:0,counts:{},rows:[]});
     }
@@ -91,8 +95,19 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   const noOverflow=async()=>{
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
   };
+  const tabletLayout = info.project.name === "ipad-webkit" || process.env.COUNTS_TABLET_CHECK === "1";
+  if (tabletLayout) await page.setViewportSize({width:744,height:1133});
   await page.goto("/counts");
-  await page.getByRole("link",{name:"Continue counting · COUNT-TEST"}).click();
+  const continueCount = page.getByRole("link",{name:"Continue counting · COUNT-TEST"});
+  const firstCard=page.getByRole("list",{name:"Active count sessions"}).getByRole("listitem").first();
+  await expect(firstCard).toContainText("Synthetic counting shelf");
+  if (tabletLayout) {
+    await expect(continueCount).toBeInViewport();
+    const path=info.outputPath("ipad-mini-count-list.png");
+    await page.screenshot({path,animations:"disabled",scale:"css"});
+    await info.attach("ipad-mini-count-list",{path,contentType:"image/png"});
+  }
+  await continueCount.click();
   await expect(page).toHaveURL(/\/counts\/synthetic-01$/);
   for(const heading of ["Snapshot","Live","Variance"]) await expect(page.getByRole("columnheader",{name:heading,exact:true})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Approve and post",exact:true})).toHaveCount(0);
@@ -102,7 +117,23 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   await expect(weigh("eggs")).toHaveCount(0);
   await expect(row("eggs")).toContainText(/Pieces/i); await expect(row("flour")).toContainText(/Grams/i);
   await expect(quantity("eggs")).toHaveValue("");
-  await expect(page.getByRole("button",{name:"Save my counts",exact:true})).toBeDisabled();
+  const saveCounts=page.getByRole("button",{name:"Save my counts",exact:true});
+  const captureTablet=async(label:string)=>{
+    const path=info.outputPath(label+".png");
+    await page.screenshot({path,animations:"disabled",scale:"css"});
+    await info.attach(label,{path,contentType:"image/png"});
+  };
+  if (tabletLayout) {
+    for(const [label,width,height] of [["portrait",744,1133],["landscape",1133,744]] as const){
+      await page.setViewportSize({width,height});
+      await expect(quantity("eggs")).toBeInViewport({ratio:1});
+      await expect(saveCounts).toBeInViewport({ratio:1});
+      await noOverflow();
+      await captureTablet("ipad-mini-count-"+label);
+    }
+    await page.setViewportSize({width:744,height:1133});
+  }
+  await expect(saveCounts).toBeDisabled();
   await quantity("eggs").fill("0");
   await page.getByRole("button",{name:"Save my counts",exact:true}).click();
   await expect(page.getByText("Count progress saved",{exact:true})).toBeVisible();
@@ -127,6 +158,14 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   await noOverflow(); await capture("opened-plus-sealed-total");
   await panel.getByRole("button",{name:"Use this total",exact:true}).click();
   await expect(quantity("flour")).toHaveValue("1250");
+  if (tabletLayout) {
+    await expect(saveCounts).toBeEnabled();
+    await expect(saveCounts).toBeInViewport({ratio:1});
+    // Applying a total must not silently save or submit the count.
+    expect(quantities.has("flour")).toBe(false);
+    await expect(page.getByText("Calculated quantity is not saved yet.",{exact:true})).toBeVisible();
+    await captureTablet("ipad-mini-applied-not-saved");
+  }
   await weigh("sauce").click();
   panel=page.getByRole("region",{name:"Count packs or containers for Synthetic sauce"});
   await panel.getByRole("button",{name:"Set up an empty container",exact:true}).click();

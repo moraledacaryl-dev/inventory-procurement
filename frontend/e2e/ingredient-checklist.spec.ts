@@ -128,5 +128,9 @@ test("counter sees ingredient names, records raw and prepared stock, resumes and
   await expect(page.getByText(/Observed: 350 mL.*2027-01-22/)).toBeVisible();
   page.once("dialog", async dialog => { await dialog.accept("Synthetic second pass for unit verification"); });
   await page.getByRole("button", { name: "Return survey for counting" }).click(); await expect(page.getByText("Survey returned to staff", { exact: true })).toBeVisible();
-  expect((await (await page.request.get("/api/v1/items")).json()).length).toBe(initialItems.length);
+  // Other specs can create unrelated synthetic SKUs in the shared database.
+  const recordedNames = new Set(["Fresh garlic","Dairy all-purpose cream","Roasted garlic paste"]);
+  const affectedItems = (items:{id:string;name:string}[]) => items.filter(item => recordedNames.has(item.name)).map(item => item.id).sort();
+  const finalItems = await (await page.request.get("/api/v1/items")).json();
+  expect(affectedItems(finalItems)).toEqual(affectedItems(initialItems));
 });

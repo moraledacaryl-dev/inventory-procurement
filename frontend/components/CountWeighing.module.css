@@ -16,3 +16,4 @@
 .saved{color:#125749;font-size:.82rem;font-weight:700}.error{color:#a01e32!important;font-weight:700}
 .weight{display:flex;align-items:end;gap:.4rem}.weight label{flex:1}.remove{min-width:44px}
 .check{font-size:.79rem;display:flex;gap:.45rem;align-items:center}.check input{height:1.2rem;width:1.2rem;flex:none}
+.panel .check input{width:1.2rem;height:1.2rem;min-height:1.2rem}

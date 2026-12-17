@@ -52,7 +52,7 @@ test('physical count saves packs, clears entries, recounts and posts once with i
   await page.goto(`/counts/${count.id}`);
   await page.getByLabel('Find an item, SKU or barcode').fill(item.sku);
   await expect(page.locator('thead th').filter({hasText:/^Snapshot$/})).toHaveCount(0);
-  await expect(page.getByText('Base unit: G',{exact:true})).toBeVisible();
+  await expect(page.getByText('Count in grams',{exact:true})).toBeVisible();
   await page.getByText('Count packs or another unit',{exact:true}).click();
   await page.getByLabel(`Count unit for ${item.name}`,{exact:true}).selectOption(kg.id);
   await page.getByLabel(`Pack quantity for ${item.name}`).fill('1');

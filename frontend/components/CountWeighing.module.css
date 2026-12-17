@@ -1,0 +1,19 @@
+.feature{width:100%;min-width:0;max-width:35rem}
+.toggle{border:0;background:transparent;color:var(--text,#1b3433);font-size:.82rem;font-weight:700;padding:.4rem 0;text-align:left;min-height:40px;box-shadow:none}
+.toggle span{display:inline-grid;place-items:center;background:#dff5ef;color:#075e51;border-radius:8px;width:25px;height:25px;margin-right:6px;font-size:1rem}
+.panel{color:#172f32;border:1px solid #b9dcd3;border-radius:16px;padding:clamp(.7rem,2vw,1.05rem);background:linear-gradient(155deg,#ecf9f5,#fff 55%);display:grid;gap:.65rem;margin-top:.3rem;box-shadow:0 8px 23px #143f3312;text-align:left;min-width:0}
+.panel h3,.panel h4,.panel p{margin:.22rem 0}.panel h3{font-size:1.05rem;line-height:1.25}.panel h4{font-size:.96rem}.panel p{font-size:.82rem;line-height:1.45;color:#375554;overflow-wrap:anywhere}
+.eyebrow,.result span{display:block;font-size:.64rem;letter-spacing:.12em;font-weight:800;color:#28645a}
+.group{border:0;margin:0;padding:0;display:grid;gap:.72rem;min-width:0}
+.steps{border-top:1px solid #d1e8e0;padding-top:.75rem;display:grid;gap:.5rem;min-width:0}
+.field{display:grid;gap:.28rem;min-width:0;font-size:.79rem;font-weight:700;color:#223d3c}
+.field input,.field select{background:#fff;color:#172f32;border:1px solid #b1cec8;border-radius:9px;padding:.5rem .65rem;min-height:44px;width:100%;min-width:0;font-size:1rem;box-sizing:border-box}
+.input{position:relative;display:block}.input input{padding-right:4.2rem}.input span{position:absolute;right:.65rem;top:50%;transform:translateY(-50%);color:#416663;font-size:.79rem;pointer-events:none}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8.6rem,100%),1fr));gap:.5rem}
+.actions{display:flex;gap:.45rem;flex-wrap:wrap}.panel button{min-height:44px;white-space:normal}.panel button:focus-visible,.panel input:focus-visible,.panel select:focus-visible,.toggle:focus-visible{outline:3px solid #229c87;outline-offset:2px}
+.result{background:#dff5ee;border-radius:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:.65rem .75rem;gap:.5rem}
+.result output{font-weight:850;font-size:1.32rem;color:#11483f;font-variant-numeric:tabular-nums}
+.saved{color:#125749;font-size:.82rem;font-weight:700}.error{color:#a01e32!important;font-weight:700}
+.weight{display:flex;align-items:end;gap:.4rem}.weight label{flex:1}.remove{min-width:44px}
+.check{font-size:.79rem;display:flex;gap:.45rem;align-items:center}.check input{height:1.2rem;width:1.2rem;flex:none}
+.panel .check input{width:1.2rem;height:1.2rem;min-height:1.2rem}

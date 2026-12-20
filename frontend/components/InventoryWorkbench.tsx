@@ -47,7 +47,7 @@ function CountAction(){
   const open=result?.rows.filter(row=>row.status==="open")??[];
   const reviewing=result?.rows.some(row=>row.status==="pending_approval"||row.status==="survey_review");
   return <>
-    <div className={styles.panelHead}><h3>{open.length ? "Resume a count" : "Count stock"}</h3><span className={styles.pill}>Stocktake</span></div>
+    <div className={styles.panelHead}><h3>{open.length ? "Resume a count" : "Count stock"}</h3></div>
     {!result && !failed ? <p role="status" className={styles.note}>Checking for open counts…</p> : null}
     {failed ? <div className={styles.panelFoot}><Action href="/counts">Open counts</Action><span className={styles.note}>Active counts could not be loaded here.</span></div> : null}
     {open.length ? <>
@@ -69,7 +69,7 @@ function CountAction(){
 
 function ReceiveAction({access}:{access:DeliveryAccess}){
   return <>
-    <div className={styles.panelHead}><h3>Does it have a purchase order?</h3><span className={styles.pill}>Receiving</span></div>
+    <div className={styles.panelHead}><h3>Does it have a purchase order?</h3></div>
     <div className={styles.choices}>
       {access.po ? <Link className={styles.choice} href="/receiving"><span><b>Yes, match the PO</b><small>Pick the order and record what arrived.</small></span><strong aria-hidden="true">→</strong></Link> : null}
       {access.direct ? <Link className={styles.choice} href="/stock#no-po-receipt"><span><b>No, record a direct receipt</b><small>Enter the delivery without an order.</small></span><strong aria-hidden="true">→</strong></Link> : null}
@@ -151,7 +151,7 @@ function Workstation({available,role,userId,access}:{available:Task[];role:strin
   }
 
   return <section className={styles.bench} aria-labelledby="workbench-title">
-    <div className={styles.top}><div><p className={styles.kicker}><i aria-hidden="true"/> HIDDEN OASIS / INVENTORY</p><h2 id="workbench-title">What are you doing?</h2></div>
+    <div className={styles.top}><h2 id="workbench-title">Choose a task</h2>
     {shown.length>1?<button type="button" className={styles.edit} aria-pressed={editing} onClick={()=>{cancel();setEditing(!editing);}}>{editing?"Done":"Reorder tasks"}</button>:null}</div>
     {editing?<p className={styles.reorderHint}>Drag or use Earlier and Later. Only this device’s layout changes.</p>:null}
     <span className="sr-only" role="status">{notice}</span>

@@ -19,7 +19,7 @@ test("tablet workbench keeps saved shortcut order and opens existing forms witho
 
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/dashboard");
-  const desk = page.getByRole("region", { name: "What are you doing?" });
+  const desk = page.getByRole("region", { name: "Choose a task" });
   await expect(desk.getByRole("button", { name: "Count stock" })).toBeVisible();
   await expect(desk.getByRole("button", { name: "Receive a delivery", exact: true })).toHaveCount(1);
   await desk.getByRole("button", { name: "Receive a delivery", exact: true }).click();
@@ -63,7 +63,7 @@ test("existing count goes straight to its location instead of starting a second 
     pagination:{has_next:false},
   }}));
   await page.goto("/dashboard");
-  const desk = page.getByRole("region", { name: "What are you doing?" });
+  const desk = page.getByRole("region", { name: "Choose a task" });
   await expect(desk.getByRole("heading", { name: "Resume a count" })).toBeVisible();
   await expect(desk.getByRole("link", { name: /Kitchen.*3\/8 counted.*Continue/ })).toHaveAttribute("href","/counts/fixture-count-kitchen");
   await expect(desk.getByRole("link", { name: "Start a new count" })).toHaveCount(0);

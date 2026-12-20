@@ -67,3 +67,33 @@
 #no-po-receipt, #waste-and-spoilage, #new-count { scroll-margin-top: 94px; }
 .dashboard-overview-details { margin-top: 0; }
 .dashboard-overview-details > .dashboard-details__body { padding-top: 16px; padding-bottom: 16px; }
+
+/* Shared tablet workspace chrome: native type and restrained contrast, without a decorative dashboard banner. */
+.app-shell {
+  --canvas:#f4f6fa;
+  --ink:#111827;
+  --muted:#505d70;
+  --line:#dce3ef;
+  --line-strong:#c4cfde;
+  --brand:#2454d7;
+  --brand-strong:#193fa9;
+  --brand-soft:#eaf0ff;
+  background:var(--canvas);
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+}
+.app-shell .sidebar { background:#152033; color:#edf2ff; }
+.app-shell .sidebar :is(.nav-label,.brand-subtitle,.sidebar-footer span) { color:#aebed7; }
+.app-shell .sidebar .brand-mark { color:#193fa9; background:#eaf0ff; box-shadow:none; }
+.app-shell .sidebar .nav-link { color:#cfdbed; }
+.app-shell .sidebar .nav-link:hover { color:#fff; transform:none; }
+.app-shell .sidebar .nav-link.active { background:#273d67; color:#fff; box-shadow:none; }
+.app-shell .sidebar .nav-link.active svg { color:#b8cbff; }
+.app-shell .page-heading-bar { background:transparent; border:0; box-shadow:none; padding-inline:0; border-radius:0; }
+.app-shell .page-heading :is(h1,p,.page-kicker) { font-family:inherit; }
+.app-shell .page-title-icon { background:#eaf0ff; color:#2454d7; border:0; box-shadow:none; }
+.app-shell .page-heading h1 { color:var(--ink); letter-spacing:-.045em; font-weight:740; }
+.app-shell .page-kicker { color:var(--muted); }
+.app-shell .page-heading-bar + .page-content { padding-top:16px; }
+.app-shell .main-area[data-page="/dashboard"] .page-heading-bar { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
+.app-shell .main-area[data-page="/dashboard"] .dashboard-analytics { box-shadow:none; }

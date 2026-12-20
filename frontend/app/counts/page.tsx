@@ -40,7 +40,6 @@ export default function CountsPage(){
   const[page,setPage]=useState(1);
   const[view,setView]=useState<CountView>("active");
   const[referenceOpened,setReferenceOpened]=useState(false);
-  const newCount=useRef<HTMLDetailsElement>(null);
   const[searchDraft,setSearchDraft]=useState("");
   const[search,setSearch]=useState("");
   const[pagination,setPagination]=useState<{page:number;page_size:number;total:number;has_previous:boolean;has_next:boolean}|null>(null);
@@ -75,12 +74,6 @@ export default function CountsPage(){
     if(next===view)return;
     latestRequest.current++;setLoading(true);setCounts([]);setPagination(null);setPage(1);setView(next);setError("");
   }
-  function showStart(){
-    const panel=newCount.current;
-    if(!panel)return;
-    panel.open=true;
-    panel.querySelector("select")?.focus();
-  }
   const active=view==="active";
   return <AppShell title="Counts" description="Record what’s physically on the shelf. Review and stock posting stay separate.">
     <div className={styles.workspace}>
@@ -93,7 +86,7 @@ export default function CountsPage(){
         <div><p className={styles.kicker}>Hidden Oasis · Inventory</p><h2 id="count-board-title">Stocktake desk</h2></div>
         <div className={styles.boardLinks}><Can permission="prep.record"><Link className={styles.offlineLink} href="/recipes">Recipe playbook</Link></Can><Link className={styles.offlineLink} href="/counts/offline">Prepare offline counting</Link></div>
       </div>
-    <Can permission="counts.create"><details ref={newCount} className={styles.start}><summary><h2>Start a new count</h2><span aria-hidden="true">+</span></summary><div className={styles.startForm}><form onSubmit={create}><FormSection title="Where will you count?"><FormField label="Location" name="count-location" required><select name="location_id" required defaultValue=""><option value="">Select location</option>{locations.map(row=><option key={row.id} value={row.id}>{row.code} — {row.name}</option>)}</select></FormField><FormField label="Review limit (for managers)" name="count-threshold" required hint="Set how much difference an authorized approver may accept automatically. Leave 0 unless your supervisor tells you otherwise. Staff counts with differences can still require approval."><input name="approval_threshold" type="number" min="0" step="0.0001" defaultValue="0"/></FormField><FormField label="Notes" name="count-notes" optional><textarea name="notes"/></FormField><label className="check-control"><input type="checkbox" name="blind_count" defaultChecked/><span><strong>Count without seeing expected stock</strong><small>Recommended: the number already saved in the system stays hidden until review.</small></span></label></FormSection><div className="form-actions"><button className="primary" disabled={saving}>{saving?"Starting…":"Start counting items"}</button></div></form>{feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}</div></details></Can>
+    <Can permission="counts.create"><details className={styles.start}><summary><h2>Start a new count</h2><span aria-hidden="true">+</span></summary><div className={styles.startForm}><form onSubmit={create}><FormSection title="Where will you count?"><FormField label="Location" name="count-location" required><select name="location_id" required defaultValue=""><option value="">Select location</option>{locations.map(row=><option key={row.id} value={row.id}>{row.code} — {row.name}</option>)}</select></FormField><FormField label="Review limit (for managers)" name="count-threshold" required hint="Set how much difference an authorized approver may accept automatically. Leave 0 unless your supervisor tells you otherwise. Staff counts with differences can still require approval."><input name="approval_threshold" type="number" min="0" step="0.0001" defaultValue="0"/></FormField><FormField label="Notes" name="count-notes" optional><textarea name="notes"/></FormField><label className="check-control"><input type="checkbox" name="blind_count" defaultChecked/><span><strong>Count without seeing expected stock</strong><small>Recommended: the number already saved in the system stays hidden until review.</small></span></label></FormSection><div className="form-actions"><button className="primary" disabled={saving}>{saving?"Starting…":"Start counting items"}</button></div></form>{feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}</div></details></Can>
       <div className={styles.views} role="group" aria-label="Count views">
         <button type="button" aria-pressed={active} onClick={()=>changeView("active")}>Active counts</button>
         <button type="button" aria-pressed={!active} onClick={()=>changeView("history")}>History</button>
@@ -111,8 +104,7 @@ export default function CountsPage(){
       {error?<div role="alert"><p>{error}</p><button className="secondary" onClick={()=>void load()}>Retry loading counts</button></div>:null}
       {!loading&&!error&&!counts.length?<div className={styles.empty}>
         <h3>{search?"No matching counts":active?"No active counts":"No count history yet"}</h3>
-        <p>{search?"Check the storage area or count number, or switch views.":active?"Start a count for the storage area you’re checking. Finished and cancelled counts are in History.":"Posted and cancelled sessions will appear here. Nothing is deleted when you switch views."}</p>
-        {!search&&active&&locations.length>0?<Can permission="counts.create"><button type="button" className="primary" onClick={showStart}>Choose a storage area</button></Can>:null}
+        <p>{search?"Check the storage area or count number, or switch views.":active?"Use Start a new count above to choose the storage area. Finished and cancelled counts are in History.":"Posted and cancelled sessions will appear here. Nothing is deleted when you switch views."}</p>
       </div>:null}
       {!error&&counts.length>0?<ul className={styles.sessions} aria-label={active?"Active count sessions":"Count history"}>{counts.map(count=><li key={count.id} className={styles.session}>
         <div className={styles.sessionTop}><p>{count.location_code}{count.created_at?<> · <time dateTime={count.created_at}>{countDate(count.created_at)}</time></>:null}</p><StatusBadge status={count.status} tone={count.status==="open"?"info":count.status==="pending_approval"?"warning":undefined} label={count.status==="pending_approval"?"Awaiting approval":count.status==="survey_review"?"Observations for review":undefined}/></div>

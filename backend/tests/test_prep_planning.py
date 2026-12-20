@@ -7,7 +7,7 @@ from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.models.inventory import Location, StockMovement
 from app.models.pass6 import OperationalAccessScope
-from app.models.prep_planning import PrepReviewReceipt
+from app.models.prep_planning import PrepCorrectionRequest, PrepCorrectionRevision, PrepObservation, PrepReviewReceipt
 from app.models.production import PosProductMapping, ProductionBatch
 from app.models.user import User
 from test_kitchen_playbook import fixture, LIBRARY, SESSION, login
@@ -88,6 +88,33 @@ def test_baseline_and_observations_do_not_post_stock_or_pos(client):
     other_receipt = receipt_path.replace(record["id"], alternate_location.json()["id"])
     assert client.put(other_receipt, json={}, headers=manager).status_code == 404
     assert client.put(receipt_path, json={}, headers=owner).status_code == 409
+    request_path = receipt_path.replace("receipt", "correction-request")
+    submit_path = receipt_path.replace("receipt", "corrected-actuals")
+    reason = {"reason": "Recheck the count and cream amount."}
+    assert client.put(request_path, json={"reason": "  "}, headers=manager).status_code == 422
+    request = client.put(request_path, json=reason, headers=manager)
+    assert request.status_code == 200, request.text
+    assert client.put(request_path, json=reason, headers=manager).json() == request.json()
+    assert client.put(request_path, json={"reason": "Overwrite"}, headers=manager).status_code == 409
+    assert client.put(receipt_path, json={}, headers=manager).status_code == 409
+    assert client.get(queue_path).json()["rows"] == []
+    assert [entry["id"] for entry in client.get(queue_path, params={"status": "needs_correction"}).json()["rows"]] == [record["id"]]
+    corrected = {"actual_servings": 8, "ingredients": [{"name": "Cream", "quantity": 900, "unit": "mL"}], "lot_evidence": "Cream LOT-A", "notes": "Rechecked count."}
+    other = enter(client, "other@example.com")
+    assert client.put(submit_path, json=corrected, headers=other).status_code == 404
+    staff = enter(client, "prep@example.com")
+    own = client.get(PATH).json()["entries"][0]
+    assert own["can_correct"] and own["correction"]["reason"] == reason["reason"]
+    assert client.put(request_path, json=reason, headers=staff).status_code == 403
+    changed = client.put(submit_path, json=corrected, headers=staff)
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["revision"]["actuals"] == corrected
+    assert client.put(submit_path, json=corrected, headers=staff).json() == changed.json()
+    assert client.put(submit_path, json=dict(corrected, actual_servings=7), headers=staff).status_code == 409
+    enter(client, "prepared-review@example.com")
+    queue_after = client.get(queue_path).json()["rows"][0]
+    assert queue_after["id"] == record["id"] and queue_after["actual_servings"] == 9
+    assert queue_after["correction"]["revision"]["actuals"]["actual_servings"] == 8
     marked = client.put(receipt_path, json={"note": "Verify recipe mapping"}, headers=manager)
     assert marked.status_code == 200, marked.text
     retry_review = client.put(receipt_path, json={"note": "Verify recipe mapping"}, headers=manager)
@@ -101,6 +128,7 @@ def test_baseline_and_observations_do_not_post_stock_or_pos(client):
     assert client.get(queue_path).status_code == 403
     assert client.put(receipt_path, json={}, headers=staff).status_code == 403
     assert client.post(PATH + "/observations", json=record, params=edition, headers=staff).json() == saved.json()
+    assert client.put(submit_path, json=dict(corrected, actual_servings=4), headers=staff).status_code == 409
     enter(client, "owner@example.com")
     assert len(client.get(queue_path).json()["rows"]) == 1
     assert {r["expected_servings"] for r in client.get(PATH).json()["entries"]} == {10}
@@ -110,5 +138,8 @@ def test_baseline_and_observations_do_not_post_stock_or_pos(client):
     assert client.put(PATH + "/baseline", json=baseline, params=edition, headers=owner).status_code == 409
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(PrepReviewReceipt)) == 1
+        assert db.scalar(select(func.count()).select_from(PrepCorrectionRequest)) == 1
+        assert db.scalar(select(func.count()).select_from(PrepCorrectionRevision)) == 1
+        assert db.scalar(select(func.count()).select_from(PrepObservation)) == 2
         for model in (PosProductMapping, StockMovement, ProductionBatch):
             assert db.scalar(select(func.count()).select_from(model)) == 0

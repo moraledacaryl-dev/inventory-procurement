@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, field_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from typing import Annotated, Literal
@@ -14,7 +14,8 @@ from app.core.roles import has_permission
 from app.db.session import get_db
 from app.models.inventory import Location
 from app.models.kitchen_playbook import KitchenPlaybook
-from app.models.prep_planning import PrepBaseline, PrepObservation, PrepReviewReceipt
+from app.models.prep_planning import (PrepBaseline, PrepCorrectionRequest, PrepCorrectionRevision,
+                                     PrepObservation, PrepReviewReceipt)
 from app.models.user import User
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids
 
@@ -74,6 +75,40 @@ class ReviewReceiptInput(BaseModel):
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
 
 
+class RequestCorrectionInput(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class CorrectActualsInput(BaseModel):
+    actual_servings: Amount
+    ingredients: list[Ingredient] = Field(min_length=1, max_length=40)
+    lot_evidence: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+    notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+
+def correction_view(request, revision):
+    if request is None:
+        return None
+    return {"reason": request.reason, "requested_by": request.requester,
+            "requested_at": request.requested_at.replace(tzinfo=timezone.utc).isoformat(),
+            "revision": ({"actuals": revision.payload, "submitted_by": revision.submitter,
+                          "submitted_at": revision.submitted_at.replace(tzinfo=timezone.utc).isoformat()} if revision else None)}
+
+
+def scoped_observation(db, user, observation_id, *, original_cook_only=False):
+    # All decisions on the same source serialize here in the production database.
+    row = db.scalar(select(PrepObservation).where(PrepObservation.id == str(observation_id)).with_for_update())
+    allowed = visible_location_ids(db, user)
+    if row is None or (allowed is not None and row.location_id not in allowed) or (original_cook_only and row.user_id != user.id):
+        raise HTTPException(404, "This prep record isn't available to your account.")
+    return row
+
+
+def check_actor(actor, user):
+    if actor != user.id:
+        raise HTTPException(409, "The signed-in account changed. Reopen this prep record.")
+
+
 def receipt_view(receipt):
     if not receipt:
         return None
@@ -82,15 +117,24 @@ def receipt_view(receipt):
 
 
 @router.get("/review/queue")
-def review_queue(status: Literal["waiting", "reviewed"] = "waiting",
+def review_queue(status: Literal["waiting", "needs_correction", "reviewed"] = "waiting",
                  page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
                  db: Session = Depends(get_db), user: User = Depends(require_permission("inventory.*"))):
     allowed = visible_location_ids(db, user)
-    rows = (select(PrepObservation, Location.name, PrepReviewReceipt)
+    correction_pending = (PrepCorrectionRequest.observation_id.is_not(None)
+                          & PrepCorrectionRevision.observation_id.is_(None))
+    filter_by_status = {
+        "waiting": PrepReviewReceipt.observation_id.is_(None) & (or_(
+            PrepCorrectionRequest.observation_id.is_(None), PrepCorrectionRevision.observation_id.is_not(None))),
+        "needs_correction": PrepReviewReceipt.observation_id.is_(None) & correction_pending,
+        "reviewed": PrepReviewReceipt.observation_id.is_not(None),
+    }
+    rows = (select(PrepObservation, Location.name, PrepReviewReceipt, PrepCorrectionRequest, PrepCorrectionRevision)
             .join(Location, PrepObservation.location_id == Location.id)
             .outerjoin(PrepReviewReceipt, PrepReviewReceipt.observation_id == PrepObservation.id)
-            .where(PrepReviewReceipt.observation_id.is_(None) if status == "waiting"
-                   else PrepReviewReceipt.observation_id.is_not(None)))
+            .outerjoin(PrepCorrectionRequest, PrepCorrectionRequest.observation_id == PrepObservation.id)
+            .outerjoin(PrepCorrectionRevision, PrepCorrectionRevision.observation_id == PrepObservation.id)
+            .where(filter_by_status[status]))
     if allowed is not None:
         rows = rows.where(PrepObservation.location_id.in_(allowed))
     result = db.execute(rows.order_by(PrepObservation.created_at.desc(), PrepObservation.id.desc())
@@ -98,13 +142,13 @@ def review_queue(status: Literal["waiting", "reviewed"] = "waiting",
     return {
         "actor_id": user.id, "has_next": len(result) > 25,
         "rows": [{**view(row), "code": row.code, "location_name": location_name,
-                  "review": receipt_view(receipt),
+                  "review": receipt_view(receipt), "correction": correction_view(request, revision),
                   "posting_blockers": [
                       "No verified approved production recipe is linked to this prep record.",
                       "Recorded ingredient amounts and yield are not mapped to stock items and stock units.",
                       "Verify stock lot allocations where required. The recorded batch label and lot notes are evidence only.",
                   ]}
-                 for row, location_name, receipt in result[:25]],
+                 for row, location_name, receipt, request, revision in result[:25]],
     }
 
 
@@ -112,12 +156,10 @@ def review_queue(status: Literal["waiting", "reviewed"] = "waiting",
 def review_receipt(observation_id: UUID, payload: ReviewReceiptInput,
                    actor: Annotated[str, Header(alias="X-Prep-Actor")],
                    db: Session = Depends(get_db), user: User = Depends(require_permission("inventory.*"))):
-    if actor != user.id:
-        raise HTTPException(409, "The signed-in account changed. Reopen the review queue.")
-    row = db.get(PrepObservation, str(observation_id))
-    allowed = visible_location_ids(db, user)
-    if row is None or (allowed is not None and row.location_id not in allowed):
-        raise HTTPException(404, "This prep record isn't available in your review queue.")
+    check_actor(actor, user)
+    row = scoped_observation(db, user, observation_id)
+    if db.get(PrepCorrectionRequest, row.id) and not db.get(PrepCorrectionRevision, row.id):
+        raise HTTPException(409, "Wait for the cook to submit corrected actuals before reviewing this record.")
     prior = db.get(PrepReviewReceipt, row.id)
     if prior is not None:
         if prior.reviewer_id == user.id and prior.note == payload.note:
@@ -137,6 +179,61 @@ def review_receipt(observation_id: UUID, payload: ReviewReceiptInput,
     return receipt_view(receipt)
 
 
+@router.put("/review/{observation_id}/correction-request")
+def request_correction(observation_id: UUID, payload: RequestCorrectionInput,
+                       actor: Annotated[str, Header(alias="X-Prep-Actor")],
+                       db: Session = Depends(get_db), user: User = Depends(require_permission("inventory.*"))):
+    check_actor(actor, user)
+    row = scoped_observation(db, user, observation_id)
+    prior = db.get(PrepCorrectionRequest, row.id)
+    if prior and prior.requested_by == user.id and prior.reason == payload.reason:
+        return correction_view(prior, db.get(PrepCorrectionRevision, row.id))
+    if prior or db.get(PrepReviewReceipt, row.id):
+        raise HTTPException(409, "This record has already been returned or reviewed.")
+    request = PrepCorrectionRequest(observation_id=row.id, requested_by=user.id, requester=user.full_name,
+                                    requested_at=datetime.now(timezone.utc), reason=payload.reason)
+    db.add(request)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        prior = db.get(PrepCorrectionRequest, row.id)
+        if prior and prior.requested_by == user.id and prior.reason == payload.reason:
+            return correction_view(prior, db.get(PrepCorrectionRevision, row.id))
+        raise HTTPException(409, "This record was already returned for correction.") from None
+    return correction_view(request, None)
+
+
+@router.put("/review/{observation_id}/corrected-actuals")
+def submit_corrected_actuals(observation_id: UUID, payload: CorrectActualsInput,
+                             actor: Annotated[str, Header(alias="X-Prep-Actor")],
+                             db: Session = Depends(get_db), user: User = Depends(require_permission("prep.record"))):
+    check_actor(actor, user)
+    row = scoped_observation(db, user, observation_id, original_cook_only=True)
+    request = db.get(PrepCorrectionRequest, row.id)
+    prior = db.get(PrepCorrectionRevision, row.id)
+    data = payload.model_dump(mode="json")
+    if prior and prior.submitted_by == user.id and prior.payload == data:
+        return correction_view(request, prior)
+    if not request or prior or db.get(PrepReviewReceipt, row.id):
+        raise HTTPException(409, "This prep record is not open for corrections.")
+    original_actuals = {key: row.payload.get(key, "") for key in data}
+    if data == original_actuals:
+        raise HTTPException(422, "Change at least one amount, ingredient, lot note, or prep note.")
+    revision = PrepCorrectionRevision(observation_id=row.id, submitted_by=user.id, submitter=user.full_name,
+                                      submitted_at=datetime.now(timezone.utc), payload=data)
+    db.add(revision)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        prior = db.get(PrepCorrectionRevision, row.id)
+        if prior and prior.submitted_by == user.id and prior.payload == data:
+            return correction_view(request, prior)
+        raise HTTPException(409, "Corrected actuals were already submitted.") from None
+    return correction_view(request, revision)
+
+
 @router.get("/{code}")
 def get_planning(code: Code, db: Session = Depends(get_db), user: User = Depends(require_permission("recipes.read"))):
     edition = current_card(db, code)
@@ -148,11 +245,17 @@ def get_planning(code: Code, db: Session = Depends(get_db), user: User = Depends
         entries = entries.where(PrepObservation.location_id.in_(allowed))
     if not has_permission(user.role, "prep.manage"):
         entries = entries.where(PrepObservation.user_id == user.id)
+    records = db.scalars(entries.order_by(PrepObservation.created_at.desc(), PrepObservation.id).limit(50)).all()
+    record_ids = [row.id for row in records]
+    corrections = {row.observation_id: row for row in db.scalars(select(PrepCorrectionRequest).where(PrepCorrectionRequest.observation_id.in_(record_ids)))}
+    revisions = {row.observation_id: row for row in db.scalars(select(PrepCorrectionRevision).where(PrepCorrectionRevision.observation_id.in_(record_ids)))}
     baseline = db.get(PrepBaseline, code)
     return {"actor_id": user.id, "edition": edition, "baseline": (baseline.payload if baseline and baseline.edition == edition else None),
             "can_edit": has_permission(user.role, "prep.manage"), "can_log": has_permission(user.role, "prep.record"),
             "locations": [{"id": l.id, "name": l.name} for l in db.scalars(locations)],
-            "entries": [view(r) for r in db.scalars(entries.order_by(PrepObservation.created_at.desc(), PrepObservation.id).limit(50))]}
+            "entries": [{**view(r), "correction": correction_view(corrections.get(r.id), revisions.get(r.id)),
+                         "can_correct": r.user_id == user.id and has_permission(user.role, "prep.record")}
+                        for r in records]}
 
 
 @router.put("/{code}/baseline")

@@ -81,7 +81,7 @@ function PrepAction({access}:{access:PrepAccess}){
     <div className={styles.panelHead}><h3>Kitchen prep</h3></div>
     <div className={styles.choices}>
       {access.log ? <Link className={styles.choice} href="/recipes"><span><b>Log what you made</b><small>Choose a recipe and record the actual yield. Stock stays the same.</small></span><strong aria-hidden="true">→</strong></Link> : null}
-      {access.post ? <Link className={styles.choice} href="/production#production-batches"><span><b>Review &amp; post to stock</b><small>Use an approved recipe. Stock changes only when the batch is posted.</small></span><strong aria-hidden="true">→</strong></Link> : null}
+      {access.post ? <Link className={styles.choice} href="/production/prep-review"><span><b>Review logged prep</b><small>See the exact amounts and yield. Review does not change stock.</small></span><strong aria-hidden="true">→</strong></Link> : null}
     </div>
   </>;
 }

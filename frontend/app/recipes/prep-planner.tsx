@@ -7,7 +7,7 @@ import { anchorUnits, carbonaraControl, exactIngredient, planPrep } from "../../
 import type { PrepBaseline, PrepIngredient } from "../../lib/prepPlanning";
 import styles from "./reader.module.css";
 
-type Entry = { id: string; name: string; actual_servings: number; expected_servings: number | null; recorded_at: string; prepared_at: string; batch_label: string; recorded_by: string; location_id: string; ingredients: PrepIngredient[]; edition: string; notes: string };
+type Entry = { id: string; name: string; actual_servings: number; expected_servings: number | null; recorded_at: string; prepared_at: string; batch_label: string; recorded_by: string; location_id: string; ingredients: PrepIngredient[]; edition: string; notes: string; lot_evidence?: string };
 type Workspace = { actor_id: string; edition: string; can_edit: boolean; can_log: boolean; baseline: PrepBaseline | null; locations: { id: string; name: string }[]; entries: Entry[] };
 type Row = { name: string; quantity: string; unit: string };
 const empty = { name: "", quantity: "", unit: "" };
@@ -44,7 +44,7 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
   const [groups, setGroups] = useState(0), [anchor, setAnchor] = useState(0), [amount, setAmount] = useState(""), [unit, setUnit] = useState("");
   const [editing, setEditing] = useState(false), [recording, setRecording] = useState(false);
   const [rows, setRows] = useState<Row[]>([empty]), [name, setName] = useState(""), [servings, setServings] = useState("");
-  const [actual, setActual] = useState(""), [location, setLocation] = useState(""), [notes, setNotes] = useState("");
+  const [actual, setActual] = useState(""), [location, setLocation] = useState(""), [notes, setNotes] = useState(""), [lotEvidence, setLotEvidence] = useState("");
   const [batchLabel, setBatchLabel] = useState(""), [preparedAt, setPreparedAt] = useState("");
   const [pending, setPending] = useState<object | null>(null);
   const [yieldOverride, setYieldOverride] = useState("");
@@ -83,7 +83,7 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
     setRows(ingredients?.length ? toRows(ingredients) : [empty]);
     setName(baseline?.name ?? String(pack.recipe.name).slice(0, 100));
     setServings(edit && baseline?.servings != null ? String(baseline.servings) : "");
-    setActual(""); setNotes(""); setBatchLabel(""); setPreparedAt(manilaNow()); setBatchEstimate(!edit && usePlan ? (plan?.servings ?? (plan ? null : plannedBase?.servings ?? null)) : null);
+    setActual(""); setNotes(""); setLotEvidence(""); setBatchLabel(""); setPreparedAt(manilaNow()); setBatchEstimate(!edit && usePlan ? (plan?.servings ?? (plan ? null : plannedBase?.servings ?? null)) : null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -100,11 +100,11 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
         setEditing(false); setFeedback("Baseline saved for the current playbook.");
       } else {
         const payload = pending ?? { id: crypto.randomUUID(), location_id: location || (workspace.locations.length === 1 ? workspace.locations[0].id : ""),
-          name: name.trim(), batch_label: batchLabel.trim(), prepared_at: preparedAt + ":00+08:00", ingredients: fromRows(rows), expected_servings: batchEstimate == null ? null : Number(rounded(batchEstimate)), actual_servings: +actual, notes: notes.trim() };
+          name: name.trim(), batch_label: batchLabel.trim(), prepared_at: preparedAt + ":00+08:00", ingredients: fromRows(rows), expected_servings: batchEstimate == null ? null : Number(rounded(batchEstimate)), actual_servings: +actual, notes: notes.trim(), lot_evidence: lotEvidence.trim() };
         setPending(payload);
         const saved = await offlineApi<Entry>(path + "/observations" + edition, { method: "POST", headers, body: JSON.stringify(payload) });
         setWorkspace({ ...workspace, entries: [saved, ...workspace.entries.filter(row => row.id !== saved.id)].slice(0, 50) });
-        setPending(null); setRecording(false); setFeedback("Prep saved online. No stock or POS changes.");
+        setPending(null); setRecording(false); setFeedback("Prep saved for manager review. Stock unchanged.");
       }
     } catch (error) {
       if (error instanceof ApiError && [400, 401, 403, 404, 409, 422].includes(error.status)) setPending(null);
@@ -162,6 +162,7 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
               <option value="">Choose location</option>{workspace?.locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
             {batchEstimate != null ? <p>Estimated: {display(batchEstimate)} portions</p> : null}
             <label>Usable portions actually packed<input type="number" min="0" max="1000000" step="any" inputMode="decimal" required value={actual} onChange={e => setActual(e.target.value)} /></label>
+            <label>Ingredient lot codes, if known (optional)<input maxLength={300} value={lotEvidence} onChange={e => setLotEvidence(e.target.value)} placeholder="Example: Cream LOT123" /></label>
             <label>Notes (optional)<input maxLength={500} value={notes} onChange={e => setNotes(e.target.value)} /></label>
           </>}
         </fieldset>
@@ -178,7 +179,7 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
         <summary>{entry.batch_label} · {display(entry.actual_servings)} usable portions · {manilaTime(entry.prepared_at)}</summary>
         <p><strong>{entry.name}</strong></p>
         <p>Saved by {entry.recorded_by} at {manilaTime(entry.recorded_at)} · {workspace.locations.find(l => l.id === entry.location_id)?.name ?? "Archived location"} · {entry.edition}{entry.expected_servings != null ? ` · Estimated ${display(entry.expected_servings)}` : ""}</p>
-        <ul>{entry.ingredients.map((row, index) => <li key={index}>{row.name}: {display(row.quantity)} {row.unit}</li>)}</ul>{entry.notes ? <p>{entry.notes}</p> : null}
+        <ul>{entry.ingredients.map((row, index) => <li key={index}>{row.name}: {display(row.quantity)} {row.unit}</li>)}</ul>{entry.lot_evidence ? <p>Lot evidence: {entry.lot_evidence}</p> : null}{entry.notes ? <p>{entry.notes}</p> : null}
       </details>)}</div> : null}
     </> : null}
   </details>;

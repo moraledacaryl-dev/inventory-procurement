@@ -30,3 +30,14 @@ class PrepObservation(Base):
     actor: Mapped[str] = mapped_column(String(150))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     payload: Mapped[dict] = mapped_column(JSON)
+
+
+class PrepReviewReceipt(Base):
+    """Acknowledge exactly one observation without authorizing stock posting."""
+    __tablename__ = "prep_review_receipts"
+
+    observation_id: Mapped[str] = mapped_column(ForeignKey("prep_observations.id"), primary_key=True)
+    reviewer_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    reviewer: Mapped[str] = mapped_column(String(150))
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str] = mapped_column(String(500), default="")

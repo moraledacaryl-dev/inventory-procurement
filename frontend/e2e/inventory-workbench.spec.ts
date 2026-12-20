@@ -69,7 +69,7 @@ test("existing count goes straight to its location instead of starting a second 
   await expect(desk.getByRole("link", { name: "Start a new count" })).toHaveCount(0);
 });
 
-test("kitchen prep keeps logging and stock posting together without skipping review", async ({ page }) => {
+test("kitchen prep opens the non-posting review queue", async ({ page }) => {
   const response = await page.request.post("/api/v1/auth/login", {
     headers: { "X-Requested-With": "HiddenOasisInventory" },
     data: { email, password },
@@ -86,7 +86,8 @@ test("kitchen prep keeps logging and stock posting together without skipping rev
   await desk.getByRole("button", { name: "Kitchen prep", exact: true }).click();
   await expect(desk.getByText("Choose a recipe and record the actual yield. Stock stays the same.")).toBeVisible();
   await expect(desk.getByRole("link", { name: /^Log what you made/ })).toHaveAttribute("href", "/recipes");
-  await desk.getByRole("link", { name: /^Review & post to stock/ }).click();
-  await expect(page.locator("#production-batches")).toBeVisible();
+  await desk.getByRole("link", { name: /^Review logged prep/ }).click();
+  await expect(page.getByRole("region", { name: "Kitchen prep review" })).toBeVisible();
+  await expect(page.getByText("Stock is unchanged.")).toBeVisible();
   expect(writes).toEqual([]);
 });

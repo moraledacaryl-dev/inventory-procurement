@@ -1,0 +1,31 @@
+.queue{max-width:950px;margin-inline:auto;color:#111827;display:grid;gap:12px}
+.top,.filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.top{justify-content:space-between}
+.top a{color:#1c43a9;display:inline-flex;align-items:center;min-height:44px;font-weight:650}
+.filters{padding:3px;background:#e9eef7;border-radius:10px}
+.filters button{background:transparent;color:#334155;border:0;border-radius:8px;min-height:44px;padding:0 12px;cursor:pointer;font-weight:640}
+.filters button[aria-pressed="true"]{background:#fff;color:#193fa9}
+.notice{color:#304764;background:#eef2fb;padding:12px 14px;border-radius:10px}
+.batch{min-width:0;border:1px solid #dce3ef;border-radius:12px;background:#fff}
+.batch summary{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 14px;min-height:60px;list-style:none}
+.batch summary::-webkit-details-marker{display:none}
+.batch summary > span{min-width:0;overflow-wrap:anywhere}
+.batch summary strong{display:block;font-size:1.02rem}
+.batch summary small{display:block;color:#505d70}
+.batch summary::after{content:"+";font-size:1.2rem;font-weight:650;color:#2454d7}
+.batch[open] summary::after{content:"−"}
+.batch .portions{margin-inline-start:auto;white-space:nowrap;font-variant-numeric:tabular-nums;color:#1c43a9;font-weight:650}
+.detail{padding:0 14px 16px}
+.detail p{margin:10px 0;overflow-wrap:anywhere}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;border-block:1px solid #dce3ef;padding:10px 0}
+.stats span,.stats strong{display:block;font-variant-numeric:tabular-nums}
+.stats span{color:#505d70;font-size:.84rem}
+.detail h3{margin:12px 0 6px;font-size:1rem}
+.ingredients{list-style:none;padding:0;margin:0}
+.ingredients li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #e5eaf1;padding:7px 0}
+.ingredients span,.ingredients strong{overflow-wrap:anywhere}
+.blocked{background:#fff7df;color:#5f4406;padding:9px 12px;border-radius:8px;margin:12px 0}
+.blocked h3{margin-top:0}
+.blocked ul{margin:4px 0;padding-inline-start:20px}
+.form{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.form label{flex:1 1 210px;display:grid;gap:2px}

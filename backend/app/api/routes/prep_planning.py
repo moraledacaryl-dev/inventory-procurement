@@ -7,14 +7,14 @@ from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, field_v
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from typing import Annotated
+from typing import Annotated, Literal
 
 from app.api.deps import require_permission
 from app.core.roles import has_permission
 from app.db.session import get_db
 from app.models.inventory import Location
 from app.models.kitchen_playbook import KitchenPlaybook
-from app.models.prep_planning import PrepBaseline, PrepObservation
+from app.models.prep_planning import PrepBaseline, PrepObservation, PrepReviewReceipt
 from app.models.user import User
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids
 
@@ -47,6 +47,7 @@ class Observation(BaseModel):
     actual_servings: Amount
     expected_servings: Amount | None = None
     notes: str = Field(default="", max_length=500)
+    lot_evidence: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
 
     @field_validator("prepared_at")
     @classmethod
@@ -67,6 +68,73 @@ def current_card(db, code):
 def view(row):
     return {**row.payload, "recorded_at": row.created_at.replace(tzinfo=timezone.utc).isoformat(),
             "recorded_by": row.actor, "edition": row.edition}
+
+
+class ReviewReceiptInput(BaseModel):
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+
+def receipt_view(receipt):
+    if not receipt:
+        return None
+    return {"reviewer": receipt.reviewer, "reviewed_at": receipt.reviewed_at.replace(tzinfo=timezone.utc).isoformat(),
+            "note": receipt.note}
+
+
+@router.get("/review/queue")
+def review_queue(status: Literal["waiting", "reviewed"] = "waiting",
+                 page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
+                 db: Session = Depends(get_db), user: User = Depends(require_permission("inventory.*"))):
+    allowed = visible_location_ids(db, user)
+    rows = (select(PrepObservation, Location.name, PrepReviewReceipt)
+            .join(Location, PrepObservation.location_id == Location.id)
+            .outerjoin(PrepReviewReceipt, PrepReviewReceipt.observation_id == PrepObservation.id)
+            .where(PrepReviewReceipt.observation_id.is_(None) if status == "waiting"
+                   else PrepReviewReceipt.observation_id.is_not(None)))
+    if allowed is not None:
+        rows = rows.where(PrepObservation.location_id.in_(allowed))
+    result = db.execute(rows.order_by(PrepObservation.created_at.desc(), PrepObservation.id.desc())
+                        .offset((page - 1) * 25).limit(26)).all()
+    return {
+        "actor_id": user.id, "has_next": len(result) > 25,
+        "rows": [{**view(row), "code": row.code, "location_name": location_name,
+                  "review": receipt_view(receipt),
+                  "posting_blockers": [
+                      "No verified approved production recipe is linked to this prep record.",
+                      "Recorded ingredient amounts and yield are not mapped to stock items and stock units.",
+                      "Verify stock lot allocations where required. The recorded batch label and lot notes are evidence only.",
+                  ]}
+                 for row, location_name, receipt in result[:25]],
+    }
+
+
+@router.put("/review/{observation_id}/receipt")
+def review_receipt(observation_id: UUID, payload: ReviewReceiptInput,
+                   actor: Annotated[str, Header(alias="X-Prep-Actor")],
+                   db: Session = Depends(get_db), user: User = Depends(require_permission("inventory.*"))):
+    if actor != user.id:
+        raise HTTPException(409, "The signed-in account changed. Reopen the review queue.")
+    row = db.get(PrepObservation, str(observation_id))
+    allowed = visible_location_ids(db, user)
+    if row is None or (allowed is not None and row.location_id not in allowed):
+        raise HTTPException(404, "This prep record isn't available in your review queue.")
+    prior = db.get(PrepReviewReceipt, row.id)
+    if prior is not None:
+        if prior.reviewer_id == user.id and prior.note == payload.note:
+            return receipt_view(prior)
+        raise HTTPException(409, "This prep record has already been reviewed. Refresh the queue.")
+    receipt = PrepReviewReceipt(observation_id=row.id, reviewer_id=user.id, reviewer=user.full_name,
+                                reviewed_at=datetime.now(timezone.utc), note=payload.note)
+    db.add(receipt)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        prior = db.get(PrepReviewReceipt, row.id)
+        if prior is not None and prior.reviewer_id == user.id and prior.note == payload.note:
+            return receipt_view(prior)
+        raise HTTPException(409, "This prep record has already been reviewed. Refresh the queue.") from None
+    return receipt_view(receipt)
 
 
 @router.get("/{code}")
@@ -109,6 +177,9 @@ def record_prep(code: Code, payload: Observation, edition: Annotated[str, Query(
     if actor != user.id:
         raise HTTPException(409, "The signed-in account changed. Reopen the recipe.")
     data = payload.model_dump(mode="json")
+    # Keep empty optional evidence absent so an older exact request still retries.
+    if not data["lot_evidence"]:
+        del data["lot_evidence"]
     prior = db.get(PrepObservation, str(payload.id))
     if prior:
         if prior.user_id != user.id or prior.code != code or prior.edition != edition or prior.payload != data:

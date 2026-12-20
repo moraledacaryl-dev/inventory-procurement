@@ -1,3 +1,4 @@
+import type { PrepCorrection } from "../../lib/prepCorrection";
 import { FormEvent, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { ApiError } from "../../lib/api";
@@ -220,10 +221,13 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
         <summary>{entry.batch_label} · {display(entry.correction?.revision?.actuals.actual_servings ?? entry.actual_servings)} usable portions · {manilaTime(entry.prepared_at)}{entry.correction ? entry.correction.revision ? " · Correction submitted" : " · Needs correction" : ""}</summary>
         <p><strong>{entry.name}</strong></p>
         <p>Saved by {entry.recorded_by} at {manilaTime(entry.recorded_at)} · {workspace.locations.find(l => l.id === entry.location_id)?.name ?? "Archived location"} · {entry.edition}{entry.expected_servings != null ? ` · Estimated ${display(entry.expected_servings)}` : ""}</p>
-        <ul>{entry.ingredients.map((row, index) => <li key={index}>{row.name}: {display(row.quantity)} {row.unit}</li>)}</ul>{entry.lot_evidence ? <p>Original lot evidence: {entry.lot_evidence}</p> : null}{entry.notes ? <p>{entry.notes}</p> : null}
+        {entry.correction?.revision ? <p><b>Corrected ingredients</b></p> : null}
+        <ul>{(entry.correction?.revision?.actuals.ingredients ?? entry.ingredients).map((row, index) => <li key={index}>{row.name}: {display(row.quantity)} {row.unit}</li>)}</ul>
+        {(entry.correction?.revision ? entry.correction.revision.actuals.lot_evidence : entry.lot_evidence) ? <p>Lot evidence: {entry.correction?.revision ? entry.correction.revision.actuals.lot_evidence : entry.lot_evidence}</p> : null}
+        {(entry.correction?.revision ? entry.correction.revision.actuals.notes : entry.notes) ? <p>{entry.correction?.revision ? entry.correction.revision.actuals.notes : entry.notes}</p> : null}
         {entry.correction ? <div>
           <p><b>{entry.correction.revision ? "Correction submitted" : "Needs correction"}:</b> {entry.correction.reason}</p>
-          {entry.correction.revision ? <p>Corrected yield: {display(entry.correction.revision.actuals.actual_servings)} portions. Stock unchanged.</p> : entry.can_correct && online ? <CorrectPrepActuals entry={entry} actor={workspace.actor_id}
+          {entry.correction.revision ? <p>Corrected yield: {display(entry.correction.revision.actuals.actual_servings)} portions. Stock unchanged.</p> : entry.can_correct ? <CorrectPrepActuals entry={entry} actor={workspace.actor_id}
             onSaved={(correction) => {
               setWorkspace(current => current ? { ...current, entries: current.entries.map(row => row.id === entry.id ? { ...row, correction } : row) } : current);
               setFeedback("Corrected actuals resubmitted on the same batch. Stock unchanged.");

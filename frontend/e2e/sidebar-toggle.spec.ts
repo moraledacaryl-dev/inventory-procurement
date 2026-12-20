@@ -27,17 +27,21 @@ test("sidebar collapses and expands with usable navigation and a remembered desk
     await opener.click(); await page.getByRole("link", { name: "Inventory", exact: true }).click();
     await expect(page).toHaveURL(/\/items$/); await expect(sidebar).not.toHaveClass(/is-open/);
   } else {
-    const full = (await sidebar.boundingBox())!.width;
+    await expect(page.getByRole("button", { name: "Collapse navigation", exact: true })).toBeVisible();
+    await expect(sidebar).toBeVisible();
+    const full = await sidebar.evaluate(node => node.getBoundingClientRect().width);
+    expect(full).toBeGreaterThan(150);
     await page.getByRole("button", { name: "Collapse navigation", exact: true }).click();
     await expect(shell).toHaveClass(/sidebar-collapsed/);
-    expect((await sidebar.boundingBox())!.width).toBeLessThan(full);
-    expect((await page.locator("main").boundingBox())!.x).toBeLessThan(full);
+    await expect.poll(() => sidebar.evaluate(node => node.getBoundingClientRect().width)).toBeLessThan(full);
+    await expect.poll(() => page.locator("main").evaluate(node => node.getBoundingClientRect().x)).toBeLessThan(full);
     await capture(page, `${info.project.name}-collapsed-navigation`);
     await page.getByRole("link", { name: "Inventory", exact: true }).click(); await expect(page).toHaveURL(/\/items$/);
     await expect(page.getByRole("button", { name: "Expand navigation", exact: true })).toBeVisible();
     await page.reload(); await expect(shell).toHaveClass(/sidebar-collapsed/);
     await page.getByRole("button", { name: "Expand navigation", exact: true }).click();
-    await expect(shell).not.toHaveClass(/sidebar-collapsed/); expect((await sidebar.boundingBox())!.width).toBe(full);
+    await expect(shell).not.toHaveClass(/sidebar-collapsed/);
+    await expect.poll(() => sidebar.evaluate(node => node.getBoundingClientRect().width)).toBe(full);
     await page.reload(); await expect(shell).not.toHaveClass(/sidebar-collapsed/);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 2)).toBeTruthy();

@@ -21,7 +21,7 @@ const defaultOrder=tasks.map(item=>item.id);
 const firstByRole:Record<string,Id>={owner:"count",inventory_manager:"count",receiver:"receive",procurement_officer:"purchase"};
 const nextActions={
   waste:{ title:"Write off waste", status:"Changes stock after posting", steps:["Choose item and location","Select the lot","Record the write-off"],href:"/inventory-operations#waste-and-spoilage",label:"Open waste form" },
-  purchase:{ title:"Plan your next purchase", status:"Does not receive stock", steps:["Plan items","Create purchase order","Receive on delivery"],href:"/purchasing",label:"Open purchasing" },
+  purchase:{ title:"Plan your next purchase", status:"Does not receive stock", steps:["Plan items","Create purchase order","Receive on delivery"],href:"/purchasing?view=plan",label:"Open reorder planning" },
 } as const;
 
 function Glyph({task}:{task:Task}){
@@ -174,7 +174,7 @@ function Workstation({available,role,userId,access,prep}:{available:Task[];role:
         </li>)}
       </ul>
       {!editing?<div id="inventory-current-task" ref={heading} tabIndex={-1} className={styles.panel} role="region" aria-label={current.label+" next step"}>
-        {current.id==="count"?<CountAction/>:current.id==="receive"?<ReceiveAction access={access}/>:current.id==="prep"?<PrepAction access={prep}/>:next?<><div className={styles.panelHead}><h3>{next.title}</h3><span className={styles.pill}>{next.status}</span></div><ol className={styles.steps}>{next.steps.map((step,index)=><li key={step}><i aria-hidden="true">{index+1}</i>{step}</li>)}</ol><div className={styles.panelFoot}><Action href={next.href}>{next.label}</Action></div></>:null}
+        {current.id==="count"?<CountAction/>:current.id==="receive"?<ReceiveAction access={access}/>:current.id==="prep"?<PrepAction access={prep}/>:next?<><div className={styles.panelHead}><h3>{next.title}</h3><span className={styles.pill}>{next.status}</span></div><ol className={styles.steps}>{next.steps.map((step,index)=><li key={step}><i aria-hidden="true">{index+1}</i>{step}</li>)}</ol><div className={styles.panelFoot}><Action href={next.href}>{next.label}</Action>{current.id==="purchase"?<Link className={styles.textLink} href="/purchasing?view=source">Open pending purchase orders</Link>:null}</div></>:null}
       </div>:null}
     </div>
   </section>;

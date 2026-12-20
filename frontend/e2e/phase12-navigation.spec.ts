@@ -10,12 +10,23 @@ test("dashboard links open real inventory workspaces rather than ignored filters
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 
-  const pendingPO = page.locator(".metric-card-link").filter({ hasText: "Pending POs" });
+  const overview = page.locator("details.dashboard-overview-details");
+  await overview.locator("summary").filter({ hasText: "Stock and purchasing overview" }).click();
+  await expect(overview).toHaveAttribute("open", "");
+  const pendingPO = overview.getByRole("link", { name: /Pending POs/ });
+  await expect(pendingPO).toBeVisible();
   await expect(pendingPO).toHaveAttribute("href", "/purchasing?view=source");
   await pendingPO.click();
   await expect(page).toHaveURL(/\/purchasing\?view=source$/);
   await expect(page.getByRole("heading", { name: "Quotation comparison" })).toBeVisible();
 
-  await page.goto("/purchasing?view=plan");
+  await page.goto("/dashboard");
+  const desk = page.getByRole("region", { name: "Choose a task" });
+  await desk.getByRole("button", { name: "Plan a purchase", exact: true }).click();
+  const directPending = desk.getByRole("link", { name: "Open pending purchase orders", exact: true });
+  await expect(directPending).toHaveAttribute("href", "/purchasing?view=source");
+  await expect(directPending).toBeVisible();
+  await desk.getByRole("link", { name: "Open reorder planning", exact: true }).click();
+  await expect(page).toHaveURL(/\/purchasing\?view=plan$/);
   await expect(page.getByRole("heading", { name: "Reorder planning" })).toBeVisible();
 });

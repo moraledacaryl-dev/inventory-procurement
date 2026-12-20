@@ -83,7 +83,7 @@
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
 }
 .app-shell .sidebar { background:#fcfdff; color:#111827; border-inline-end:1px solid var(--line); }
-.app-shell .sidebar :is(.nav-label,.brand-subtitle,.sidebar-footer span) { color:#505d70; }
+.app-shell .sidebar :is(.nav-label,.brand-subtitle) { color:#505d70; }
 .app-shell .sidebar .brand-mark { color:#193fa9; background:#eaf0ff; box-shadow:none; }
 .app-shell .sidebar .nav-link { color:#334155; min-height:44px; }
 .app-shell .sidebar .nav-link:hover { color:#111827; background:#f1f4f9; transform:none; }

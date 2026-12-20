@@ -42,6 +42,9 @@ export default function CountsPage(){
   const[page,setPage]=useState(1);
   const[view,setView]=useState<CountView>("active");
   const[referenceOpened,setReferenceOpened]=useState(false);
+  // Native details can open before this route hydrates. Read that DOM state
+  // when React attaches so the shortcut never opens to an empty panel.
+  const attachReference=useCallback((node:HTMLDetailsElement|null)=>{if(node?.open)setReferenceOpened(true)},[]);
   const[searchDraft,setSearchDraft]=useState("");
   const[search,setSearch]=useState("");
   const[pagination,setPagination]=useState<{page:number;page_size:number;total:number;has_previous:boolean;has_next:boolean}|null>(null);
@@ -121,7 +124,7 @@ export default function CountsPage(){
       </details>:null}
     </section>
     <div className={styles.reference}>
-      <details className="count-reference" onToggle={event=>{if(event.currentTarget.open)setReferenceOpened(true)}}><summary>Browse ingredient and prepared-stock names</summary>{referenceOpened?<IngredientCountChecklist/>:null}</details>
+      <details className="count-reference" ref={attachReference} onToggle={event=>{if(event.currentTarget.open)setReferenceOpened(true)}}><summary>Browse ingredient and prepared-stock names</summary>{referenceOpened?<IngredientCountChecklist/>:null}</details>
       <Can permission="locations.*"><details className={styles.advanced}><summary>Count setup</summary><p><Link href="/locations">Set up actual storage locations</Link> · <Link href="/users">Set up count staff</Link></p></details></Can>
     </div>
     </div>

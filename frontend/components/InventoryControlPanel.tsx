@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "../lib/api";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { stableDraftIdempotency, type DraftIdempotencyState } from "../lib/draftIdempotency";
+import { ApiError, api } from "../lib/api";
 import { formatDateTime, formatMoney, formatQuantity } from "../lib/formatters";
 import { Can } from "./SessionContext";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -33,6 +34,8 @@ export function InventoryControlPanel({items,locations,lots,onChanged}:{items:It
   const[waste,setWaste]=useState<Waste[]>([]);
   const[transferLines,setTransferLines]=useState<TransferDraftLine[]>([{key:crypto.randomUUID(),item_id:"",quantity:"1"}]);
   const[wasteItemId,setWasteItemId]=useState("");
+  const wasteRequest=useRef<DraftIdempotencyState|null>(null);
+  const wasteSubmitting=useRef(false);
   const[feedback,setFeedback]=useState<Feedback>(null);
   const[busy,setBusy]=useState(false);
   const[pending,setPending]=useState<PendingAction>(null);
@@ -49,7 +52,28 @@ export function InventoryControlPanel({items,locations,lots,onChanged}:{items:It
   async function run(action:()=>Promise<unknown>,title:string,message?:string){setBusy(true);setFeedback(null);try{await action();setFeedback({tone:"success",title,message});await Promise.all([load(),Promise.resolve(onChanged())])}catch(error){setFeedback({tone:"error",title:"Action could not be completed",message:(error as Error).message})}finally{setBusy(false)}}
 
   async function createAdjustment(event:FormEvent<HTMLFormElement>){event.preventDefault();const form=event.currentTarget;const data=new FormData(form);const quantity=Number(data.get("quantity_delta"));if(!Number.isFinite(quantity)||quantity===0){setFeedback({tone:"error",title:"Enter a non-zero adjustment quantity"});return}await run(()=>api("/inventory-controls/adjustments",{method:"POST",body:JSON.stringify({location_id:data.get("location_id"),reason_code:data.get("reason_code"),reference:data.get("reference")||null,notes:data.get("notes")||null,idempotency_key:crypto.randomUUID(),lines:[{item_id:data.get("item_id"),quantity_delta:quantity,unit_cost:data.get("unit_cost")?Number(data.get("unit_cost")):null}]})}),"Adjustment posted","The signed adjustment was recorded as an immutable stock document.");form.reset()}
-  async function createWaste(event:FormEvent<HTMLFormElement>){event.preventDefault();const form=event.currentTarget;const data=new FormData(form);await run(()=>api("/inventory-controls/waste",{method:"POST",body:JSON.stringify({item_id:data.get("item_id"),location_id:data.get("location_id"),quantity:Number(data.get("quantity")),reason_code:data.get("reason_code"),lot_id:data.get("lot_id")||null,unit_cost:data.get("unit_cost")?Number(data.get("unit_cost")):null,reference:data.get("reference")||null,notes:data.get("notes")||null,idempotency_key:crypto.randomUUID()})}),"Write-off posted","Waste or spoilage was removed from stock and recorded for reporting.");form.reset();setWasteItemId("")}
+  async function createWaste(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(busy||wasteSubmitting.current)return;
+    const form=event.currentTarget,data=new FormData(form);
+    const payload={item_id:data.get("item_id"),location_id:data.get("location_id"),quantity:Number(data.get("quantity")),reason_code:data.get("reason_code"),lot_id:data.get("lot_id")||null,unit_cost:data.get("unit_cost")?Number(data.get("unit_cost")):null,reference:data.get("reference")||null,notes:data.get("notes")||null};
+    const request=stableDraftIdempotency(payload,wasteRequest.current);
+    if(wasteRequest.current&&request.key!==wasteRequest.current.key){
+      setFeedback({tone:"warning",title:"Check the unconfirmed write-off first",message:"Restore the original amounts and retry, or verify the transaction in Recent waste and spoilage before reopening this screen."});
+      return;
+    }
+    wasteRequest.current=request;wasteSubmitting.current=true;setBusy(true);setFeedback(null);
+    try{
+      const result=await api<{document_number:string}>("/inventory-controls/waste",{method:"POST",body:JSON.stringify({...payload,idempotency_key:request.key})});
+      wasteRequest.current=null;form.reset();setWasteItemId("");
+      setFeedback({tone:"success",title:"Write-off posted",message:`${result.document_number} was recorded against stock.`});
+      await Promise.allSettled([load(),Promise.resolve().then(onChanged)]);
+    }catch(error){
+      const rejected=error instanceof ApiError&&[400,401,403,404,422].includes(error.status);
+      if(rejected)wasteRequest.current=null;
+      setFeedback({tone:"error",title:"Write-off not confirmed",message:`${(error as Error).message}${rejected?"":" If the connection failed, retry without changing the form or check Recent waste and spoilage before recording it again."}`});
+    }finally{wasteSubmitting.current=false;setBusy(false)}
+  }
   async function createTransfer(event:FormEvent<HTMLFormElement>){event.preventDefault();const form=event.currentTarget;const data=new FormData(form);const lines=transferLines.filter(row=>row.item_id&&Number(row.quantity)>0).map(row=>({item_id:row.item_id,quantity:Number(row.quantity)}));if(!lines.length){setFeedback({tone:"error",title:"Add at least one valid transfer line"});return}await run(()=>api("/transfer-orders",{method:"POST",body:JSON.stringify({source_location_id:data.get("source_location_id"),destination_location_id:data.get("destination_location_id"),notes:data.get("notes")||null,lines})}),"Transfer order created","Stock remains at the source until the order is dispatched.");form.reset();setTransferLines([{key:crypto.randomUUID(),item_id:"",quantity:"1"}])}
 
   async function confirmPending(){if(!pending)return;const current=pending;await run(()=>api(`/transfer-orders/${current.transfer.id}/${current.kind}`,{method:"POST"}),current.kind==="dispatch"?"Transfer dispatched":"Transfer cancelled",current.kind==="dispatch"?"Stock moved from the source into the controlled in-transit location.":"The draft transfer was cancelled without changing stock.");setPending(null)}

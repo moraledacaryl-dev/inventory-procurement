@@ -9,19 +9,17 @@ import styles from "./InventoryWorkbench.module.css";
 const tasks = [
   {id:"count", label:"Count stock", icon:"M5 5h14v14H5zM8 9h8M8 13h4M8 16h7"},
   {id:"receive", label:"Receive a delivery", icon:"M3 7h11v10H3zM14 11h4l3 3v4h-7M6 18v2m12-2v2"},
-  {id:"prep", label:"Log kitchen prep", icon:"M8 4h8v4H8zM5 6h3m8 0h3v14H5V6m3 6h8m-8 4h8"},
-  {id:"production", label:"Post a production batch", icon:"M3 20V9l6 4V9l6 4V5h5v15H3m4-3h2m3 0h2"},
+  {id:"prep", label:"Kitchen prep", icon:"M8 4h8v4H8zM5 6h3m8 0h3v14H5V6m3 6h8m-8 4h8"},
   {id:"waste", label:"Record waste", icon:"M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"},
   {id:"purchase", label:"Plan a purchase", icon:"m3 4 2 0 3 11h11l2-7H7m2 11h1m7 0h1"},
 ] as const;
 type Task = (typeof tasks)[number];
 type Id = Task["id"];
 type DeliveryAccess = { po:boolean; direct:boolean };
+type PrepAccess = { log:boolean; post:boolean };
 const defaultOrder=tasks.map(item=>item.id);
 const firstByRole:Record<string,Id>={owner:"count",inventory_manager:"count",receiver:"receive",procurement_officer:"purchase"};
 const nextActions={
-  prep:{ title:"Log a prep batch", status:"Log only", steps:["Pick a recipe","Scale ingredients","Log actual yield"], href:"/recipes", label:"Choose a recipe" },
-  production:{ title:"Post a production batch", status:"Changes stock after posting", steps:["Pick an approved recipe","Enter actual use and yield","Review and post"],href:"/production", label:"Choose an approved recipe" },
   waste:{ title:"Write off waste", status:"Changes stock after posting", steps:["Choose item and location","Select the lot","Record the write-off"],href:"/inventory-operations#waste-and-spoilage",label:"Open waste form" },
   purchase:{ title:"Plan your next purchase", status:"Does not receive stock", steps:["Plan items","Create purchase order","Receive on delivery"],href:"/purchasing",label:"Open purchasing" },
 } as const;
@@ -78,24 +76,34 @@ function ReceiveAction({access}:{access:DeliveryAccess}){
   </>;
 }
 
+function PrepAction({access}:{access:PrepAccess}){
+  return <>
+    <div className={styles.panelHead}><h3>Kitchen prep</h3></div>
+    <div className={styles.choices}>
+      {access.log ? <Link className={styles.choice} href="/recipes"><span><b>Log what you made</b><small>Choose a recipe and record the actual yield. Stock stays the same.</small></span><strong aria-hidden="true">→</strong></Link> : null}
+      {access.post ? <Link className={styles.choice} href="/production#production-batches"><span><b>Review &amp; post to stock</b><small>Use an approved recipe. Stock changes only when the batch is posted.</small></span><strong aria-hidden="true">→</strong></Link> : null}
+    </div>
+  </>;
+}
+
 export function InventoryWorkbench(){
   const {user,can,canAccessModule}=useSession();
   if(!user)return null;
   const access={po:can("receiving.*")&&canAccessModule("receiving"),direct:can("inventory.*")&&canAccessModule("stock")};
+  const prep={log:can("prep.record")&&canAccessModule("recipe-library"),post:can("inventory.*")&&canAccessModule("production")};
   const allowed:Record<Id,boolean>={
     count:can("counts.create")&&canAccessModule("counts"),
     receive:access.po||access.direct,
-    prep:can("prep.record")&&canAccessModule("recipe-library"),
-    production:can("inventory.*")&&canAccessModule("production"),
+    prep:prep.log||prep.post,
     waste:can("inventory.*")&&canAccessModule("inventory-operations"),
     purchase:can("procurement.*")&&canAccessModule("purchasing"),
   };
   const available=tasks.filter(item=>allowed[item.id]);
   if(!available.length)return null;
-  return <Workstation key={user.id} userId={user.id} role={user.role} available={available} access={access}/>;
+  return <Workstation key={user.id} userId={user.id} role={user.role} available={available} access={access} prep={prep}/>;
 }
 
-function Workstation({available,role,userId,access}:{available:Task[];role:string;userId:string;access:DeliveryAccess}){
+function Workstation({available,role,userId,access,prep}:{available:Task[];role:string;userId:string;access:DeliveryAccess;prep:PrepAccess}){
   const key="hidden-oasis:workbench-order:"+userId;
   const [order,setOrder]=useState<Id[]>(defaultOrder);
   const [selected,setSelected]=useState<Id|null>(null);
@@ -109,7 +117,7 @@ function Workstation({available,role,userId,access}:{available:Task[];role:strin
     try{
       const stored:unknown=JSON.parse(localStorage.getItem(key)||"null");
       if(Array.isArray(stored)){
-        const normalized=stored.map(id=>id==="po"||id==="no-po"?"receive":id);
+        const normalized=stored.map(id=>id==="po"||id==="no-po"?"receive":id==="production"?"prep":id);
         const known=normalized.filter((id):id is Id=>defaultOrder.includes(id as Id));
         setOrder(Array.from(new Set([...known,...defaultOrder])));
       }
@@ -117,7 +125,7 @@ function Workstation({available,role,userId,access}:{available:Task[];role:strin
   },[key]);
   const shown=order.flatMap(id=>available.filter(item=>item.id===id));
   const current=available.find(item=>item.id===selected)||available.find(item=>item.id===firstByRole[role])||shown[0];
-  const next=current.id==="count"||current.id==="receive"?null:nextActions[current.id];
+  const next=current.id==="count"||current.id==="receive"||current.id==="prep"?null:nextActions[current.id];
 
   function choose(id:Id){
     setSelected(id);
@@ -166,7 +174,7 @@ function Workstation({available,role,userId,access}:{available:Task[];role:strin
         </li>)}
       </ul>
       {!editing?<div id="inventory-current-task" ref={heading} tabIndex={-1} className={styles.panel} role="region" aria-label={current.label+" next step"}>
-        {current.id==="count"?<CountAction/>:current.id==="receive"?<ReceiveAction access={access}/>:next?<><div className={styles.panelHead}><h3>{next.title}</h3><span className={styles.pill}>{next.status}</span></div><ol className={styles.steps}>{next.steps.map((step,index)=><li key={step}><i aria-hidden="true">{index+1}</i>{step}</li>)}</ol><div className={styles.panelFoot}><Action href={next.href}>{next.label}</Action></div></>:null}
+        {current.id==="count"?<CountAction/>:current.id==="receive"?<ReceiveAction access={access}/>:current.id==="prep"?<PrepAction access={prep}/>:next?<><div className={styles.panelHead}><h3>{next.title}</h3><span className={styles.pill}>{next.status}</span></div><ol className={styles.steps}>{next.steps.map((step,index)=><li key={step}><i aria-hidden="true">{index+1}</i>{step}</li>)}</ol><div className={styles.panelFoot}><Action href={next.href}>{next.label}</Action></div></>:null}
       </div>:null}
     </div>
   </section>;

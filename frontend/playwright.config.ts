@@ -21,6 +21,6 @@ export default defineConfig({
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },
     { name: "desktop-firefox", testMatch: /(?:login-entry|inventory-usability|ingredient-count-setup|package-stocktake-live)\.spec\.ts/, use: { ...devices["Desktop Firefox"], launchOptions: {} } },
-    { name: "ipad-webkit", testMatch: /(?:login-entry|login-safety|sidebar-toggle|ingredient-checklist|offline-counts|offline-recipes|inventory-usability|ingredient-count-setup|package-stocktake-live)\.spec\.ts/, use: { ...devices["iPad (gen 7)"], browserName: "webkit", launchOptions: {} } },
+    { name: "ipad-webkit", testMatch: /(?:login-entry|login-safety|sidebar-toggle|ingredient-checklist|inventory-workbench|offline-counts|offline-recipes|inventory-usability|ingredient-count-setup|package-stocktake-live)\.spec\.ts/, use: { ...devices["iPad (gen 7)"], browserName: "webkit", launchOptions: {} } },
   ],
 });

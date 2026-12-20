@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "../../components/AppShell";
 import { ErrorState, LoadingState } from "../../components/AsyncState";
+import { InventoryWorkbench } from "../../components/InventoryWorkbench";
 import { RoleWorkspace } from "../../components/RoleWorkspace";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useSession } from "../../components/SessionContext";
@@ -112,6 +113,7 @@ export default function Dashboard(){
   const donutStyle={background:summary?`conic-gradient(#42bd73 0 ${stops[0]}%,#f7b928 ${stops[0]}% ${stops[1]}%,#ef5555 ${stops[1]}% ${stops[2]}%,#aeb9c5 ${stops[2]}% 100%)`:"conic-gradient(#e5eaf0 0 100%)"};
 
   return <AppShell title="Dashboard" description="Stock, spending, and today’s priorities."><div className="dashboard-overview">
+    <InventoryWorkbench/>
     <section className="dashboard-welcome"><div><h2><UserGreeting/></h2><p>{summary?`Updated ${formatDateTime(summary.as_of)}`:"Loading the current operating picture."}</p></div><div className="dashboard-filters">{locationError?<span role="alert" className="field-error">Location filter unavailable: {locationError}</span>:null}<label><span>Location</span><select value={locationId} onChange={event=>setLocationId(event.target.value)}><option value="">All locations</option>{locations.map(location=><option key={location.id} value={location.id}>{location.code} — {location.name}</option>)}</select></label><label><span>Period</span><select value={days} onChange={event=>setDays(Number(event.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option><option value={365}>365 days</option></select></label></div></section>
 
 
@@ -133,6 +135,5 @@ export default function Dashboard(){
     </section>
     </div></details>
 
-    <section className="quick-actions-row" aria-label="Quick actions"><Link className="quick-action-button primary-action" href="/receiving">Receive delivery</Link><Link className="quick-action-button" href="/purchasing">Create purchase order</Link><Link className="quick-action-button" href="/counts">Start stock count</Link><Link className="quick-action-button" href="/items">Add product</Link></section>
   </div></AppShell>;
 }

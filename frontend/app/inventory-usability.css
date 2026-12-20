@@ -62,3 +62,6 @@
 .count-table-options{margin-top:18px;padding-top:8px;border-top:1px solid #dce4f1}
 .count-table-options>summary{min-height:44px;cursor:pointer;font-size:13px;color:#425c81;align-content:center}
 @media(max-width:560px){.count-session-list{grid-template-columns:minmax(0,1fr)}.count-session-list>li{padding:16px}}
+
+/* Keep direct workflow targets below the sticky app header. */
+#no-po-receipt, #waste-and-spoilage { scroll-margin-top: 94px; }

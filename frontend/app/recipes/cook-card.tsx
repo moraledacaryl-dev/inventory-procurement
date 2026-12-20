@@ -115,6 +115,7 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
     const section = document.getElementById("cook-" + id);
     if (!section) return;
     const target = step === undefined ? section : document.getElementById("cook-step-" + step) ?? section;
+    if (target instanceof HTMLDetailsElement) target.open = true;
     const inset = (nav.current?.offsetHeight ?? 0) + 14;
     window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - inset, behavior: "instant" });
     (target.querySelector<HTMLElement>("h3, h4, input") ?? target)?.focus({ preventScroll: true });
@@ -122,7 +123,7 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
   return <article className={styles.cook}>
     <nav ref={nav} className={styles.cookJump} aria-label="Jump within recipe">
       <button className={styles.allRecipes} onClick={() => choose("")}>← All recipes</button>
-      {[[ "ingredients", "Ingredients" ], ...(jumps.length ? jumps : [["method", "Method"]]), [ "checks", "Checks" ],
+      {[[ "ingredients", "Ingredients" ], ...(jumps.length ? jumps : [["method", "Method"]]), ["prep-planning", "Prep log"], ["checks", "Checks"],
         ].map(([id,label]) =>
         <button key={id} onClick={() => jump(id)}>{label}</button>)}
     </nav>
@@ -142,8 +143,8 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
     {cook.flow.length ? <ol className={styles.flow} aria-label="Cooking sequence">{cook.flow.map((step,index) => <li key={index}><b>{String(index+1).padStart(2,"0")}</b>{step}</li>)}</ol> : null}
     <div className={styles.cookGrid}>
       <section id="cook-ingredients" className={styles.cookPanel}><h3 tabIndex={-1}>Ingredients &amp; portions</h3>
-        <IngredientScale key={pack.recipe.key + pack.sha256} cook={cook} />
         <PrepPlanner key={pack.actor.id + pack.recipe.key + pack.sha256} pack={pack} />
+        <IngredientScale key={pack.recipe.key + pack.sha256} cook={cook} />
         {cook.setup.map(([label, rows], n) => <div key={n}><h4>{label}</h4><ul>{rows.map((line,i) => <li key={i}><Highlight text={line}/></li>)}</ul></div>)}
         {!cook.ingredients.length && !cook.setup.length ? <p>Exact weights are not recorded on this card. Check the batch source or the listed hold before preparation.</p> : null}
         {cook.related ? <button onClick={() => choose("playbook:" + cook.related)}>Open shared prep · {cook.related}</button> : null}

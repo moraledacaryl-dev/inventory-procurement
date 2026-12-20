@@ -1,9 +1,9 @@
 """Kitchen planning and observations, intentionally isolated from stock and POS."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -39,11 +39,21 @@ class Baseline(BaseModel):
 class Observation(BaseModel):
     id: UUID
     location_id: str = Field(min_length=1, max_length=36)
+    batch_label: Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, min_length=3,
+                                                 max_length=60, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]+$")]
+    prepared_at: AwareDatetime
     name: str = Field(min_length=1, max_length=100)
     ingredients: list[Ingredient] = Field(min_length=1, max_length=40)
     actual_servings: Amount
     expected_servings: Amount | None = None
     notes: str = Field(default="", max_length=500)
+
+    @field_validator("prepared_at")
+    @classmethod
+    def preparation_cannot_be_in_future(cls, value: datetime) -> datetime:
+        if value > datetime.now(timezone.utc) + timedelta(minutes=5):
+            raise ValueError("Preparation time cannot be in the future.")
+        return value.astimezone(timezone.utc)
 
 
 def current_card(db, code):
@@ -112,7 +122,8 @@ def record_prep(code: Code, payload: Observation, edition: Annotated[str, Query(
     if not location or not location.is_active:
         raise HTTPException(422, "Choose an active preparation location.")
     row = PrepObservation(id=str(payload.id), code=code, edition=edition, user_id=user.id,
-                          location_id=location.id, actor=user.full_name, created_at=datetime.now(timezone.utc), payload=data)
+                          location_id=location.id, batch_key=payload.batch_label, actor=user.full_name,
+                          created_at=datetime.now(timezone.utc), payload=data)
     db.add(row)
     try:
         db.commit()
@@ -120,5 +131,6 @@ def record_prep(code: Code, payload: Observation, edition: Annotated[str, Query(
         db.rollback()
         row = db.get(PrepObservation, str(payload.id))
         if not row or row.user_id != user.id or row.code != code or row.edition != edition or row.payload != data:
-            raise HTTPException(409, "This batch reference is already in use.")
+            raise HTTPException(409, {"code": "PREP_BATCH_ALREADY_LOGGED",
+                                      "message": "This batch label is already recorded at this location. Check the prep log or ask the owner instead of entering it again."})
     return view(row)

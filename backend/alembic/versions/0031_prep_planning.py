@@ -18,9 +18,11 @@ def upgrade():
                     sa.Column("edition", sa.String(60), nullable=False),
                     sa.Column("user_id", sa.String(36), sa.ForeignKey("users.id"), nullable=False),
                     sa.Column("location_id", sa.String(36), sa.ForeignKey("locations.id"), nullable=False),
+                    sa.Column("batch_key", sa.String(60), nullable=False),
                     sa.Column("actor", sa.String(150), nullable=False),
                     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-                    sa.Column("payload", sa.JSON(), nullable=False))
+                    sa.Column("payload", sa.JSON(), nullable=False),
+                    sa.UniqueConstraint("location_id", "batch_key", name="uq_prep_location_batch"))
     op.create_index("ix_prep_observations_code_created", "prep_observations", ["code", "created_at"])
 
 

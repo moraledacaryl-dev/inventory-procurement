@@ -325,3 +325,6 @@
 .prepRow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(4.5rem, 1fr) minmax(4.5rem, 1fr) auto; gap: .35rem; align-items: end; }
 .prepLog { margin-top: .8rem; }
 @media (max-width: 650px) { .prepRow { grid-template-columns: 1fr 1fr; } .prepRow label:first-child { grid-column: 1 / -1; } }
+.prepBatchIdentity { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .65rem; }
+.prepPlanner .prepBatchLabel { text-transform: uppercase; }
+.prepPlanner .prepFeedback { padding: .65rem; border-left: .2rem solid #39705d; background: #fff; }

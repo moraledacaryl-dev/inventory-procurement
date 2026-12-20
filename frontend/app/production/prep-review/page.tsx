@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import type { PrepCorrection } from "../../../lib/prepCorrection";
 import { AppShell } from "../../../components/AppShell";
@@ -14,12 +15,13 @@ type Observation = {
   id: string; code: string; edition: string; name: string; batch_label: string; location_name: string;
   prepared_at: string; recorded_at: string; recorded_by: string; actual_servings: number; expected_servings: number | null;
   ingredients: { name: string; quantity: number; unit: string }[]; lot_evidence?: string; notes?: string;
-  posting_blockers: string[]; review: Receipt | null; correction?: PrepCorrection | null;
+  posting_blockers: string[]; review: Receipt | null; correction?: PrepCorrection | null; production_draft_id?: string | null;
 };
 type Queue = { actor_id: string; rows: Observation[]; has_next: boolean };
 type Filter = "waiting" | "needs_correction" | "reviewed";
 
 function PrepBatch({ row, actor, onChanged }: { row: Observation; actor: string; onChanged: (message: string) => void }) {
+  const router = useRouter();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -58,6 +60,19 @@ function PrepBatch({ row, actor, onChanged }: { row: Observation; actor: string;
     finally { setBusy(false); }
   }
 
+  async function openProductionDraft() {
+    if (busy || !receipt) return;
+    setBusy(true); setError("");
+    try {
+      const result = await api<{ id: string }>("/prep-planning/review/" + encodeURIComponent(row.id) + "/production-draft", {
+        method: "PUT", headers: { "X-Prep-Actor": actor },
+      });
+      if (result.id !== row.id) throw Error("The draft did not match this prep batch. Refresh and try again.");
+      router.push("/production/prep-review/draft/" + encodeURIComponent(result.id));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open Production draft."); }
+    finally { setBusy(false); }
+  }
+
   return <details className={styles.batch}>
     <summary>
       <span><strong>{row.name}</strong><small>{row.batch_label} · {row.location_name}</small></span>
@@ -80,7 +95,10 @@ function PrepBatch({ row, actor, onChanged }: { row: Observation; actor: string;
       <div className={styles.blocked}><h3>Stock posting unavailable</h3><ul>
         {row.posting_blockers.map(blocker => <li key={blocker}>{blocker}</li>)}
       </ul></div>
-      {receipt ? <p role="status"><b>Reviewed by {receipt.reviewer}</b> · {formatDateTime(receipt.reviewed_at)}<br/>Stock unchanged.{receipt.note ? " " + receipt.note : ""}</p>
+      {receipt ? <><p><b>Reviewed by {receipt.reviewer}</b> · {formatDateTime(receipt.reviewed_at)}<br/>Stock unchanged.{receipt.note ? " " + receipt.note : ""}</p>
+          {row.production_draft_id === row.id ? <Link className="primary" href={"/production/prep-review/draft/" + encodeURIComponent(row.id)}>Open Production draft</Link>
+            : <button className="primary" type="button" disabled={busy} onClick={() => void openProductionDraft()}>{busy ? "Opening draft…" : "Create Production draft"}</button>}
+          <p>Brings over the reviewed actuals. It won’t post stock.</p></>
         : correction && !revised ? <p>Waiting for the original cook to resubmit corrected actuals.</p>
         : asking ? <form className={styles.form} onSubmit={requestCorrection}>
           <label>What should the cook correct?<input value={reason} maxLength={500} required onChange={event => setReason(event.target.value)}/></label>

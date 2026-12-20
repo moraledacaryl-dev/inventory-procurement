@@ -15,7 +15,7 @@ from app.db.session import get_db
 from app.models.inventory import Location
 from app.models.kitchen_playbook import KitchenPlaybook
 from app.models.prep_planning import (PrepBaseline, PrepCorrectionRequest, PrepCorrectionRevision,
-                                     PrepObservation, PrepReviewReceipt)
+                                     PrepObservation, PrepProductionDraft, PrepReviewReceipt)
 from app.models.user import User
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids
 
@@ -95,9 +95,10 @@ def correction_view(request, revision):
                           "submitted_at": revision.submitted_at.replace(tzinfo=timezone.utc).isoformat()} if revision else None)}
 
 
-def scoped_observation(db, user, observation_id, *, original_cook_only=False):
+def scoped_observation(db, user, observation_id, *, original_cook_only=False, lock=True):
     # All decisions on the same source serialize here in the production database.
-    row = db.scalar(select(PrepObservation).where(PrepObservation.id == str(observation_id)).with_for_update())
+    statement = select(PrepObservation).where(PrepObservation.id == str(observation_id))
+    row = db.scalar(statement.with_for_update() if lock else statement)
     allowed = visible_location_ids(db, user)
     if row is None or (allowed is not None and row.location_id not in allowed) or (original_cook_only and row.user_id != user.id):
         raise HTTPException(404, "This prep record isn't available to your account.")
@@ -129,11 +130,12 @@ def review_queue(status: Literal["waiting", "needs_correction", "reviewed"] = "w
         "needs_correction": PrepReviewReceipt.observation_id.is_(None) & correction_pending,
         "reviewed": PrepReviewReceipt.observation_id.is_not(None),
     }
-    rows = (select(PrepObservation, Location.name, PrepReviewReceipt, PrepCorrectionRequest, PrepCorrectionRevision)
+    rows = (select(PrepObservation, Location.name, PrepReviewReceipt, PrepCorrectionRequest, PrepCorrectionRevision, PrepProductionDraft)
             .join(Location, PrepObservation.location_id == Location.id)
             .outerjoin(PrepReviewReceipt, PrepReviewReceipt.observation_id == PrepObservation.id)
             .outerjoin(PrepCorrectionRequest, PrepCorrectionRequest.observation_id == PrepObservation.id)
             .outerjoin(PrepCorrectionRevision, PrepCorrectionRevision.observation_id == PrepObservation.id)
+            .outerjoin(PrepProductionDraft, PrepProductionDraft.observation_id == PrepObservation.id)
             .where(filter_by_status[status]))
     if allowed is not None:
         rows = rows.where(PrepObservation.location_id.in_(allowed))
@@ -143,12 +145,13 @@ def review_queue(status: Literal["waiting", "needs_correction", "reviewed"] = "w
         "actor_id": user.id, "has_next": len(result) > 25,
         "rows": [{**view(row), "code": row.code, "location_name": location_name,
                   "review": receipt_view(receipt), "correction": correction_view(request, revision),
+                  "production_draft_id": draft.observation_id if draft else None,
                   "posting_blockers": [
                       "No verified approved production recipe is linked to this prep record.",
                       "Recorded ingredient amounts and yield are not mapped to stock items and stock units.",
                       "Verify stock lot allocations where required. The recorded batch label and lot notes are evidence only.",
                   ]}
-                 for row, location_name, receipt, request, revision in result[:25]],
+                 for row, location_name, receipt, request, revision, draft in result[:25]],
     }
 
 
@@ -232,6 +235,58 @@ def submit_corrected_actuals(observation_id: UUID, payload: CorrectActualsInput,
             return correction_view(request, prior)
         raise HTTPException(409, "Corrected actuals were already submitted.") from None
     return correction_view(request, revision)
+
+
+def draft_view(db, row, draft):
+    receipt = db.get(PrepReviewReceipt, row.id)
+    revision = db.get(PrepCorrectionRevision, row.id)
+    request = db.get(PrepCorrectionRequest, row.id)
+    # The source, its optional correction, and the review are all immutable.
+    # Derive actuals from those records instead of duplicating typed values.
+    keys = ("actual_servings", "ingredients", "lot_evidence", "notes")
+    original = {key: row.payload.get(key, "") for key in keys}
+    location = db.get(Location, row.location_id)
+    return {"id": draft.observation_id, "name": row.payload["name"], "source_code": row.code,
+            "source_edition": row.edition, "batch_label": row.batch_key,
+            "location_id": row.location_id, "location_name": location.name if location else "Archived location",
+            "prepared_at": row.payload["prepared_at"], "logged_by": row.actor,
+            "review": receipt_view(receipt), "correction": correction_view(request, revision),
+            "actuals": revision.payload if revision else original, "original": original,
+            "expected_servings": row.payload.get("expected_servings"),
+            "draft_created_by": draft.creator, "draft_created_at": draft.created_at.replace(tzinfo=timezone.utc).isoformat()}
+
+
+@router.put("/review/{observation_id}/production-draft")
+def open_production_draft(observation_id: UUID, actor: Annotated[str, Header(alias="X-Prep-Actor")],
+                          db: Session = Depends(get_db), user: User = Depends(require_permission("inventory.*"))):
+    check_actor(actor, user)
+    row = scoped_observation(db, user, observation_id)
+    receipt = db.get(PrepReviewReceipt, row.id)
+    if receipt is None:
+        raise HTTPException(409, "Review the latest submitted actuals before opening a Production draft.")
+    draft = db.get(PrepProductionDraft, row.id)
+    if draft is None:
+        draft = PrepProductionDraft(observation_id=row.id, created_by=user.id, creator=user.full_name,
+                                    created_at=datetime.now(timezone.utc))
+        db.add(draft)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            draft = db.get(PrepProductionDraft, row.id)
+            if draft is None:
+                raise HTTPException(409, "The draft could not be saved. Refresh and retry.") from None
+    return draft_view(db, row, draft)
+
+
+@router.get("/review/{observation_id}/production-draft")
+def get_production_draft(observation_id: UUID, db: Session = Depends(get_db),
+                         user: User = Depends(require_permission("inventory.*"))):
+    row = scoped_observation(db, user, observation_id, lock=False)
+    draft = db.get(PrepProductionDraft, row.id)
+    if draft is None:
+        raise HTTPException(404, "No Production draft exists for this prep record.")
+    return draft_view(db, row, draft)
 
 
 @router.get("/{code}")

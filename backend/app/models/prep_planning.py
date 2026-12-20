@@ -61,3 +61,13 @@ class PrepCorrectionRevision(Base):
     submitter: Mapped[str] = mapped_column(String(150))
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     payload: Mapped[dict] = mapped_column(JSON)
+
+
+class PrepProductionDraft(Base):
+    """Non-posting handoff, uniquely anchored to a reviewed physical prep log."""
+    __tablename__ = "prep_production_drafts"
+
+    observation_id: Mapped[str] = mapped_column(ForeignKey("prep_review_receipts.observation_id"), primary_key=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    creator: Mapped[str] = mapped_column(String(150))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

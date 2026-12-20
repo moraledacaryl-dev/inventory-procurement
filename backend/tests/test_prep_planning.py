@@ -7,7 +7,7 @@ from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.models.inventory import Location, StockMovement
 from app.models.pass6 import OperationalAccessScope
-from app.models.prep_planning import PrepCorrectionRequest, PrepCorrectionRevision, PrepObservation, PrepReviewReceipt
+from app.models.prep_planning import PrepCorrectionRequest, PrepCorrectionRevision, PrepObservation, PrepProductionDraft, PrepReviewReceipt
 from app.models.production import PosProductMapping, ProductionBatch
 from app.models.user import User
 from test_kitchen_playbook import fixture, LIBRARY, SESSION, login
@@ -88,6 +88,8 @@ def test_baseline_and_observations_do_not_post_stock_or_pos(client):
     other_receipt = receipt_path.replace(record["id"], alternate_location.json()["id"])
     assert client.put(other_receipt, json={}, headers=manager).status_code == 404
     assert client.put(receipt_path, json={}, headers=owner).status_code == 409
+    draft_path = receipt_path.replace("receipt", "production-draft")
+    assert client.put(draft_path, headers=manager).status_code == 409
     request_path = receipt_path.replace("receipt", "correction-request")
     submit_path = receipt_path.replace("receipt", "corrected-actuals")
     reason = {"reason": "Recheck the count and cream amount."}
@@ -124,8 +126,19 @@ def test_baseline_and_observations_do_not_post_stock_or_pos(client):
     reviewed = client.get(queue_path, params={"status": "reviewed"}).json()["rows"]
     assert [row["id"] for row in reviewed] == [record["id"]]
     assert reviewed[0]["review"]["note"] == "Verify recipe mapping"
+    draft = client.put(draft_path, headers=manager)
+    assert draft.status_code == 200, draft.text
+    assert draft.json()["id"] == record["id"] and draft.json()["actuals"] == corrected
+    assert draft.json()["original"]["actual_servings"] == 9
+    assert draft.json()["batch_label"] == record["batch_label"] and draft.json()["location_name"] == "Synthetic Kitchen"
+    assert client.put(draft_path, headers=manager).json() == draft.json()
+    assert client.get(draft_path).json() == draft.json()
+    assert client.put(draft_path.replace(record["id"], alternate_location.json()["id"]), headers=manager).status_code == 404
+    assert client.get(queue_path, params={"status": "reviewed"}).json()["rows"][0]["production_draft_id"] == record["id"]
     staff = enter(client, "prep@example.com")
     assert client.get(queue_path).status_code == 403
+    assert client.put(draft_path, headers=staff).status_code == 403
+    assert client.get(draft_path).status_code == 403
     assert client.put(receipt_path, json={}, headers=staff).status_code == 403
     assert client.post(PATH + "/observations", json=record, params=edition, headers=staff).json() == saved.json()
     assert client.put(submit_path, json=dict(corrected, actual_servings=4), headers=staff).status_code == 409
@@ -140,6 +153,7 @@ def test_baseline_and_observations_do_not_post_stock_or_pos(client):
         assert db.scalar(select(func.count()).select_from(PrepReviewReceipt)) == 1
         assert db.scalar(select(func.count()).select_from(PrepCorrectionRequest)) == 1
         assert db.scalar(select(func.count()).select_from(PrepCorrectionRevision)) == 1
+        assert db.scalar(select(func.count()).select_from(PrepProductionDraft)) == 1
         assert db.scalar(select(func.count()).select_from(PrepObservation)) == 2
         for model in (PosProductMapping, StockMovement, ProductionBatch):
             assert db.scalar(select(func.count()).select_from(model)) == 0

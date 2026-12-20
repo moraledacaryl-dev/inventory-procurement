@@ -1,0 +1,70 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { AppShell } from "../../../../../components/AppShell";
+import { Can } from "../../../../../components/SessionContext";
+import { api } from "../../../../../lib/api";
+import { formatDateTime } from "../../../../../lib/formatters";
+import type { PrepActuals, PrepCorrection } from "../../../../../lib/prepCorrection";
+import styles from "../../review.module.css";
+
+type Draft = {
+  id: string; name: string; source_code: string; source_edition: string; batch_label: string;
+  location_name: string; prepared_at: string; logged_by: string; actuals: PrepActuals;
+  original: PrepActuals; correction: PrepCorrection | null; expected_servings: number | null;
+  draft_created_by: string; draft_created_at: string; review: { reviewer: string; reviewed_at: string };
+};
+
+function DraftContent({ id }: { id: string }) {
+  const [data, setData] = useState<Draft | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    api<Draft>("/prep-planning/review/" + encodeURIComponent(id) + "/production-draft", { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setData(result); })
+      .catch(cause => { if (!controller.signal.aborted) setError(cause.message || "Could not load the draft."); });
+    return () => controller.abort();
+  }, [id]);
+  return <section className={styles.queue} aria-label="Non-posting Production draft">
+    <div className={styles.top}><Link href="/production/prep-review">← Kitchen prep review</Link></div>
+    <div className={styles.notice}><b>Draft only. Stock unchanged.</b> This keeps the reviewed prep actuals together; it does not create an executable Production batch.</div>
+    {error ? <p role="alert">{error}</p> : null}
+    {!data && !error ? <p role="status">Loading draft…</p> : null}
+    {data ? <div className={styles.batch}>
+      <div className={styles.detail}>
+        <h2>{data.name}</h2>
+        <p><b>{data.batch_label}</b> · {data.location_name}<br/>{data.source_code} · Playbook {data.source_edition}<br/>
+          Prepared {formatDateTime(data.prepared_at)} by {data.logged_by} · Reviewed by {data.review.reviewer}</p>
+        <div className={styles.stats}>
+          <div><span>Reviewed yield</span><strong>{String(data.actuals.actual_servings)} portions</strong></div>
+          {data.expected_servings != null ? <div><span>Expected</span><strong>{String(data.expected_servings)} portions</strong></div> : null}
+          <div><span>Source</span><strong>{data.correction?.revision ? "Corrected actuals" : "Original actuals"}</strong></div>
+        </div>
+        <h3>Actual ingredients</h3>
+        <ul className={styles.ingredients}>{data.actuals.ingredients.map((line, index) =>
+          <li key={index}><span>{line.name}</span><strong>{String(line.quantity)} {line.unit}</strong></li>)}</ul>
+        <p><b>Ingredient lot notes:</b> {data.actuals.lot_evidence || "Not recorded"}</p>
+        {data.actuals.notes ? <p><b>Prep notes:</b> {data.actuals.notes}</p> : null}
+        {data.correction?.revision ? <details><summary>See original actuals</summary>
+          <p>{String(data.original.actual_servings)} portions · {data.original.ingredients.map(line => line.name + " " + String(line.quantity) + " " + line.unit).join(" · ")}</p>
+          <p>Lot notes: {data.original.lot_evidence || "None"} · Prep notes: {data.original.notes || "None"}</p>
+        </details> : null}
+        <div className={styles.blocked}><h3>Not ready to post stock</h3>
+          <p>Verify an approved production recipe, the stock item and unit for each amount and yield, and stock lots where required. No mappings or conversions have been assumed.</p>
+        </div>
+        <p>Draft opened by {data.draft_created_by} · {formatDateTime(data.draft_created_at)}</p>
+      </div>
+    </div> : null}
+  </section>;
+}
+
+export default function Page() {
+  const { id } = useParams<{ id: string }>();
+  return <AppShell title="Production draft" description="Reviewed prep actuals, linked to the original kitchen batch.">
+    <Can permission="inventory.*" fallback={<p>Production drafts are available to inventory managers.</p>}>
+      <DraftContent key={id} id={id}/>
+    </Can>
+  </AppShell>;
+}

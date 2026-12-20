@@ -64,4 +64,6 @@
 @media(max-width:560px){.count-session-list{grid-template-columns:minmax(0,1fr)}.count-session-list>li{padding:16px}}
 
 /* Keep direct workflow targets below the sticky app header. */
-#no-po-receipt, #waste-and-spoilage { scroll-margin-top: 94px; }
+#no-po-receipt, #waste-and-spoilage, #new-count { scroll-margin-top: 94px; }
+.dashboard-overview-details { margin-top: 0; }
+.dashboard-overview-details > .dashboard-details__body { padding-top: 16px; padding-bottom: 16px; }

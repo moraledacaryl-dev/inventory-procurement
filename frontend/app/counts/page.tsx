@@ -11,6 +11,7 @@ import { ServerPager } from "../../components/ServerPager";
 import { FeedbackBanner } from "../../components/FeedbackBanner";
 import { FormField, FormSection } from "../../components/FormField";
 import { StatusBadge } from "../../components/StatusBadge";
+import { useWorkflowDisclosure } from "../../lib/useWorkflowDisclosure";
 import { api } from "../../lib/api";
 import styles from "./workspace.module.css";
 
@@ -35,6 +36,7 @@ function CountProgress({count}:{count:Count}){
 
 export default function CountsPage(){
   const router=useRouter();
+  const newCount=useWorkflowDisclosure("new-count");
   const[locations,setLocations]=useState<Location[]>([]);
   const[counts,setCounts]=useState<Count[]>([]);
   const[page,setPage]=useState(1);
@@ -86,7 +88,7 @@ export default function CountsPage(){
         <div><p className={styles.kicker}>Hidden Oasis · Inventory</p><h2 id="count-board-title">Stocktake desk</h2></div>
         <div className={styles.boardLinks}><Can permission="prep.record"><Link className={styles.offlineLink} href="/recipes">Recipe playbook</Link></Can><Link className={styles.offlineLink} href="/counts/offline">Prepare offline counting</Link></div>
       </div>
-    <Can permission="counts.create"><details className={styles.start}><summary><h2>Start a new count</h2><span aria-hidden="true">+</span></summary><div className={styles.startForm}><form onSubmit={create}><FormSection title="Where will you count?"><FormField label="Location" name="count-location" required><select name="location_id" required defaultValue=""><option value="">Select location</option>{locations.map(row=><option key={row.id} value={row.id}>{row.code} — {row.name}</option>)}</select></FormField><FormField label="Review limit (for managers)" name="count-threshold" required hint="Set how much difference an authorized approver may accept automatically. Leave 0 unless your supervisor tells you otherwise. Staff counts with differences can still require approval."><input name="approval_threshold" type="number" min="0" step="0.0001" defaultValue="0"/></FormField><FormField label="Notes" name="count-notes" optional><textarea name="notes"/></FormField><label className="check-control"><input type="checkbox" name="blind_count" defaultChecked/><span><strong>Count without seeing expected stock</strong><small>Recommended: the number already saved in the system stays hidden until review.</small></span></label></FormSection><div className="form-actions"><button className="primary" disabled={saving}>{saving?"Starting…":"Start counting items"}</button></div></form>{feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}</div></details></Can>
+    <Can permission="counts.create"><details id="new-count" ref={newCount} className={styles.start}><summary><h2>Start a new count</h2><span aria-hidden="true">+</span></summary><div className={styles.startForm}><form onSubmit={create}><FormSection title="Where will you count?"><FormField label="Location" name="count-location" required><select name="location_id" required defaultValue=""><option value="">Select location</option>{locations.map(row=><option key={row.id} value={row.id}>{row.code} — {row.name}</option>)}</select></FormField><FormField label="Review limit (for managers)" name="count-threshold" required hint="Set how much difference an authorized approver may accept automatically. Leave 0 unless your supervisor tells you otherwise. Staff counts with differences can still require approval."><input name="approval_threshold" type="number" min="0" step="0.0001" defaultValue="0"/></FormField><FormField label="Notes" name="count-notes" optional><textarea name="notes"/></FormField><label className="check-control"><input type="checkbox" name="blind_count" defaultChecked/><span><strong>Count without seeing expected stock</strong><small>Recommended: the number already saved in the system stays hidden until review.</small></span></label></FormSection><div className="form-actions"><button className="primary" disabled={saving}>{saving?"Starting…":"Start counting items"}</button></div></form>{feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}</div></details></Can>
       <div className={styles.views} role="group" aria-label="Count views">
         <button type="button" aria-pressed={active} onClick={()=>changeView("active")}>Active counts</button>
         <button type="button" aria-pressed={!active} onClick={()=>changeView("history")}>History</button>

@@ -114,6 +114,7 @@ export default function Dashboard(){
 
   return <AppShell title="Dashboard" description="Stock, spending, and today’s priorities."><div className="dashboard-overview">
     <InventoryWorkbench/>
+    <details className="dashboard-details dashboard-overview-details"><summary><span><strong>Stock and purchasing overview</strong><small>Totals, balances and recent movement</small></span><span aria-hidden="true">⌄</span></summary><div className="dashboard-overview dashboard-details__body">
     <section className="dashboard-welcome"><div><h2><UserGreeting/></h2><p>{summary?`Updated ${formatDateTime(summary.as_of)}`:"Loading the current operating picture."}</p></div><div className="dashboard-filters">{locationError?<span role="alert" className="field-error">Location filter unavailable: {locationError}</span>:null}<label><span>Location</span><select value={locationId} onChange={event=>setLocationId(event.target.value)}><option value="">All locations</option>{locations.map(location=><option key={location.id} value={location.id}>{location.code} — {location.name}</option>)}</select></label><label><span>Period</span><select value={days} onChange={event=>setDays(Number(event.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option><option value={365}>365 days</option></select></label></div></section>
 
 
@@ -125,7 +126,6 @@ export default function Dashboard(){
       <article className="dashboard-panel"><div className="panel-header"><div><h3>Stock Status</h3><p>Availability by item.</p></div><Link className="panel-link" href="/stock">View stock</Link></div>{summary?<div className="stock-panel-body"><div className="donut" style={donutStyle}><div className="donut-copy"><strong>{summary.metrics.total_products}</strong><span>Total items</span></div></div><div className="legend"><div className="legend-row"><span className="legend-dot" style={{background:"#42bd73"}}/><span>In stock</span><strong>{summary.stock_status.in_stock}</strong></div><div className="legend-row"><span className="legend-dot" style={{background:"#f7b928"}}/><span>Low stock</span><strong>{summary.stock_status.low_stock}</strong></div><div className="legend-row"><span className="legend-dot" style={{background:"#ef5555"}}/><span>Out of stock</span><strong>{summary.stock_status.out_of_stock}</strong></div><div className="legend-row"><span className="legend-dot" style={{background:"#aeb9c5"}}/><span>Inactive</span><strong>{summary.stock_status.inactive}</strong></div></div></div>:<LoadingState title="Loading stock status" rows={3}/>}</article>
     </section>
 
-    <RoleWorkspace locationId={locationId} />
 
     <details className="dashboard-details"><summary><span><strong>Recent activity</strong><small>Purchase orders, shortages and stock movements</small></span><span aria-hidden="true">⌄</span></summary><div className="dashboard-details__body">
     <section className="dashboard-secondary-grid">
@@ -134,6 +134,8 @@ export default function Dashboard(){
       <article className="dashboard-panel"><div className="panel-header"><div><h3>Recent Activity</h3><p>Latest stock movements in the selected scope.</p></div><Link className="panel-link" href="/stock">View all</Link></div>{summary?.recent_movements.length?<div className="activity-list">{summary.recent_movements.map(movement=><Link className="activity-item" href={`/stock/documents/${movement.document_id}`} key={movement.id}><div className="small-icon"><StrokeIcon><path d="M4 12h16M14 6l6 6-6 6"/></StrokeIcon></div><div className="list-copy"><strong>{movement.sku} {Number(movement.quantity)>0?"received":"issued"}</strong><span>{formatDateTime(movement.created_at)} · {movement.location_name} · {movement.reason||"Stock movement"}</span></div><div className="list-value">{Number(movement.quantity)>0?"+":""}{formatQuantity(movement.quantity)}</div></Link>)}</div>:<div className="empty-list"><div><strong>No recent activity</strong><span>Completed stock transactions will appear here.</span></div></div>}</article>
     </section>
     </div></details>
+    </div></details>
+    <RoleWorkspace locationId={locationId}/>
 
   </div></AppShell>;
 }

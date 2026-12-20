@@ -19,30 +19,52 @@ test("tablet workbench keeps saved shortcut order and opens existing forms witho
 
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/dashboard");
-  const desk = page.getByRole("region", { name: "Operations desk" });
-  await expect(desk.getByRole("link", { name: /Open counts/ })).toBeVisible();
-  await expect(desk.getByRole("link", { name: /Receive against a PO/ })).toHaveCount(1);
-  await expect(desk.getByRole("link", { name: /Receive without a PO/ })).toHaveCount(1);
+  const desk = page.getByRole("region", { name: "What are you doing?" });
+  await expect(desk.getByRole("button", { name: "Count stock" })).toBeVisible();
+  await expect(desk.getByRole("button", { name: "Receive a delivery", exact: true })).toHaveCount(1);
+  await desk.getByRole("button", { name: "Receive a delivery", exact: true }).click();
+  await expect(desk.getByText("Does it have a purchase order?")).toBeVisible();
+  await expect(desk.getByRole("link", { name: /Yes, match the PO/ })).toHaveCount(1);
+  await expect(desk.getByRole("link", { name: /No, record a direct receipt/ })).toHaveCount(1);
   for (const viewport of [{width: 390, height: 844}, {width: 1024, height: 768}, {width: 768, height: 1024}]) {
     await page.setViewportSize(viewport);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBeTruthy();
   }
 
-  await desk.getByRole("button", { name: "Customize shortcuts" }).click();
-  const earlier = desk.getByRole("button", { name: "Move Waste & spoilage earlier" });
+  await desk.getByRole("button", { name: "Reorder tasks" }).click();
+  const earlier = desk.getByRole("button", { name: "Move Record waste earlier" });
   await earlier.focus();
   await page.keyboard.press("Enter");
-  await expect(desk.getByRole("status")).toContainText("Waste & spoilage moved");
+  await expect(desk.getByRole("status").filter({ hasText: /moved/ })).toContainText("Record waste moved");
   await desk.getByRole("button", { name: "Done" }).click();
   const order = await desk.locator("[data-shortcut-id]").evaluateAll(rows => rows.map(row => row.getAttribute("data-shortcut-id")));
   await page.reload();
   await expect.poll(() => desk.locator("[data-shortcut-id]").evaluateAll(rows => rows.map(row => row.getAttribute("data-shortcut-id")))).toEqual(order);
 
-  await desk.getByRole("link", { name: /Receive without a PO/ }).click();
+  await desk.getByRole("button", { name: "Receive a delivery", exact: true }).click();
+  await desk.getByRole("link", { name: /No, record a direct receipt/ }).click();
   await expect(page.locator("#no-po-receipt")).toHaveAttribute("open", "");
   await expect(page.locator("#no-po-receipt select").first()).toHaveValue("receipt");
   await page.goto("/dashboard");
-  await desk.getByRole("link", { name: /Waste & spoilage/ }).click();
+  await desk.getByRole("button", { name: "Record waste", exact: true }).click();
+  await desk.getByRole("link", { name: /Open waste form/ }).click();
   await expect(page.locator("#waste-and-spoilage")).toHaveAttribute("open", "");
   expect(writes).toEqual([]);
+});
+
+test("existing count goes straight to its location instead of starting a second count", async ({ page }) => {
+  const response = await page.request.post("/api/v1/auth/login", {
+    headers: { "X-Requested-With": "HiddenOasisInventory" },
+    data: { email, password },
+  });
+  expect(response.ok()).toBeTruthy();
+  await page.route("**/api/v1/counts/workspace?*", route => route.fulfill({json:{
+    rows:[{id:"fixture-count-kitchen",status:"open",count_number:"COUNT-DEMO",location_name:"Kitchen",progress:{counted_lines:3,total_lines:8}}],
+    pagination:{has_next:false},
+  }}));
+  await page.goto("/dashboard");
+  const desk = page.getByRole("region", { name: "What are you doing?" });
+  await expect(desk.getByRole("heading", { name: "Resume a count" })).toBeVisible();
+  await expect(desk.getByRole("link", { name: /Kitchen.*3\/8 counted.*Continue/ })).toHaveAttribute("href","/counts/fixture-count-kitchen");
+  await expect(desk.getByRole("link", { name: "Start a new count" })).toHaveCount(0);
 });

@@ -1,17 +1,19 @@
 # Hidden Oasis tablet workflow design
 
-The Inventory Operations desk is a shortcut layer, not a second stock system.
-The existing forms, permissions, location selection, approvals and stock ledger
-are still authoritative. Opening or rearranging a shortcut never submits data.
+The Inventory task desk shows the next step for the work selected. It is not a
+second stock system: existing forms, location permissions, approvals and the
+stock ledger remain authoritative. Choosing or reordering a task never submits
+data. The desk reads active counts from the scoped Counts workspace; a failed
+lookup does not imply that no counts exist.
 
 ## Staff paths
 
 | Task | One entry point | Avoid duplicate entries |
 | --- | --- | --- |
-| Count | Counts → continue the existing active session for the storage area, or start one if needed | A count is what is physically present, not a purchase. Blank is not confirmed zero. |
+| Count | Count stock → continue the actual active session by storage area, or start one only when the list is clear | A count is what is physically present, not a purchase. Blank is not confirmed zero. |
 | Kitchen prep | Recipe playbook → open a card → Prep log | A scaled recipe is an estimate, and logging its actual yield does not post stock. |
-| Receive with a purchase order | Receiving → select the approved PO | Do not record that delivery again as a direct receipt. |
-| Receive without a purchase order | Stock → Received stock (no PO) | Use only when there is no PO to receive against. |
+| Receive with a purchase order | Receive a delivery → Yes, match the PO → select the approved PO | Do not record that delivery again as a direct receipt. |
+| Receive without a purchase order | Receive a delivery → No, record a direct receipt | Use only when there is no PO to receive against. |
 | Waste | Adjustments & Waste → Waste and spoilage | Verify the item, lot and location; check recent entries after uncertainty. |
 | Production | Recipes & Production → existing approved-recipe workflow | This is distinct from a non-posting prep log. |
 | Sale | POS → active ticket → explicit payment | Do not log the same sale again as a manual Inventory issue. Production and POS setup is separate from this design. |
@@ -22,10 +24,10 @@ are still authoritative. Opening or rearranging a shortcut never submits data.
   for the next action. The system sans stack stays local and legible offline.
   Use clear text labels for status and tabular digits for quantities; never
   distinguish pending, complete or failed by color alone.
-- One prominent role-specific entry point. Keep owner exceptions and analytics
-  available but secondary. Counter accounts still land on Counts, with a
+- One role-specific task and next step at a time. Keep owner exceptions and
+  analytics available but secondary; details do not compete with stock work. Counter accounts still land on Counts, with a
   direct Recipe playbook link beside the offline route.
-- Drag gestures are optional and restricted to Customize shortcuts. Earlier
+- Drag gestures are optional and restricted to Reorder tasks. Earlier
   and Later buttons work by touch and keyboard. Ordering is stored by signed-in
   user on each device, not synced, and does not change permissions or records.
 - [Shopify POS smart grid](https://help.shopify.com/en/manual/sell-in-person/getting-started/smart-grid):

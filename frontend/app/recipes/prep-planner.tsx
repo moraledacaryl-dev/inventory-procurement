@@ -1,0 +1,168 @@
+import { FormEvent, useEffect, useId, useState } from "react";
+import { ApiError } from "../../lib/api";
+import { offlineApi } from "../../lib/offlineCounts";
+import type { RecipePack } from "../../lib/offlineRecipes";
+import { anchorUnits, carbonaraControl, exactIngredient, planPrep } from "../../lib/prepPlanning";
+import type { PrepBaseline, PrepIngredient } from "../../lib/prepPlanning";
+import styles from "./reader.module.css";
+
+type Entry = { id: string; name: string; actual_servings: number; expected_servings: number | null; recorded_at: string; recorded_by: string; location_id: string; ingredients: PrepIngredient[]; edition: string; notes: string };
+type Workspace = { actor_id: string; edition: string; can_edit: boolean; can_log: boolean; baseline: PrepBaseline | null; locations: { id: string; name: string }[]; entries: Entry[] };
+type Row = { name: string; quantity: string; unit: string };
+const empty = { name: "", quantity: "", unit: "" };
+const rounded = (n: number) => String(Number(n.toFixed(6)));
+const toRows = (rows: PrepIngredient[]): Row[] => rows.map(row => ({ ...row, quantity: rounded(row.quantity) }));
+function fromRows(rows: Row[]): PrepIngredient[] {
+  if (!rows.every(row => row.name.trim() && row.quantity.trim() && row.unit.trim() && Number.isFinite(Number(row.quantity)) && +row.quantity >= 0))
+    throw new Error("Enter a name, amount, and unit for every row. Remove any unused rows.");
+  return rows.map(row => ({ name: row.name.trim(), unit: row.unit.trim(), quantity: Number(row.quantity) }));
+}
+const display = (n: number) => new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 }).format(n);
+
+function IngredientRows({ rows, change }: { rows: Row[]; change: (rows: Row[]) => void }) {
+  const update = (i: number, field: keyof Row, value: string) =>
+    change(rows.map((row, index) => index === i ? { ...row, [field]: value } : row));
+  return <div className={styles.prepRows}>
+    {rows.map((row, i) => <div key={i} className={styles.prepRow}>
+      <label>Ingredient<input aria-label={`Ingredient ${i + 1}`} value={row.name} maxLength={150} onChange={e => update(i, "name", e.target.value)} required /></label>
+      <label>Amount<input aria-label={`Amount ${i + 1}`} value={row.quantity} type="number" inputMode="decimal" min="0" max="1000000" step="any" onChange={e => update(i, "quantity", e.target.value)} required /></label>
+      <label>Unit<input aria-label={`Unit ${i + 1}`} value={row.unit} maxLength={24} onChange={e => update(i, "unit", e.target.value)} required /></label>
+      <button type="button" aria-label={`Remove ingredient ${i + 1}`} disabled={rows.length < 2} onClick={() => change(rows.filter((_, index) => index !== i))}>Remove</button>
+    </div>)}
+    <button type="button" onClick={() => change([...rows, empty])} disabled={rows.length >= 40}>＋ Add ingredient</button>
+  </div>;
+}
+
+export function PrepPlanner({ pack }: { pack: RecipePack }) {
+  const id = useId(), path = "/prep-planning/" + encodeURIComponent(pack.recipe.code);
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [opened, setOpened] = useState(false), [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [groups, setGroups] = useState(0), [anchor, setAnchor] = useState(0), [amount, setAmount] = useState(""), [unit, setUnit] = useState("");
+  const [editing, setEditing] = useState(false), [recording, setRecording] = useState(false);
+  const [rows, setRows] = useState<Row[]>([empty]), [name, setName] = useState(""), [servings, setServings] = useState("");
+  const [actual, setActual] = useState(""), [location, setLocation] = useState(""), [notes, setNotes] = useState("");
+  const [pending, setPending] = useState<object | null>(null);
+  const [yieldOverride, setYieldOverride] = useState("");
+  const [batchEstimate, setBatchEstimate] = useState<number | null>(null);
+  const source = pack.recipe.cook_view;
+  const isCarbonara = pack.recipe.code === "A39";
+  const starters = isCarbonara ? [carbonaraControl] : (source?.ingredients ?? []).flatMap(([label, lines], index) => {
+    const mapped = lines.map(([ingredient, qty]) => exactIngredient(ingredient, qty));
+    // Never quietly omit a source row or combine separate test batches. Any
+    // ambiguous group can still be entered manually by the owner.
+    return !mapped.length || mapped.length > 40 || mapped.some(row => row === null) ? [] :
+      [{ name: label, ingredients: mapped as PrepIngredient[], servings: source?.portion_bases?.[index] ?? null }];
+  });
+  const baseline = workspace?.baseline ?? starters[groups] ?? null;
+  const selected = baseline?.ingredients[anchor];
+  const availableUnits = selected ? anchorUnits(selected.unit) : [];
+  const anchorUnit = unit || availableUnits[0] || "";
+  const plannedBase = baseline ? { ...baseline, servings: yieldOverride === "" ? baseline.servings :
+    Number(yieldOverride) > 0 && Number(yieldOverride) <= 1_000_000 ? Number(yieldOverride) : null } : null;
+  const plan = plannedBase && amount ? planPrep(plannedBase, anchor, Number(amount), anchorUnit) : null;
+  const activeVersion = workspace?.edition === pack.recipe.version;
+  useEffect(() => {
+    if (!opened) return;
+    let ignore = false;
+    offlineApi<Workspace>(path).then(result => {
+      if (ignore) return;
+      if (result.actor_id !== pack.actor.id) throw new Error("Your account changed. Reopen the recipe.");
+      setWorkspace(result);
+    }).catch((error: Error) => { if (!ignore) setFeedback(error.message); });
+    return () => { ignore = true; };
+  }, [opened, path, pack.actor.id]);
+
+  function begin(edit: boolean, usePlan = false) {
+    setFeedback(""); setPending(null); setEditing(edit); setRecording(!edit);
+    const ingredients = usePlan ? (plan?.ingredients ?? baseline?.ingredients) : edit ? baseline?.ingredients : null;
+    setRows(ingredients?.length ? toRows(ingredients) : [empty]);
+    setName(baseline?.name ?? String(pack.recipe.name).slice(0, 100));
+    setServings(edit && baseline?.servings != null ? String(baseline.servings) : "");
+    setActual(""); setNotes(""); setBatchEstimate(!edit && usePlan ? (plan?.servings ?? (plan ? null : plannedBase?.servings ?? null)) : null);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!workspace || !activeVersion || busy) return;
+    setBusy(true); setFeedback("");
+    const edition = "?edition=" + encodeURIComponent(workspace.edition);
+    const headers = { "X-Prep-Actor": workspace.actor_id };
+    try {
+      if (editing) {
+        const payload = { name: name.trim(), ingredients: fromRows(rows), servings: servings === "" ? null : +servings };
+        const saved = await offlineApi<PrepBaseline>(path + "/baseline" + edition, { method: "PUT", headers, body: JSON.stringify(payload) });
+        setWorkspace({ ...workspace, baseline: saved }); setAnchor(0); setUnit(""); setAmount(""); setYieldOverride("");
+        setEditing(false); setFeedback("Baseline saved for the current playbook.");
+      } else {
+        const payload = pending ?? { id: crypto.randomUUID(), location_id: location || (workspace.locations.length === 1 ? workspace.locations[0].id : ""),
+          name: name.trim(), ingredients: fromRows(rows), expected_servings: batchEstimate == null ? null : Number(rounded(batchEstimate)), actual_servings: +actual, notes: notes.trim() };
+        setPending(payload);
+        const saved = await offlineApi<Entry>(path + "/observations" + edition, { method: "POST", headers, body: JSON.stringify(payload) });
+        setWorkspace({ ...workspace, entries: [saved, ...workspace.entries.filter(row => row.id !== saved.id)].slice(0, 50) });
+        setPending(null); setRecording(false); setFeedback("Prep saved online. No stock or POS changes.");
+      }
+    } catch (error) {
+      if (error instanceof ApiError && [400, 401, 403, 404, 422].includes(error.status)) setPending(null);
+      setFeedback((error as Error).message);
+    } finally { setBusy(false); }
+  }
+
+  return <details id="cook-prep-planning" className={styles.prepPlanner} onToggle={e => setOpened(e.currentTarget.open)}>
+    <summary>Scale &amp; record a prep batch</summary>
+    <p>Planning only. Record what you actually used and how many usable portions you packed. This does not change stock, publish a recipe, or turn on POS deductions.</p>
+    {opened ? <>
+      {!workspace || !activeVersion ? <p>{workspace ? "Reopen the current online recipe to save or view records." : "Connect to Inventory to load shared baselines and save records. You can still calculate below."}</p> : null}
+      {workspace?.baseline ? <p><strong>Saved baseline:</strong> {workspace.baseline.name}</p> : starters.length ? <label>Recipe reference
+        <select value={groups} onChange={e => { setGroups(+e.target.value); setAnchor(0); setUnit(""); setAmount(""); setYieldOverride(""); }}>
+          {starters.map((item, index) => <option key={index} value={index}>{item.name}</option>)}
+        </select>Check this is the version and component the kitchen actually prepares.
+      </label> : <p>No unambiguous baseline from the card. You can still log the amounts you used.</p>}
+      {baseline && !editing && !recording ? <div className={styles.prepScale}>
+        <label>Scale by this ingredient<select value={anchor} onChange={e => { setAnchor(+e.target.value); setUnit(""); setAmount(""); }}>
+          {baseline.ingredients.map((row, index) => <option value={index} key={index} disabled={row.quantity <= 0}>{row.name} · {display(row.quantity)} {row.unit} in base batch</option>)}
+        </select></label>
+        <label>Amount on hand<input type="number" inputMode="decimal" step="any" min="0" max="1000000" value={amount} placeholder={String(selected?.quantity ?? "")} onChange={e => setAmount(e.target.value)} /></label>
+        <label>Unit<select value={anchorUnit} onChange={e => setUnit(e.target.value)}>{availableUnits.map(u => <option key={u}>{u}</option>)}</select></label>
+        <label>Base batch servings (optional)<input type="number" inputMode="decimal" step="any" min="0.000001" max="1000000" value={yieldOverride}
+          placeholder={baseline.servings == null ? "Enter measured or estimated yield" : String(baseline.servings)} onChange={e => setYieldOverride(e.target.value)} /></label>
+        <p role="status">{amount && !plan ? "Enter a usable positive amount." : plan?.servings != null ? `Estimated yield: ${display(plan.servings)} portions.` : "Enter how many portions a base batch usually yields to estimate servings."}</p>
+        {plan ? <dl className={styles.measurements}>{plan.ingredients.map((row, index) => <div key={index}><dt>{row.name}</dt><dd>{display(row.quantity)} {row.unit}</dd></div>)}</dl> : null}
+        {isCarbonara && !workspace?.baseline ? <p>Uses Parmesan as written on the yolk recipe. Confirm substitutions and enter the yield from the kitchen batch.</p> : null}
+        {plan ? <p>Use normal batch sizes and times. For fractional whole items, adjust and log what you actually used.</p> : null}
+      </div> : null}
+      {activeVersion && !editing && !recording ? <div className={styles.prepActions}>
+        {workspace?.can_edit ? <button type="button" onClick={() => begin(true)}>{baseline ? "Edit shared baseline" : "Set shared baseline"}</button> : null}
+        {workspace?.can_log ? <>
+          {baseline ? <button type="button" onClick={() => begin(false, true)}>{plan ? "Log from scaled plan" : "Log from base amounts"}</button> : null}
+          <button type="button" onClick={() => begin(false)}>Log actual prep manually</button>
+        </> : null}
+      </div> : null}
+      {activeVersion && (editing || recording) ? <form onSubmit={submit} className={styles.prepForm}>
+        <fieldset disabled={busy || !!pending}>
+          <legend>{editing ? "Shared baseline" : "Actual prep"}</legend>
+          <label>Prep component name<input value={name} maxLength={100} required onChange={e => setName(e.target.value)} /></label>
+          <IngredientRows rows={rows} change={setRows} />
+          {editing ? <label>Approximate servings from these base amounts (optional)
+            <input type="number" step="any" inputMode="decimal" min="0.000001" max="1000000" value={servings} onChange={e => setServings(e.target.value)} /></label> : <>
+            <label>Where did you prep?<select value={location || (workspace?.locations.length === 1 ? workspace.locations[0].id : "")} required onChange={e => setLocation(e.target.value)}>
+              <option value="">Choose location</option>{workspace?.locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+            {batchEstimate != null ? <p>Estimated: {display(batchEstimate)} portions</p> : null}
+            <label>Usable portions actually packed<input type="number" min="0" max="1000000" step="any" inputMode="decimal" required value={actual} onChange={e => setActual(e.target.value)} /></label>
+            <label>Batch label or notes (optional)<input maxLength={500} value={notes} onChange={e => setNotes(e.target.value)} /></label>
+          </>}
+        </fieldset>
+        <div className={styles.prepActions}>
+          <button type="submit" disabled={busy}>{busy ? "Saving…" : pending ? "Retry same record" : editing ? "Save baseline" : "Save actual prep"}</button>
+          {!pending ? <button type="button" onClick={() => {setEditing(false); setRecording(false);}} disabled={busy}>Cancel</button> : null}
+        </div>
+      </form> : null}
+      {feedback ? <p role="status">{feedback}</p> : null}
+      {activeVersion && workspace?.entries.length ? <div className={styles.prepLog}><h4>Recent prep records</h4>{workspace.entries.map(entry => <details key={entry.id}>
+        <summary>{entry.name} · {display(entry.actual_servings)} usable portions · {new Date(entry.recorded_at).toLocaleString("en-PH", {timeZone: "Asia/Manila"})} PHT</summary>
+        <p>{entry.recorded_by} · {workspace.locations.find(l => l.id === entry.location_id)?.name ?? "Archived location"} · {entry.edition}{entry.expected_servings != null ? ` · Estimated ${display(entry.expected_servings)}` : ""}</p>
+        <ul>{entry.ingredients.map((row, index) => <li key={index}>{row.name}: {display(row.quantity)} {row.unit}</li>)}</ul>{entry.notes ? <p>{entry.notes}</p> : null}
+      </details>)}</div> : null}
+    </> : null}
+  </details>;
+}

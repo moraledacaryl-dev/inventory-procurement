@@ -309,3 +309,19 @@
   .libraryPage .longTab{display:none}
   .libraryPage .shortTab{display:inline}
 }
+
+.prepPlanner { margin: 1.25rem 0; padding: 1rem 1.1rem; background: #edf6f1; border: 1px solid #a9c9b9; border-radius: .9rem; color: #153e35; }
+.prepPlanner summary { cursor: pointer; font-weight: 750; padding: .35rem 0; }
+.prepPlanner p { margin: .55rem 0; }
+.prepPlanner label { display: grid; min-width: 0; gap: .25rem; font-weight: 650; font-size: .88rem; }
+.prepPlanner input, .prepPlanner select { min-width: 0; width: 100%; background: #fff; color: #153e35; border: 1px solid #83ab99; border-radius: .55rem; padding: .58rem; min-height: 44px; }
+.prepPlanner button { background: #fff; color: #17473b; border: 1px solid #83ab99; border-radius: .55rem; min-height: 44px; padding: .5rem .7rem; }
+.prepPlanner button:disabled { opacity: .55; }
+.prepActions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+.prepActions button:first-child[type="submit"] { color: #fff; background: #17473b; }
+.prepScale, .prepForm fieldset { display: grid; gap: .6rem; margin-top: .7rem; padding: 0; border: 0; min-width: 0; }
+.prepForm legend { font-weight: 750; margin: .6rem 0; }
+.prepRows { display: grid; gap: .45rem; }
+.prepRow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(4.5rem, 1fr) minmax(4.5rem, 1fr) auto; gap: .35rem; align-items: end; }
+.prepLog { margin-top: .8rem; }
+@media (max-width: 650px) { .prepRow { grid-template-columns: 1fr 1fr; } .prepRow label:first-child { grid-column: 1 / -1; } }

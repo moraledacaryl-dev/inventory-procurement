@@ -17,7 +17,7 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID", "X-Requested-With", "X-Integration-Token", "X-Integration-Api-Key"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID", "X-Requested-With", "X-Prep-Actor", "X-Integration-Token", "X-Integration-Api-Key"],
 )
 
 SERVICE_MUTATION_PATHS = {

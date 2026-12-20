@@ -16,6 +16,7 @@ from app.models.staff_identity import StaffIdentity
 from app.models.staff_meals import StaffMeal, StaffMealLine
 from app.models.menu import MenuItem, MenuVariant
 from app.models.kitchen_playbook import KitchenPlaybook
+from app.models.prep_planning import PrepBaseline, PrepObservation
 
 __all__ = [
     'User', 'AuditLog', 'Category', 'UnitOfMeasure', 'Location', 'Item',
@@ -33,5 +34,5 @@ __all__ = [
     'HotelParProfile', 'HotelParLine', 'FixedAsset', 'DepreciationRun',
     'DepreciationLine', 'AssetEvent', 'MaintenancePlan', 'WorkOrder',
     'WorkOrderPart', 'PurchaseLineTreatment', 'AccountingMapping',
-    'OperationalAccessScope', 'SavedView', 'StaffIdentity', 'StaffMeal', 'StaffMealLine', 'MenuItem', 'MenuVariant', 'KitchenPlaybook',
+    'OperationalAccessScope', 'SavedView', 'StaffIdentity', 'StaffMeal', 'StaffMealLine', 'MenuItem', 'MenuVariant', 'KitchenPlaybook', 'PrepBaseline', 'PrepObservation',
 ]

@@ -1,3 +1,4 @@
+import { PrepPlanner } from "./prep-planner";
 import { useEffect, useId, useRef, useState } from "react";
 import type { RecipePack, CookView } from "../../lib/offlineRecipes";
 import { flourBatchBasis, scaleIngredient } from "../../lib/portionScale";
@@ -142,6 +143,7 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
     <div className={styles.cookGrid}>
       <section id="cook-ingredients" className={styles.cookPanel}><h3 tabIndex={-1}>Ingredients &amp; portions</h3>
         <IngredientScale key={pack.recipe.key + pack.sha256} cook={cook} />
+        <PrepPlanner key={pack.actor.id + pack.recipe.key + pack.sha256} pack={pack} />
         {cook.setup.map(([label, rows], n) => <div key={n}><h4>{label}</h4><ul>{rows.map((line,i) => <li key={i}><Highlight text={line}/></li>)}</ul></div>)}
         {!cook.ingredients.length && !cook.setup.length ? <p>Exact weights are not recorded on this card. Check the batch source or the listed hold before preparation.</p> : null}
         {cook.related ? <button onClick={() => choose("playbook:" + cook.related)}>Open shared prep · {cook.related}</button> : null}

@@ -46,12 +46,19 @@ test("login and core operational pages are reachable", async ({ page }) => {
   }
 });
 
-test("staff meals is available from the F&B sidebar and uses the compact operational workspace", async ({ page, isMobile }) => {
+test("staff meals is available from the Menu & production sidebar section and uses the compact operational workspace", async ({ page, isMobile }) => {
   await signIn(page);
   if (isMobile) {
     await page.getByRole("button", { name: "Open navigation" }).click();
   }
-  await page.locator(".nav-section > summary").filter({ hasText: /^F&B$/ }).click();
+  const section = page.getByRole("navigation", { name: "Application modules" }).locator(".nav-section > summary").filter({ hasText: /^Menu & production$/ });
+  await expect(section).toBeVisible();
+  if (isMobile) await section.tap();
+  else {
+    await section.focus();
+    await expect(section).toBeFocused();
+    await page.keyboard.press("Enter");
+  }
   const link = page.getByRole("link", { name: "Staff Meals", exact: true });
   await expect(link).toBeVisible();
   await link.click();

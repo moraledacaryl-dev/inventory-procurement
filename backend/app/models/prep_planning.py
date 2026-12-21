@@ -30,3 +30,44 @@ class PrepObservation(Base):
     actor: Mapped[str] = mapped_column(String(150))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     payload: Mapped[dict] = mapped_column(JSON)
+
+
+class PrepReviewReceipt(Base):
+    """Acknowledge exactly one observation without authorizing stock posting."""
+    __tablename__ = "prep_review_receipts"
+
+    observation_id: Mapped[str] = mapped_column(ForeignKey("prep_observations.id"), primary_key=True)
+    reviewer_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    reviewer: Mapped[str] = mapped_column(String(150))
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str] = mapped_column(String(500), default="")
+
+
+class PrepCorrectionRequest(Base):
+    __tablename__ = "prep_correction_requests"
+
+    observation_id: Mapped[str] = mapped_column(ForeignKey("prep_observations.id"), primary_key=True)
+    requested_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    requester: Mapped[str] = mapped_column(String(150))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str] = mapped_column(String(500))
+
+
+class PrepCorrectionRevision(Base):
+    __tablename__ = "prep_correction_revisions"
+
+    observation_id: Mapped[str] = mapped_column(ForeignKey("prep_correction_requests.observation_id"), primary_key=True)
+    submitted_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    submitter: Mapped[str] = mapped_column(String(150))
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict] = mapped_column(JSON)
+
+
+class PrepProductionDraft(Base):
+    """Non-posting handoff, uniquely anchored to a reviewed physical prep log."""
+    __tablename__ = "prep_production_drafts"
+
+    observation_id: Mapped[str] = mapped_column(ForeignKey("prep_review_receipts.observation_id"), primary_key=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    creator: Mapped[str] = mapped_column(String(150))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

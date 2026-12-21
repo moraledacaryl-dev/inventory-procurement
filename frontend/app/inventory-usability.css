@@ -62,3 +62,53 @@
 .count-table-options{margin-top:18px;padding-top:8px;border-top:1px solid #dce4f1}
 .count-table-options>summary{min-height:44px;cursor:pointer;font-size:13px;color:#425c81;align-content:center}
 @media(max-width:560px){.count-session-list{grid-template-columns:minmax(0,1fr)}.count-session-list>li{padding:16px}}
+
+/* Keep direct workflow targets below the sticky app header. */
+#no-po-receipt, #waste-and-spoilage, #new-count { scroll-margin-top: 94px; }
+.dashboard-overview-details { margin-top: 0; }
+.dashboard-overview-details > .dashboard-details__body { padding-top: 16px; padding-bottom: 16px; }
+
+/* Shared tablet workspace chrome: native type and restrained contrast, without a decorative dashboard banner. */
+.app-shell {
+  --canvas:#f4f6fa;
+  --ink:#111827;
+  --muted:#505d70;
+  --line:#dce3ef;
+  --line-strong:#c4cfde;
+  --brand:#2454d7;
+  --brand-strong:#193fa9;
+  --brand-soft:#eaf0ff;
+  background:var(--canvas);
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+}
+.app-shell .sidebar { background:#fcfdff; color:#111827; border-inline-end:1px solid var(--line); }
+.app-shell .sidebar :is(.nav-label,.brand-subtitle) { color:#505d70; }
+.app-shell .sidebar .brand-mark { color:#193fa9; background:#eaf0ff; box-shadow:none; }
+.app-shell .sidebar .nav-link { color:#334155; min-height:44px; }
+.app-shell .sidebar .nav-link:hover { color:#111827; background:#f1f4f9; transform:none; }
+.app-shell .sidebar .nav-link.active { background:#eaf0ff; color:#193fa9; box-shadow:none; }
+.app-shell .sidebar .nav-link.active svg { color:#2454d7; }
+.app-shell .page-heading-bar { background:transparent; border:0; box-shadow:none; padding-inline:0; border-radius:0; }
+.app-shell .page-heading :is(h1,p,.page-kicker) { font-family:inherit; }
+.app-shell .page-title-icon { background:#eaf0ff; color:#2454d7; border:0; box-shadow:none; }
+.app-shell .page-heading h1 { color:var(--ink); letter-spacing:-.045em; font-weight:740; }
+.app-shell .page-kicker { color:var(--muted); }
+.app-shell .page-heading-bar + .page-content { padding-top:16px; }
+.app-shell .main-area[data-page="/dashboard"] .page-heading-bar { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
+.app-shell .main-area[data-page="/dashboard"] .dashboard-analytics { box-shadow:none; }
+
+/* Quiet, light navigation: destinations stay visible; task families have distinct labels. */
+.app-shell .sidebar .brand-block,.app-shell .sidebar .sidebar-footer { border-color:var(--line); }
+.app-shell .sidebar .sidebar-footer { color:#334155; }
+.app-shell .sidebar .nav { gap:5px; padding-block:12px; }
+.app-shell .sidebar .nav > .nav-group { margin-block-end:8px; }
+.app-shell .sidebar .nav-section { border:0; background:none; margin:0; }
+.app-shell .sidebar .nav-section-label { min-height:44px; padding:8px 10px; color:#505d70; border-radius:8px; }
+.app-shell .sidebar .nav-section-label:hover { background:#f1f4f9; color:#111827; }
+.app-shell .sidebar .sidebar-close-button { color:#334155; border-color:var(--line-strong); }
+.app-shell .sidebar .sidebar-close-button:hover { background:#eaf0ff; color:#193fa9; }
+#production-batches { scroll-margin-top:88px; }
+@media (min-width:901px) and (max-width:1100px) {
+  .app-shell:not(.sidebar-collapsed) { grid-template-columns:196px minmax(0,1fr); }
+}

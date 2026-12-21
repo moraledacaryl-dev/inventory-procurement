@@ -25,27 +25,27 @@ const groups:NavGroup[]=[
   {href:"/hotel",label:"Property",icon:"hotel",module:"dashboard",scopes:["hotel","all"]},
   {href:"/reports",label:"Reports",icon:"chart",module:"reports"}
  ]},
- {label:"Inventory tools",items:[
+ {label:"Stock tools",items:[
   {href:"/stock",label:"Stock",icon:"layers",module:"stock",scopes:["all","shared","fnb","hotel"]},
   {href:"/counts",label:"Counts",icon:"clipboard",module:"counts",scopes:["all","shared","fnb","hotel"]},
   {href:"/inventory-operations",label:"Adjustments & Waste",icon:"clipboard",module:"inventory-operations",scopes:["all","shared","fnb","hotel"]},
   {href:"/locations",label:"Locations",icon:"map",module:"locations"}
  ]},
- {label:"Purchasing tools",items:[
+ {label:"Supplier tools",items:[
   {href:"/receiving",label:"Receiving",icon:"truck",module:"receiving"},
   {href:"/suppliers",label:"Suppliers",icon:"users",module:"suppliers"}
  ]},
  {label:"Kitchen reference",items:[
   {href:"/recipes",label:"Recipe library",icon:"factory",module:"recipe-library"}
  ]},
- {label:"F&B tools",items:[
+ {label:"Menu & production",items:[
   {href:"/production/materials",label:"Materials & BOM review",icon:"factory",module:"reports",scopes:["fnb","all"]},
   {href:"/fnb/menu",label:"Menu & Products",icon:"box",module:"items",scopes:["fnb","all"]},
   {href:"/fnb/selling-rules",label:"Selling Rules",icon:"settings",module:"items",scopes:["fnb","all"]},
   {href:"/production",label:"Recipes & Production",icon:"factory",module:"production",scopes:["fnb","all"]},
   {href:"/fnb/staff-meals",label:"Staff Meals",icon:"clipboard",module:"production",scopes:["fnb","all"]}
  ]},
- {label:"Property tools",items:[
+ {label:"Facilities",items:[
   {href:"/hotel/property",label:"Property & Linen",icon:"linen",module:"inventory-operations",scopes:["hotel","all"]},
   {href:"/assets",label:"Assets",icon:"box",module:"items",scopes:["assets","all"]},
   {href:"/assets/maintenance",label:"Maintenance",icon:"settings",module:"items",scopes:["assets","all"]}
@@ -107,7 +107,7 @@ function AppShellContent({title,children,description}:{title:string;children:Rea
  function navigate(event:MouseEvent<HTMLAnchorElement>,href:string){setOpen(false);if(pathname===href){event.preventDefault();return}setNavigating(true)}
  return <div className={`app-shell ${collapsed?"sidebar-collapsed":""} ${navigating?"is-navigating":""}`}><a className="skip-link" href="#main-content">Skip to main content</a><div className={`mobile-scrim ${open?"is-open":""}`} onClick={closeMobile} aria-hidden="true"/><aside id="app-navigation" className={`sidebar ${open?"is-open":""}`} aria-label="Primary navigation"><div className="brand-block"><div className="brand-mark" aria-hidden="true">HO</div><div className="brand-copy"><div className="brand-name">Hidden Oasis</div><div className="brand-subtitle">{scopeLabel}</div></div><button className="sidebar-close-button" type="button" onClick={closeMobile} aria-label="Close navigation" title="Close navigation"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><nav className="nav" aria-label="Application modules">{visibleGroups.map((group,index)=>{
  const links=group.items.map(item=>{const active=activeHref===item.href;return <Link className={`nav-link ${active?"active":""}`} aria-current={active?"page":undefined} aria-label={item.label} title={collapsed?item.label:undefined} key={item.href} href={item.href} onClick={event=>navigate(event,item.href)}><Icon name={item.icon}/><span>{item.label}</span></Link>});
- return index===0?<div className="nav-group" key={group.label}><div className="nav-label">Workspace</div>{links}</div>:<details className="nav-section" key={group.label} open={collapsed||group.items.some(item=>item.href===activeHref)}><summary className="nav-section-label">{group.label.replace(" tools","")}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></summary><div className="nav-group">{links}</div></details>;
+ return index===0?<div className="nav-group" key={group.label}><div className="nav-label">Workspace</div>{links}</div>:<details className="nav-section" key={group.label} open={collapsed||group.items.some(item=>item.href===activeHref)}><summary className="nav-section-label">{group.label}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></summary><div className="nav-group">{links}</div></details>;
 })}</nav><div className="sidebar-footer"><SystemHealth/></div></aside><main data-page={pathname} className="main-area" id="main-content" tabIndex={-1} aria-busy={navigating}><header className="app-header"><div className="header-left"><button ref={mobileMenuRef} className="menu-button" type="button" onClick={()=>open?closeMobile():setOpen(true)} aria-label="Open navigation" aria-controls="app-navigation" aria-expanded={open}><span/><span/><span/></button><button className="desktop-menu-button" type="button" onClick={toggleDesktop} aria-label={collapsed?"Expand navigation":"Collapse navigation"} title={collapsed?"Expand navigation":"Collapse navigation"} aria-controls="app-navigation" aria-expanded={!collapsed}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d={collapsed?"m13 8 4 4-4 4":"m16 8-4 4 4 4"}/></svg></button><GlobalSearch/></div><div className="header-actions"><WorkspaceSwitcher/><NotificationCenter/><HelpPanel/><AuthenticatedUserMenu/></div></header><div className="page-heading-bar"><div className="page-heading"><div className="page-title-icon"><Icon name={currentItem?.icon||"box"}/></div><div><div className="page-kicker">{scopeLabel}</div><h1>{title}</h1>{description?<p>{description}</p>:null}</div></div></div><div className="page-content">{routeDenied?<section className="card access-denied" role="alert"><div className="access-denied__icon" aria-hidden="true">!</div><h2>Access restricted</h2><p>Your current role does not include access to this module.</p><Link className="primary compact" href="/dashboard">Return to dashboard</Link></section>:children}</div></main><ScrollableRegionA11y/></div>;
 }
 

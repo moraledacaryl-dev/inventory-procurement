@@ -11,6 +11,7 @@ import { FeedbackBanner } from "../../components/FeedbackBanner";
 import { FormField, FormSection } from "../../components/FormField";
 import { StatusBadge } from "../../components/StatusBadge";
 import { StockLedgerPanel } from "../../components/StockLedgerPanel";
+import { useWorkflowDisclosure } from "../../lib/useWorkflowDisclosure";
 import { api } from "../../lib/api";
 import { stableDraftIdempotency, type DraftIdempotencyState } from "../../lib/draftIdempotency";
 import { formatDateTime, formatMoney, formatQuantity } from "../../lib/formatters";
@@ -24,6 +25,7 @@ type PendingTransaction={path:string;body:Record<string,unknown>;summary:string}
 
 export default function Page(){
   const searchParams=useSearchParams();
+  const noPoReceipt=useWorkflowDisclosure("no-po-receipt");
   const[items,setItems]=useState<Item[]>([]);
   const[locations,setLocations]=useState<Location[]>([]);
   const[balances,setBalances]=useState<Balance[]>([]);
@@ -88,7 +90,7 @@ export default function Page(){
 
   return <AppShell title="Stock" description="Check stock at each location or record what happened to an item.">
 
-    <Can permission="inventory.*"><details className="card workflow-disclosure stock-guided-action"><summary><div className="topline"><div><h2>Record a stock movement</h2><p>Use this when stock was used, moved, received without a purchase order, or corrected.</p></div><StatusBadge status={kind}/></div><span className="disclosure-mark" aria-hidden="true">+</span></summary>
+    <Can permission="inventory.*"><details ref={noPoReceipt} id="no-po-receipt" className="card workflow-disclosure stock-guided-action"><summary><div className="topline"><div><h2>Record a stock movement</h2><p>Use this when stock was used, moved, received without a purchase order, or corrected.</p></div><StatusBadge status={kind}/></div><span className="disclosure-mark" aria-hidden="true">+</span></summary>
     <div className="workflow-disclosure-body">
       <ol className="workflow-steps" aria-label="Stock movement steps"><li className="active">1. Choose action</li><li>2. Enter details</li><li>3. Review &amp; post</li></ol>
       <form onSubmit={prepare}>

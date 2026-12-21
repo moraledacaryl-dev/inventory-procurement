@@ -79,7 +79,11 @@ export default function RecipeLibrary() {
   useEffect(() => {
     const sequence = ++request.current;
     const cached = copiesRef.current.find(copy => copy.actor.id === actor?.id && copy.recipe.key === selected);
-    setPack(cached || null); setSaveStatus(cached ? "Saved on this device" : "");
+    // Keep the same account and recipe mounted while refreshing its online copy.
+    // Different accounts/recipes still reset immediately; a changed content hash
+    // will still reset the version-bound prep form in CookCard.
+    setPack(current => current?.actor.id === actor?.id && current?.recipe.key === selected ? current : cached || null);
+    setSaveStatus(cached ? "Saved on this device" : "");
     if (!selected || !actor) { setReading(false); return; }
     if (!online) { setReading(false); if (!cached) setError("This recipe has not been saved on this device. Reconnect once and open it while signed in."); return; }
     setReading(true); setError("");

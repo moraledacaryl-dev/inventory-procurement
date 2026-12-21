@@ -1,3 +1,4 @@
+import type { PrepCorrection } from "../../lib/prepCorrection";
 import { FormEvent, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { ApiError } from "../../lib/api";
@@ -7,7 +8,7 @@ import { anchorUnits, carbonaraControl, exactIngredient, planPrep } from "../../
 import type { PrepBaseline, PrepIngredient } from "../../lib/prepPlanning";
 import styles from "./reader.module.css";
 
-type Entry = { id: string; name: string; actual_servings: number; expected_servings: number | null; recorded_at: string; prepared_at: string; batch_label: string; recorded_by: string; location_id: string; ingredients: PrepIngredient[]; edition: string; notes: string };
+type Entry = { id: string; name: string; actual_servings: number; expected_servings: number | null; recorded_at: string; prepared_at: string; batch_label: string; recorded_by: string; location_id: string; ingredients: PrepIngredient[]; edition: string; notes: string; lot_evidence?: string; correction?: PrepCorrection | null; can_correct?: boolean };
 type Workspace = { actor_id: string; edition: string; can_edit: boolean; can_log: boolean; baseline: PrepBaseline | null; locations: { id: string; name: string }[]; entries: Entry[] };
 type Row = { name: string; quantity: string; unit: string };
 const empty = { name: "", quantity: "", unit: "" };
@@ -36,6 +37,47 @@ function IngredientRows({ rows, change }: { rows: Row[]; change: (rows: Row[]) =
   </div>;
 }
 
+function CorrectPrepActuals({ entry, actor, onSaved }: { entry: Entry; actor: string; onSaved: (value: PrepCorrection) => void }) {
+  const [rows, setRows] = useState(() => entry.ingredients.map(row => ({ ...row, quantity: String(row.quantity) })));
+  const [servings, setServings] = useState(String(entry.actual_servings));
+  const [lot, setLot] = useState(entry.lot_evidence || "");
+  const [notes, setNotes] = useState(entry.notes || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      const correction = await offlineApi<PrepCorrection>(
+        "/prep-planning/review/" + entry.id + "/corrected-actuals",
+        { method: "PUT", headers: { "X-Prep-Actor": actor }, body: JSON.stringify({
+          actual_servings: Number(servings), ingredients: rows.map(row => ({ ...row, quantity: Number(row.quantity) })),
+          lot_evidence: lot, notes,
+        }) },
+      );
+      onSaved(correction);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not submit corrected actuals."); }
+    finally { setBusy(false); }
+  }
+
+  return <form onSubmit={submit} className={styles.prepScale}>
+    <label>Corrected usable portions<input value={servings} type="number" min="0" max="1000000" step="any" required onChange={event => setServings(event.target.value)} /></label>
+    {rows.map((row, index) => <fieldset key={index}><legend>Ingredient {index + 1}</legend>
+      <label>Ingredient<input value={row.name} maxLength={150} required onChange={event => { const value = event.target.value; setRows(current => current.map((line, i) => i === index ? { ...line, name: value } : line)); }} /></label>
+      <label>Amount<input value={row.quantity} type="number" min="0" max="1000000" step="any" required onChange={event => { const value = event.target.value; setRows(current => current.map((line, i) => i === index ? { ...line, quantity: value } : line)); }} /></label>
+      <label>Unit<input value={row.unit} maxLength={24} required onChange={event => { const value = event.target.value; setRows(current => current.map((line, i) => i === index ? { ...line, unit: value } : line)); }} /></label>
+      {rows.length > 1 ? <button type="button" onClick={() => setRows(current => current.filter((_, i) => i !== index))}>Remove ingredient</button> : null}
+    </fieldset>)}
+    {rows.length < 40 ? <button type="button" onClick={() => setRows(current => [...current, { name: "", quantity: "", unit: "" }])}>Add ingredient</button> : null}
+    <label>Ingredient lot notes<input value={lot} maxLength={300} onChange={event => setLot(event.target.value)} /></label>
+    <label>Prep notes<input value={notes} maxLength={500} onChange={event => setNotes(event.target.value)} /></label>
+    <button disabled={busy}>{busy ? "Submitting…" : "Resubmit corrected actuals"}</button>
+    {error ? <p role="alert">{error}</p> : null}
+  </form>;
+}
+
 export function PrepPlanner({ pack }: { pack: RecipePack }) {
   const id = useId(), path = "/prep-planning/" + encodeURIComponent(pack.recipe.code);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
@@ -44,7 +86,7 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
   const [groups, setGroups] = useState(0), [anchor, setAnchor] = useState(0), [amount, setAmount] = useState(""), [unit, setUnit] = useState("");
   const [editing, setEditing] = useState(false), [recording, setRecording] = useState(false);
   const [rows, setRows] = useState<Row[]>([empty]), [name, setName] = useState(""), [servings, setServings] = useState("");
-  const [actual, setActual] = useState(""), [location, setLocation] = useState(""), [notes, setNotes] = useState("");
+  const [actual, setActual] = useState(""), [location, setLocation] = useState(""), [notes, setNotes] = useState(""), [lotEvidence, setLotEvidence] = useState("");
   const [batchLabel, setBatchLabel] = useState(""), [preparedAt, setPreparedAt] = useState("");
   const [pending, setPending] = useState<object | null>(null);
   const [yieldOverride, setYieldOverride] = useState("");
@@ -83,7 +125,7 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
     setRows(ingredients?.length ? toRows(ingredients) : [empty]);
     setName(baseline?.name ?? String(pack.recipe.name).slice(0, 100));
     setServings(edit && baseline?.servings != null ? String(baseline.servings) : "");
-    setActual(""); setNotes(""); setBatchLabel(""); setPreparedAt(manilaNow()); setBatchEstimate(!edit && usePlan ? (plan?.servings ?? (plan ? null : plannedBase?.servings ?? null)) : null);
+    setActual(""); setNotes(""); setLotEvidence(""); setBatchLabel(""); setPreparedAt(manilaNow()); setBatchEstimate(!edit && usePlan ? (plan?.servings ?? (plan ? null : plannedBase?.servings ?? null)) : null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -100,11 +142,11 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
         setEditing(false); setFeedback("Baseline saved for the current playbook.");
       } else {
         const payload = pending ?? { id: crypto.randomUUID(), location_id: location || (workspace.locations.length === 1 ? workspace.locations[0].id : ""),
-          name: name.trim(), batch_label: batchLabel.trim(), prepared_at: preparedAt + ":00+08:00", ingredients: fromRows(rows), expected_servings: batchEstimate == null ? null : Number(rounded(batchEstimate)), actual_servings: +actual, notes: notes.trim() };
+          name: name.trim(), batch_label: batchLabel.trim(), prepared_at: preparedAt + ":00+08:00", ingredients: fromRows(rows), expected_servings: batchEstimate == null ? null : Number(rounded(batchEstimate)), actual_servings: +actual, notes: notes.trim(), lot_evidence: lotEvidence.trim() };
         setPending(payload);
         const saved = await offlineApi<Entry>(path + "/observations" + edition, { method: "POST", headers, body: JSON.stringify(payload) });
         setWorkspace({ ...workspace, entries: [saved, ...workspace.entries.filter(row => row.id !== saved.id)].slice(0, 50) });
-        setPending(null); setRecording(false); setFeedback("Prep saved online. No stock or POS changes.");
+        setPending(null); setRecording(false); setFeedback("Prep saved for manager review. Stock unchanged.");
       }
     } catch (error) {
       if (error instanceof ApiError && [400, 401, 403, 404, 409, 422].includes(error.status)) setPending(null);
@@ -162,6 +204,7 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
               <option value="">Choose location</option>{workspace?.locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
             {batchEstimate != null ? <p>Estimated: {display(batchEstimate)} portions</p> : null}
             <label>Usable portions actually packed<input type="number" min="0" max="1000000" step="any" inputMode="decimal" required value={actual} onChange={e => setActual(e.target.value)} /></label>
+            <label>Ingredient lot codes, if known (optional)<input maxLength={300} value={lotEvidence} onChange={e => setLotEvidence(e.target.value)} placeholder="Example: Cream LOT123" /></label>
             <label>Notes (optional)<input maxLength={500} value={notes} onChange={e => setNotes(e.target.value)} /></label>
           </>}
         </fieldset>
@@ -175,10 +218,21 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
         <Link href="/production">Open Production</Link> to review approved recipes and stock batches. This prep record does not create a Production batch. Do not enter this prep as a grocery receipt.
       </p> : null}
       {activeVersion && workspace?.entries.length ? <div className={styles.prepLog}><h4>Recent prep records</h4>{workspace.entries.map(entry => <details key={entry.id}>
-        <summary>{entry.batch_label} · {display(entry.actual_servings)} usable portions · {manilaTime(entry.prepared_at)}</summary>
+        <summary>{entry.batch_label} · {display(entry.correction?.revision?.actuals.actual_servings ?? entry.actual_servings)} usable portions · {manilaTime(entry.prepared_at)}{entry.correction ? entry.correction.revision ? " · Correction submitted" : " · Needs correction" : ""}</summary>
         <p><strong>{entry.name}</strong></p>
         <p>Saved by {entry.recorded_by} at {manilaTime(entry.recorded_at)} · {workspace.locations.find(l => l.id === entry.location_id)?.name ?? "Archived location"} · {entry.edition}{entry.expected_servings != null ? ` · Estimated ${display(entry.expected_servings)}` : ""}</p>
-        <ul>{entry.ingredients.map((row, index) => <li key={index}>{row.name}: {display(row.quantity)} {row.unit}</li>)}</ul>{entry.notes ? <p>{entry.notes}</p> : null}
+        {entry.correction?.revision ? <p><b>Corrected ingredients</b></p> : null}
+        <ul>{(entry.correction?.revision?.actuals.ingredients ?? entry.ingredients).map((row, index) => <li key={index}>{row.name}: {display(row.quantity)} {row.unit}</li>)}</ul>
+        {(entry.correction?.revision ? entry.correction.revision.actuals.lot_evidence : entry.lot_evidence) ? <p>Lot evidence: {entry.correction?.revision ? entry.correction.revision.actuals.lot_evidence : entry.lot_evidence}</p> : null}
+        {(entry.correction?.revision ? entry.correction.revision.actuals.notes : entry.notes) ? <p>{entry.correction?.revision ? entry.correction.revision.actuals.notes : entry.notes}</p> : null}
+        {entry.correction ? <div>
+          <p><b>{entry.correction.revision ? "Correction submitted" : "Needs correction"}:</b> {entry.correction.reason}</p>
+          {entry.correction.revision ? <p>Corrected yield: {display(entry.correction.revision.actuals.actual_servings)} portions. Stock unchanged.</p> : entry.can_correct ? <CorrectPrepActuals entry={entry} actor={workspace.actor_id}
+            onSaved={(correction) => {
+              setWorkspace(current => current ? { ...current, entries: current.entries.map(row => row.id === entry.id ? { ...row, correction } : row) } : current);
+              setFeedback("Corrected actuals resubmitted on the same batch. Stock unchanged.");
+            }} /> : null}
+        </div> : null}
       </details>)}</div> : null}
     </> : null}
   </details>;

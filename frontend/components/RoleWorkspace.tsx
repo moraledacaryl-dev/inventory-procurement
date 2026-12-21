@@ -73,8 +73,8 @@ export function RoleWorkspace({ locationId }: { locationId?: string }) {
       </div>
 
       <div className="role-workspace__actions" aria-label="Role quick actions">
-        {data.workspace.quick_actions.map((action, index) => (
-          <Link key={action.href} className={`quick-action-button ${index === 0 ? "primary-action" : ""}`} href={action.href}>{action.label}</Link>
+        {data.workspace.quick_actions.filter(action => action.href !== "/receiving").map(action => (
+          <Link key={action.href} className="quick-action-button" href={action.href}>{action.label}</Link>
         ))}
       </div>
 

@@ -91,3 +91,46 @@ test("kitchen prep opens the non-posting review queue", async ({ page }) => {
   await expect(page.getByText("Stock is unchanged.")).toBeVisible();
   expect(writes).toEqual([]);
 });
+
+test("reviewed draft links to recipe and material verification without writing stock", async ({ page }) => {
+  const response = await page.request.post("/api/v1/auth/login", {
+    headers: { "X-Requested-With": "HiddenOasisInventory" },
+    data: { email, password },
+  });
+  expect(response.ok()).toBeTruthy();
+  const writes: string[] = [];
+  const actuals = {actual_servings: 12, ingredients: [{name:"Cream", quantity:600, unit:"mL"}], lot_evidence:"", notes:""};
+  await page.route("**/api/v1/**", route => {
+    if (route.request().method() !== "GET") {
+      writes.push(route.request().method());
+      return route.abort();
+    }
+    if (new URL(route.request().url()).pathname.endsWith("/review/fixture-prep/production-draft")) {
+      return route.fulfill({json:{id:"draft-1",name:"Carbonara",source_code:"A39",source_edition:"Test",batch_label:"Trial 1",
+        location_name:"Kitchen",prepared_at:"2026-12-21T01:00:00Z",logged_by:"Cook",actuals,original:actuals,correction:null,
+        expected_servings:12,draft_created_by:"Manager",draft_created_at:"2026-12-21T01:10:00Z",
+        review:{reviewer:"Manager",reviewed_at:"2026-12-21T01:09:00Z"}}});
+    }
+    return route.continue();
+  });
+  const url = "/production/prep-review/draft/fixture-prep";
+  await page.setViewportSize({width:768,height:1024});
+  await page.goto(url);
+  await expect(page.getByRole("heading",{name:"Carbonara"})).toBeVisible();
+  await expect(page.getByText("This draft records reviewed prep only. It cannot post stock.")).toBeVisible();
+  await expect(page.getByText("No lot notes were recorded for this batch.")).toBeVisible();
+  for (const viewport of [{width:768,height:1024},{width:1024,height:768},{width:390,height:844}]) {
+    await page.setViewportSize(viewport);
+    const link = page.getByRole("link",{name:"Review recipes"});
+    await expect(link).toBeVisible();
+    const box = await link.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBeTruthy();
+  }
+  await page.getByRole("link",{name:"Review recipes"}).click();
+  await expect(page.locator("#recipe-catalogue")).toBeVisible();
+  await page.goto(url);
+  await page.getByRole("link",{name:"Review materials"}).click();
+  await expect(page.locator("#material-review")).toBeVisible();
+  expect(writes).toEqual([]);
+});

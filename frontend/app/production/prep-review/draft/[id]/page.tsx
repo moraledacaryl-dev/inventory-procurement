@@ -17,20 +17,63 @@ type Draft = {
   draft_created_by: string; draft_created_at: string; review: { reviewer: string; reviewed_at: string };
 };
 
+type Recipe = { id: string; code: string; name: string; version: number; status: string; lines: { ingredient_item_id: string }[] };
+type StockItem = { id: string; sku: string; name: string; base_unit?: string };
+type Catalogue = { recipes: Recipe[]; ingredients: StockItem[] };
+
+function InlineChecks() {
+  const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [selection, setSelection] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    Promise.all([api<Recipe[]>("/recipes", options), api<{ ingredients: StockItem[] }>("/recipes/item-options", options)])
+      .then(([recipes, items]) => {
+        if (!controller.signal.aborted) setCatalogue({ recipes: recipes.filter(row => row.status === "approved"), ingredients: items.ingredients });
+      })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [attempt]);
+  if (failed) return <div><p role="alert">Could not load recipe and stock options. Your saved prep draft is unchanged.</p>
+    <button className="secondary" type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Retry loading options</button></div>;
+  if (!catalogue) return <p role="status">Loading approved recipes and stock options…</p>;
+  if (!catalogue.recipes.length) return <p role="status">No approved Production recipes are available. This prep cannot be verified for stock posting.</p>;
+  const recipe = catalogue.recipes.find(row => row.id === selection);
+  return <div className={styles.inlineChecks}>
+    <label>Preview an approved recipe version
+      <select value={selection} onChange={event => setSelection(event.target.value)}>
+        <option value="">Choose a recipe to check</option>
+        {catalogue.recipes.map(row => <option key={row.id} value={row.id}>{row.code} · {row.name} v{row.version}</option>)}
+      </select>
+    </label>
+    <p>Preview only. No recipe selection or ingredient match is saved here.</p>
+    {recipe ? <><h4>Stock items in this recipe</h4>
+      {recipe.lines.length ? <ul className={styles.ingredients}>{recipe.lines.map((line, index) => {
+        const item = catalogue.ingredients.find(candidate => candidate.id === line.ingredient_item_id);
+        return <li key={index}><span>{item ? item.name + (item.base_unit ? " · " + item.base_unit : "") : "Stock item unavailable in this catalogue"}</span>
+          <strong>{item?.sku ?? "Verify item"}</strong></li>;
+      })}</ul> : <p>No ingredients are listed on this version.</p>}
+      <p>The prep lines below are not mapped to these stock items. Verify the product, pack and base unit before any posting.</p></> : null}
+  </div>;
+}
+
 function DraftContent({ id }: { id: string }) {
   const [data, setData] = useState<Draft | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     api<Draft>("/prep-planning/review/" + encodeURIComponent(id) + "/production-draft", { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) setData(result); })
       .catch(cause => { if (!controller.signal.aborted) setError(cause.message || "Could not load the draft."); });
     return () => controller.abort();
-  }, [id]);
+  }, [id, attempt]);
   return <section className={styles.queue} aria-label="Non-posting Production draft">
     <div className={styles.top}><Link href="/production/prep-review">← Kitchen prep review</Link></div>
-    <div className={styles.notice}><b>Draft saved · Stock unchanged</b></div>
-    {error ? <p role="alert">{error}</p> : null}
+    {data ? <div className={styles.notice}><b>Draft saved · Stock unchanged</b></div> : null}
+    {error ? <div><p role="alert">{error}</p><button className="secondary" type="button" onClick={() => { setError(""); setAttempt(n => n + 1); }}>Retry loading draft</button></div> : null}
     {!data && !error ? <p role="status">Loading draft…</p> : null}
     {data ? <div className={styles.batch}>
       <div className={styles.detail}>
@@ -53,6 +96,7 @@ function DraftContent({ id }: { id: string }) {
               <Link href={"/production/materials?prepDraft="+encodeURIComponent(id)+"#material-review"}>Review materials <span aria-hidden="true">→</span></Link></li>
             <li><div><strong>Verify lots where required</strong><p>{data.actuals.lot_evidence ? "Lot notes are below for review." : "No lot notes were recorded for this batch."}</p></div></li>
           </ol>
+          <InlineChecks/>
           <p className={styles.setupNote}>This draft records reviewed prep only. It cannot post stock.</p>
         </section>
         <h3>Actual ingredients</h3>

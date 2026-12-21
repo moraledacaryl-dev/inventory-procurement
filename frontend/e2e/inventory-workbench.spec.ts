@@ -112,7 +112,7 @@ test("reviewed draft links to recipe and material verification without writing s
       catalogueAttempts++;
       if (catalogueAttempts === 1) return route.fulfill({status:503,json:{detail:"Test outage"}});
       return route.fulfill({json:[
-        {id:"approved",code:"A39",name:"Reviewed Carbonara",version:3,status:"approved",lines:[{ingredient_item_id:"cream-live"},{ingredient_item_id:"unknown"}]},
+        {id:"approved",code:"A39",name:"Reviewed Carbonara",version:3,status:"approved",lines:[{ingredient_item_id:"cream-live",quantity:"600"},{ingredient_item_id:"unknown",quantity:"1"}]},
         {id:"draft",code:"A39",name:"Draft-only Carbonara",version:4,status:"draft",lines:[]}
       ]});
     }
@@ -135,7 +135,9 @@ test("reviewed draft links to recipe and material verification without writing s
   const preview = page.getByLabel("Preview an approved recipe version");
   await expect(preview.locator("option")).toHaveCount(2);
   await preview.selectOption("approved");
-  await expect(page.getByText("Verified cream · mL")).toBeVisible();
+  await expect(page.getByText("Verified cream · 600 mL")).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Logged prep ingredients"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Approved recipe stock items"})).toBeVisible();
   await expect(page.getByText("Stock item unavailable in this catalogue")).toBeVisible();
   await expect(page.getByText("Preview only. No recipe selection or ingredient match is saved here.")).toBeVisible();
   for (const viewport of [{width:768,height:1024},{width:1024,height:768},{width:390,height:844}]) {

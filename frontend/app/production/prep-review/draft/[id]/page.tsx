@@ -18,7 +18,7 @@ type Draft = {
 };
 
 type Recipe = { id: string; code: string; name: string; version: number; status: string; lines: { ingredient_item_id: string; quantity: string | number }[] };
-type StockItem = { id: string; sku: string; name: string; base_unit?: string };
+type StockItem = { id: string; sku: string; name: string; base_unit?: string | null };
 type Catalogue = { recipes: Recipe[]; ingredients: StockItem[] };
 
 function InlineChecks({ actuals }: { actuals: PrepActuals }) {
@@ -29,7 +29,7 @@ function InlineChecks({ actuals }: { actuals: PrepActuals }) {
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    Promise.all([api<Recipe[]>("/recipes", options), api<{ ingredients: StockItem[] }>("/recipes/item-options", options)])
+    Promise.all([api<Recipe[]>("/recipes?status=approved", options), api<{ ingredients: StockItem[] }>("/recipes/item-options", options)])
       .then(([recipes, items]) => {
         if (!controller.signal.aborted) setCatalogue({ recipes: recipes.filter(row => row.status === "approved"), ingredients: items.ingredients });
       })

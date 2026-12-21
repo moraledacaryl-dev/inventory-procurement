@@ -50,7 +50,7 @@ function DraftContent({ id }: { id: string }) {
             <li><div><strong>Confirm the recipe version</strong><p>Check the output, yield and approval status.</p></div>
               <Link href="/production#recipe-catalogue">Review recipes <span aria-hidden="true">→</span></Link></li>
             <li><div><strong>Match actual ingredients to stock</strong><p>Verify each stock item and its unit. Nothing is matched automatically.</p></div>
-              <Link href="/production/materials#material-review">Review materials <span aria-hidden="true">→</span></Link></li>
+              <Link href={"/production/materials?prepDraft="+encodeURIComponent(id)+"#material-review"}>Review materials <span aria-hidden="true">→</span></Link></li>
             <li><div><strong>Verify lots where required</strong><p>{data.actuals.lot_evidence ? "Lot notes are below for review." : "No lot notes were recorded for this batch."}</p></div></li>
           </ol>
           <p className={styles.setupNote}>This draft records reviewed prep only. It cannot post stock.</p>

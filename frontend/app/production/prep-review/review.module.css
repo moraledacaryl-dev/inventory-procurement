@@ -45,3 +45,9 @@
 .setupSteps a:focus-visible { outline: 2px solid #074e73; outline-offset: 3px; }
 .setup .setupNote { margin: .6rem 0 0; }
 @media (max-width: 760px) { .setupSteps li { grid-template-columns: 1.75rem minmax(0,1fr); } .setupSteps a { grid-column: 2; justify-self: start; } }
+
+.inlineChecks { margin-top: .9rem; padding: .9rem; border-radius: .8rem; background: #fff; border: 1px solid #d5e3ec; min-width: 0; overflow-wrap: anywhere; }
+.inlineChecks label { display: grid; gap: .35rem; color: #152a3f; font-weight: 700; }
+.inlineChecks select, .inlineChecks button { width: 100%; max-width: 100%; min-height: 44px; }
+.inlineChecks p { margin: .45rem 0; color: #3e5872; }
+.inlineChecks h4 { margin: .8rem 0 .35rem; }

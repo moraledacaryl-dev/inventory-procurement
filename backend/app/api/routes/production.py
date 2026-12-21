@@ -8,7 +8,7 @@ from app.api.deps import require_permission
 from app.api.integration_auth import require_integration_actor
 from app.db.session import get_db
 from app.models.user import User
-from app.models.inventory import Item, Location, StockBalance, StockDocument, StockMovement
+from app.models.inventory import Item, Location, StockBalance, StockDocument, StockMovement, UnitOfMeasure
 from app.models.classification import OperationalDimension, ItemWorkspaceAssignment
 from app.models.operations import IntegrationEvent
 from app.models.production import Recipe, RecipeLine, ProductionBatch, PosProductMapping, PosSaleEvent
@@ -102,9 +102,10 @@ def recipe_entries(db,recipe:Recipe,location_id:str,output_quantity:Decimal,cons
 @router.get('/recipes/item-options')
 def recipe_item_options(db:Session=Depends(get_db),_:User=Depends(require_permission('inventory.read'))):
     items=db.scalars(select(Item).where(Item.is_active.is_(True)).order_by(Item.sku)).all();ingredients=[];outputs=[]
+    unit_codes=dict(db.execute(select(UnitOfMeasure.id,UnitOfMeasure.code)).all())
     for item in items:
         behavior=recipe_item_behavior(db,item)
-        row={'id':item.id,'sku':item.sku,'name':item.name,'item_type_behavior':behavior}
+        row={'id':item.id,'sku':item.sku,'name':item.name,'item_type_behavior':behavior,'base_unit':unit_codes.get(item.base_unit_id)}
         if behavior in INGREDIENT_BEHAVIORS:ingredients.append(row)
         if behavior in OUTPUT_BEHAVIORS:outputs.append(row)
     return {'ingredients':ingredients,'outputs':outputs}

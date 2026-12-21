@@ -99,13 +99,24 @@ test("reviewed draft links to recipe and material verification without writing s
   });
   expect(response.ok()).toBeTruthy();
   const writes: string[] = [];
+  let catalogueAttempts = 0;
   const actuals = {actual_servings: 12, ingredients: [{name:"Cream", quantity:600, unit:"mL"}], lot_evidence:"", notes:""};
   await page.route("**/api/v1/**", route => {
     if (route.request().method() !== "GET") {
       writes.push(route.request().method());
       return route.abort();
     }
-    if (new URL(route.request().url()).pathname.endsWith("/review/fixture-prep/production-draft")) {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith("/recipes/item-options")) return route.fulfill({json:{ingredients:[{id:"cream-live",name:"Verified cream",sku:"CREAM-01",base_unit:"mL"}]}});
+    if (pathname.endsWith("/recipes")) {
+      catalogueAttempts++;
+      if (catalogueAttempts === 1) return route.fulfill({status:503,json:{detail:"Test outage"}});
+      return route.fulfill({json:[
+        {id:"approved",code:"A39",name:"Reviewed Carbonara",version:3,status:"approved",lines:[{ingredient_item_id:"cream-live"},{ingredient_item_id:"unknown"}]},
+        {id:"draft",code:"A39",name:"Draft-only Carbonara",version:4,status:"draft",lines:[]}
+      ]});
+    }
+    if (pathname.endsWith("/review/fixture-prep/production-draft")) {
       return route.fulfill({json:{id:"draft-1",name:"Carbonara",source_code:"A39",source_edition:"Test",batch_label:"Trial 1",
         location_name:"Kitchen",prepared_at:"2026-12-21T01:00:00Z",logged_by:"Cook",actuals,original:actuals,correction:null,
         expected_servings:12,draft_created_by:"Manager",draft_created_at:"2026-12-21T01:10:00Z",
@@ -119,6 +130,14 @@ test("reviewed draft links to recipe and material verification without writing s
   await expect(page.getByRole("heading",{name:"Carbonara"})).toBeVisible();
   await expect(page.getByText("This draft records reviewed prep only. It cannot post stock.")).toBeVisible();
   await expect(page.getByText("No lot notes were recorded for this batch.")).toBeVisible();
+  await expect(page.getByText("Could not load recipe and stock options. Your saved prep draft is unchanged.")).toBeVisible();
+  await page.getByRole("button",{name:"Retry loading options"}).click();
+  const preview = page.getByLabel("Preview an approved recipe version");
+  await expect(preview.locator("option")).toHaveCount(2);
+  await preview.selectOption("approved");
+  await expect(page.getByText("Verified cream · mL")).toBeVisible();
+  await expect(page.getByText("Stock item unavailable in this catalogue")).toBeVisible();
+  await expect(page.getByText("Preview only. No recipe selection or ingredient match is saved here.")).toBeVisible();
   for (const viewport of [{width:768,height:1024},{width:1024,height:768},{width:390,height:844}]) {
     await page.setViewportSize(viewport);
     const link = page.getByRole("link",{name:"Review recipes"});

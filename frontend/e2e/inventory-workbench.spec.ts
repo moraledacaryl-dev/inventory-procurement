@@ -131,6 +131,9 @@ test("reviewed draft links to recipe and material verification without writing s
   await expect(page.locator("#recipe-catalogue")).toBeVisible();
   await page.goto(url);
   await page.getByRole("link",{name:"Review materials"}).click();
-  await expect(page.locator("#material-review")).toBeVisible();
+  const materialReviews = page.getByRole("region",{name:"Saved reviews"});
+  await expect(materialReviews).toBeVisible();
+  await materialReviews.getByRole("link",{name:/Back to Production draft/}).click();
+  await expect(page.getByRole("heading",{name:"Carbonara"})).toBeVisible();
   expect(writes).toEqual([]);
 });

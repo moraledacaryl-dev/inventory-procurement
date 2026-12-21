@@ -51,3 +51,6 @@
 .inlineChecks select, .inlineChecks button { width: 100%; max-width: 100%; min-height: 44px; }
 .inlineChecks p { margin: .45rem 0; color: #3e5872; }
 .inlineChecks h4 { margin: .8rem 0 .35rem; }
+
+.ingredientCompare { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); column-gap: 1rem; }
+.ingredientCompare > div { min-width: 0; }

@@ -41,6 +41,20 @@ function DraftContent({ id }: { id: string }) {
           {data.expected_servings != null ? <div><span>Expected</span><strong>{String(data.expected_servings)} portions</strong></div> : null}
           <div><span>Source</span><strong>{data.correction?.revision ? "Corrected actuals" : "Original actuals"}</strong></div>
         </div>
+        <section className={styles.setup} aria-labelledby="draft-setup">
+          <div className={styles.setupHeading}>
+            <div><span className={styles.setupKicker}>PRODUCTION SETUP</span><h3 id="draft-setup">Verify before posting</h3></div>
+            <span className={styles.setupBadge}>Stock unchanged</span>
+          </div>
+          <ol className={styles.setupSteps}>
+            <li><div><strong>Confirm the recipe version</strong><p>Check the output, yield and approval status.</p></div>
+              <Link href="/production#recipe-catalogue">Review recipes <span aria-hidden="true">→</span></Link></li>
+            <li><div><strong>Match actual ingredients to stock</strong><p>Verify each stock item and its unit. Nothing is matched automatically.</p></div>
+              <Link href="/production/materials#material-review">Review materials <span aria-hidden="true">→</span></Link></li>
+            <li><div><strong>Verify lots where required</strong><p>{data.actuals.lot_evidence ? "Lot notes are below for review." : "No lot notes were recorded for this batch."}</p></div></li>
+          </ol>
+          <p className={styles.setupNote}>This draft records reviewed prep only. It cannot post stock.</p>
+        </section>
         <h3>Actual ingredients</h3>
         <ul className={styles.ingredients}>{data.actuals.ingredients.map((line, index) =>
           <li key={index}><span>{line.name}</span><strong>{String(line.quantity)} {line.unit}</strong></li>)}</ul>
@@ -53,9 +67,6 @@ function DraftContent({ id }: { id: string }) {
             <p>Original lot notes: {data.original.lot_evidence || "None"} · Original prep notes: {data.original.notes || "None"}</p>
             <p>Correction: {data.correction.reason}<br/>Resubmitted by {data.correction.revision.submitted_by} · {formatDateTime(data.correction.revision.submitted_at)}</p></> : null}
         </details>
-        <div className={styles.blocked}><h3>Not ready to post stock</h3>
-          <ul><li>Approved recipe</li><li>Match ingredients and portions to stock</li><li>Confirm ingredient lots where required</li></ul>
-        </div>
         <p>Draft opened by {data.draft_created_by} · {formatDateTime(data.draft_created_at)}</p>
       </div>
     </div> : null}

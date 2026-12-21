@@ -17,11 +17,11 @@ type Draft = {
   draft_created_by: string; draft_created_at: string; review: { reviewer: string; reviewed_at: string };
 };
 
-type Recipe = { id: string; code: string; name: string; version: number; status: string; lines: { ingredient_item_id: string }[] };
+type Recipe = { id: string; code: string; name: string; version: number; status: string; lines: { ingredient_item_id: string; quantity: string | number }[] };
 type StockItem = { id: string; sku: string; name: string; base_unit?: string };
 type Catalogue = { recipes: Recipe[]; ingredients: StockItem[] };
 
-function InlineChecks() {
+function InlineChecks({ actuals }: { actuals: PrepActuals }) {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -36,10 +36,12 @@ function InlineChecks() {
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [attempt]);
+  const logged = <div><h4>Logged prep ingredients</h4><ul className={styles.ingredients}>{actuals.ingredients.map((line, index) =>
+    <li key={index}><span>{line.name}</span><strong>{String(line.quantity)} {line.unit}</strong></li>)}</ul></div>;
   if (failed) return <div><p role="alert">Could not load recipe and stock options. Your saved prep draft is unchanged.</p>
-    <button className="secondary" type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Retry loading options</button></div>;
-  if (!catalogue) return <p role="status">Loading approved recipes and stock options…</p>;
-  if (!catalogue.recipes.length) return <p role="status">No approved Production recipes are available. This prep cannot be verified for stock posting.</p>;
+    <button className="secondary" type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Retry loading options</button>{logged}</div>;
+  if (!catalogue) return <div><p role="status">Loading approved recipes and stock options…</p>{logged}</div>;
+  if (!catalogue.recipes.length) return <div><p role="status">Blocked: no approved Production recipes available.</p>{logged}</div>;
   const recipe = catalogue.recipes.find(row => row.id === selection);
   return <div className={styles.inlineChecks}>
     <label>Preview an approved recipe version
@@ -49,13 +51,14 @@ function InlineChecks() {
       </select>
     </label>
     <p>Preview only. No recipe selection or ingredient match is saved here.</p>
-    {recipe ? <><h4>Stock items in this recipe</h4>
+    <div className={styles.ingredientCompare}>{logged}
+    {recipe ? <div><h4>Approved recipe stock items</h4>
       {recipe.lines.length ? <ul className={styles.ingredients}>{recipe.lines.map((line, index) => {
         const item = catalogue.ingredients.find(candidate => candidate.id === line.ingredient_item_id);
-        return <li key={index}><span>{item ? item.name + (item.base_unit ? " · " + item.base_unit : "") : "Stock item unavailable in this catalogue"}</span>
+        return <li key={index}><span>{item ? item.name + (item.base_unit ? " · " + String(line.quantity) + " " + item.base_unit : "") : "Stock item unavailable in this catalogue"}</span>
           <strong>{item?.sku ?? "Verify item"}</strong></li>;
       })}</ul> : <p>No ingredients are listed on this version.</p>}
-      <p>The prep lines below are not mapped to these stock items. Verify the product, pack and base unit before any posting.</p></> : null}
+      <p>Recipe quantities are not scaled to this batch. Prep-to-stock matches are not verified.</p></div> : null}</div>
   </div>;
 }
 
@@ -96,12 +99,9 @@ function DraftContent({ id }: { id: string }) {
               <Link href={"/production/materials?prepDraft="+encodeURIComponent(id)+"#material-review"}>Review materials <span aria-hidden="true">→</span></Link></li>
             <li><div><strong>Verify lots where required</strong><p>{data.actuals.lot_evidence ? "Lot notes are below for review." : "No lot notes were recorded for this batch."}</p></div></li>
           </ol>
-          <InlineChecks/>
+          <InlineChecks actuals={data.actuals}/>
           <p className={styles.setupNote}>This draft records reviewed prep only. It cannot post stock.</p>
         </section>
-        <h3>Actual ingredients</h3>
-        <ul className={styles.ingredients}>{data.actuals.ingredients.map((line, index) =>
-          <li key={index}><span>{line.name}</span><strong>{String(line.quantity)} {line.unit}</strong></li>)}</ul>
         <p><b>Ingredient lot notes:</b> {data.actuals.lot_evidence || "Not recorded"}</p>
         {data.actuals.notes ? <p><b>Prep notes:</b> {data.actuals.notes}</p> : null}
         <details><summary>Source and correction history</summary>

@@ -9,3 +9,4 @@
 .panel summary{cursor:pointer;font-weight:700;min-height:36px}.ingredient{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:.5rem;align-items:end}
 .compare{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}.compare>section{min-width:0;padding:.5rem;background:#f1f7f5;border-radius:8px}.compare ul,.compare ol{padding-left:1.3rem}
 @media(max-width:570px){.ingredient{grid-template-columns:1fr 1fr}.ingredient button{grid-column:2}.compare{grid-template-columns:1fr}}
+.inbox{margin:.4rem 0;padding:.35rem .6rem;border-radius:10px}.inbox .heading h3{font-size:1rem;margin:0}

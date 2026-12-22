@@ -65,8 +65,8 @@ export function RecipeChangeInbox({ owner, onApproved }: { owner: boolean; onApp
     try {await offlineApi(endpoint + "/" + encodeURIComponent(row.id) + "/review",{method:"POST",body:JSON.stringify({decision,reason:notes[row.id] ?? ""})});await load();if(decision==="approve") onApproved();}
     catch(e){setMessage((e as Error).message);}finally{setBusy(false);}
   }
-  return <section className={styles.panel} aria-label="Recipe change requests">
-    <div className={styles.heading}><div><h3>{owner ? "Recipe approvals" : "My recipe suggestions"}</h3><p>{owner ? "Review proposed kitchen instructions." : "Check the owner’s decision."}</p></div><button onClick={() => setOpen(!open)}>{open ? "Close" : "View requests"}</button></div>
+  return <section className={styles.panel + " " + styles.inbox} aria-label="Recipe change requests">
+    <div className={styles.heading}><div><h3>{owner ? "Recipe approvals" : "My recipe suggestions"}</h3></div><button onClick={() => setOpen(!open)}>{open ? "Close" : "View requests"}</button></div>
     {open && <div><button onClick={() => void load()} disabled={busy}>Refresh</button>{!busy && !rows.length && <p>No suggestions yet.</p>}{rows.map(row => <details key={row.id}>
       <summary>{row.code} · {row.status === "pending" ? "Awaiting approval" : row.status === "approved" ? "Approved" : "Declined"} · {row.creator_label}</summary>
       <p>{new Date(row.created_at).toLocaleString()} · {row.reason}</p><div className={styles.compare}><section><h4>Current at submission</h4><ContentView content={row.before}/></section><section><h4>Proposed</h4><ContentView content={row.after}/></section></div>

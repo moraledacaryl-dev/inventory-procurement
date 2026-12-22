@@ -7,6 +7,7 @@ import { OfflineActor, offlineApi, offlineState, rememberOfflineActor, verifyOff
 import { RecipeCard, RecipePack, prepareRecipeShell, pruneRecipeCopies, recipeCopies, removeRecipe, storeRecipe, storePlaybook } from "../../lib/offlineRecipes";
 import styles from "./reader.module.css";
 import { statusTone } from "./reader-presentation";
+import TicketLinks from "./ticket-links";
 import { CookCard } from "./cook-card";
 
 export default function RecipeLibrary() {
@@ -212,6 +213,7 @@ export default function RecipeLibrary() {
         <div id="recipe-library-tools" hidden={!showTools}>
           {actor ? <section className={styles.playbookTools} aria-label="Offline and edition settings">
             <div className={styles.playbookOptions}>
+              {online && canPublish && actor.id === libraryActor && <TicketLinks />}
               <details><summary>About offline copies</summary><p>Use the same device, browser and account. Private tabs and clearing browser data can erase copies. After a layout change or a new edition, reopen online and save the playbook again.</p></details>
               {online && canPublish && actor.id === libraryActor ? <details><summary>Install a private playbook edition</summary><p>Upload the owner’s playbook JSON. It is not added to Git or production BOMs.</p><label>Private playbook file<input type="file" accept=".json,application/json" onChange={e => setPrivateFile(e.target.files?.[0] || null)}/></label><button disabled={!privateFile || bookBusy} onClick={() => void publishPrivateFile()}>Publish to kitchen library</button></details> : null}
             </div>

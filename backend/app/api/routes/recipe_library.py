@@ -20,7 +20,8 @@ from app.db.session import get_db
 from app.models.inventory import Item, UnitOfMeasure
 from app.models.audit_log import AuditLog
 from app.models.kitchen_playbook import KitchenPlaybook
-from app.services.kitchen_playbook import PlaybookEdition, payload_sha, playbook_card, playbook_rows
+from app.models.menu import MenuItem, MenuVariant
+from app.services.kitchen_playbook import KitchenTicketLink, PlaybookEdition, payload_sha, playbook_card, playbook_rows
 from app.models.production import Recipe
 from app.models.user import User
 from app.services.material_graph_review import analyze_graph
@@ -166,8 +167,16 @@ async def publish_playbook(request: Request, db: Session = Depends(get_db),
         where = first['loc'][0] if first['loc'] and first['loc'][0] in (
             'schema_version', 'edition', 'cards', 'references') else 'edition'
         raise HTTPException(422, f'Invalid private playbook package in {where}. Ask for a fresh export.') from None
+    if edition.ticket_links:
+        variants = dict(db.execute(select(MenuVariant.id, MenuVariant.sku).where(
+            MenuVariant.id.in_([link.variant_id for link in edition.ticket_links])
+        )).all())
+        if any(variants.get(link.variant_id) != link.sku for link in edition.ticket_links):
+            raise HTTPException(422, 'A ticket recipe link does not match an Inventory variant and SKU.')
     current = db.scalar(select(KitchenPlaybook).where(KitchenPlaybook.id == 1).with_for_update())
     payload = edition.model_dump(mode='json')
+    if current and current.payload.get('ticket_links') and 'ticket_links' not in edition.model_fields_set:
+        raise HTTPException(409, 'This package omits existing ticket recipe links. Export those links or explicitly replace them.')
     checksum = payload_sha(payload)
     if current and current.payload == payload:
         return {'edition': edition.edition, 'count': len(edition.cards)}
@@ -184,6 +193,67 @@ async def publish_playbook(request: Request, db: Session = Depends(get_db),
         db.rollback()
         raise HTTPException(409, 'Another upload finished first. Refresh and verify the current edition.') from None
     return {'edition': edition.edition, 'count': len(edition.cards)}
+
+
+@router.get('/recipe-library/ticket-links')
+def ticket_links(db: Session = Depends(get_db), user: User = Depends(require_permission('users.*'))):
+    edition = db.get(KitchenPlaybook, 1)
+    if not edition:
+        raise HTTPException(404, 'Publish the Kitchen Playbook first.')
+    variants = db.execute(select(MenuVariant, MenuItem.display_name).join(MenuItem).where(
+        MenuVariant.is_active.is_(True), MenuItem.is_active.is_(True), MenuItem.pos_visible.is_(True),
+    ).order_by(MenuItem.display_name, MenuVariant.name)).all()
+    return {
+        'revision': payload_sha(edition.payload),
+        'variants': [{'id': variant.id, 'sku': variant.sku, 'name': name, 'size': variant.name}
+                     for variant, name in variants],
+        'cards': [{'code': card['code'], 'name': card['name'], 'label': card['label'],
+                   'groups': [group[0] for group in card['ingredients']], 'bases': card.get('portion_bases'),
+                   'methods': [section[0] for section in card['method']]} for card in edition.payload['cards']],
+        'links': edition.payload.get('ticket_links', []),
+    }
+
+
+@router.put('/recipe-library/ticket-links/{variant_id}')
+def link_ticket(variant_id: str, payload: KitchenTicketLink, request: Request,
+                db: Session = Depends(get_db), user: User = Depends(require_permission('users.*'))):
+    edition = db.scalar(select(KitchenPlaybook).where(KitchenPlaybook.id == 1).with_for_update())
+    if not edition or request.headers.get('if-match') != payload_sha(edition.payload):
+        raise HTTPException(409, 'The playbook changed. Reload the recipe links and try again.')
+    variant = db.scalar(select(MenuVariant).join(MenuItem).where(
+        MenuVariant.id == variant_id, MenuVariant.is_active.is_(True),
+        MenuItem.is_active.is_(True), MenuItem.pos_visible.is_(True),
+    ))
+    if not variant or variant_id != payload.variant_id or variant.sku != payload.sku:
+        raise HTTPException(422, 'Select the exact active Inventory item and size.')
+    links = [row for row in edition.payload.get('ticket_links', []) if row['variant_id'] != variant_id]
+    try:
+        updated = PlaybookEdition.model_validate(
+            {**edition.payload, 'ticket_links': [*links, payload.model_dump(mode='json')]}
+        ).model_dump(mode='json')
+    except ValidationError:
+        raise HTTPException(422, 'Choose verified per-order ingredients and matching service sections.') from None
+    edition.payload = updated
+    db.add(AuditLog(actor_user_id=user.id, action='link', entity_type='kitchen_ticket_recipe', entity_id=variant_id,
+                    details={'sku': variant.sku, 'service_code': payload.service_code, 'prep_code': payload.prep_code}))
+    db.commit()
+    return {'revision': payload_sha(updated)}
+
+
+@router.delete('/recipe-library/ticket-links/{variant_id}')
+def unlink_ticket(variant_id: str, request: Request,
+                  db: Session = Depends(get_db), user: User = Depends(require_permission('users.*'))):
+    edition = db.scalar(select(KitchenPlaybook).where(KitchenPlaybook.id == 1).with_for_update())
+    if not edition or request.headers.get('if-match') != payload_sha(edition.payload):
+        raise HTTPException(409, 'The playbook changed. Reload the recipe links and try again.')
+    existing = edition.payload.get('ticket_links', [])
+    retained = [row for row in existing if row['variant_id'] != variant_id]
+    if len(retained) != len(existing):
+        edition.payload = {**edition.payload, 'ticket_links': retained}
+        db.add(AuditLog(actor_user_id=user.id, action='unlink', entity_type='kitchen_ticket_recipe',
+                        entity_id=variant_id, details={}))
+        db.commit()
+    return {'revision': payload_sha(edition.payload)}
 
 
 @router.get('/recipe-library/{key}')

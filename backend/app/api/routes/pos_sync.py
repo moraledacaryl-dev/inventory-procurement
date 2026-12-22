@@ -8,7 +8,9 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.deps import require_permission
 from app.api.integration_auth import require_integration_actor
 from app.db.session import get_db
-from app.models.menu import MenuItem
+from app.models.menu import MenuItem, MenuVariant
+from app.models.kitchen_playbook import KitchenPlaybook
+from app.services.kitchen_playbook import ticket_recipe_card
 from app.models.inventory import StockMovement
 from app.models.production import PosProductMapping, PosSaleEvent, Recipe
 from app.models.pos_rules import PosModifierTemplate, PosPricingRule
@@ -75,6 +77,22 @@ def pos_catalog_feed(
             {"id": x.id, "name": x.name, "qualifier_tag": x.qualifier_tag, "target_tag": x.target_tag, "priority": x.priority}
             for x in pricing_rules
         ],
+    }
+
+
+@router.get("/integrations/pos/kitchen-recipes/{variant_id}")
+def pos_kitchen_recipe(
+    variant_id: str, sku: str,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_integration_actor("hidden-oasis-pos")),
+):
+    variant = db.scalar(select(MenuVariant).join(MenuItem).where(
+        MenuVariant.id == variant_id, MenuVariant.sku == sku,
+        MenuVariant.is_active.is_(True), MenuItem.is_active.is_(True), MenuItem.pos_visible.is_(True),
+    ))
+    edition = db.get(KitchenPlaybook, 1) if variant else None
+    return (ticket_recipe_card(edition.payload, edition.edition, variant.id, variant.sku) if edition else None) or {
+        "availability": "unlinked",
     }
 
 

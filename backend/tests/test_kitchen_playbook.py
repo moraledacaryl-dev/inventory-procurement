@@ -95,3 +95,59 @@ def test_portion_bases_match_ingredients():
     data["cards"][0]["portion_bases"] = [0]
     with pytest.raises(ValidationError):
         PlaybookEdition.model_validate(data)
+
+
+def test_pos_reads_only_the_exact_owner_link_and_current_edition(client, monkeypatch):
+    from app.core.config import settings
+    from app.models.menu import MenuItem, MenuVariant
+    from app.models.inventory import StockMovement
+    synthetic_token = "synthetic-integration-test-config"
+    monkeypatch.setattr(settings, "pos_integration_token", synthetic_token)
+    with SessionLocal() as db:
+        item = MenuItem(name="Demo dish", display_name="Demo dish", category="Demo")
+        regular = MenuVariant(name="Regular", sku="FIX-ONE", barcode="FIX-BAR-ONE", price="100")
+        large = MenuVariant(name="Large", sku="FIX-TWO", barcode="FIX-BAR-TWO", price="200")
+        item.variants = [regular, large]
+        db.add(item)
+        db.flush()
+        a, b = regular.id, large.id
+        before = db.query(StockMovement).count()
+        db.commit()
+
+    auth = {"X-Integration-Token": synthetic_token}
+    path = "/api/v1/integrations/pos/kitchen-recipes/"
+    login(client, "owner@example.com")
+    data = fixture()
+    data["cards"][0]["portion_bases"] = [1]
+    data["cards"][1]["ingredients"] = [["Batch", [["Prep cream", "600 mL"]]]]
+    data["ticket_links"] = [dict(variant_id=a, sku="FIX-ONE", service_code="X01",
+                                 service_ingredient_groups=[0], service_method_sections=[0],
+                                 prep_code="X02", prep_yield="8 portions")]
+    assert client.put(LIBRARY + "/playbook", json=data, headers=SESSION).status_code == 200
+    response = client.get(path + a, params={"sku": "FIX-ONE"}, headers=auth)
+    assert response.status_code == 200
+    assert response.json() == dict(availability="available", recipe_version="Synthetic only",
+                                   service_ingredients="Synthetic ingredient | 2 g",
+                                   service_steps="Cook: Synthetic instruction.",
+                                   prep_ingredients="Prep cream | 600 mL",
+                                   prep_steps="Cook: Synthetic instruction.", prep_yield="8 portions")
+    # The published staff card stays the source; reading never changes stock.
+    with SessionLocal() as db:
+        assert db.query(StockMovement).count() == before
+    assert client.get(path + b, params={"sku": "FIX-TWO"}, headers=auth).json() == {"availability": "unlinked"}
+    data["edition"] = "Next edition"
+    data["cards"][0]["ingredients"][0][1][0][1] = "3 g"
+    assert client.put(LIBRARY + "/playbook", json=data, headers=SESSION).status_code == 200
+    updated = client.get(path + a, params={"sku": "FIX-ONE"}, headers=auth).json()
+    assert updated["recipe_version"] == "Next edition"
+    assert updated["service_ingredients"] == "Synthetic ingredient | 3 g"
+    data["cards"][0]["portion_bases"] = [2]
+    assert client.put(LIBRARY + "/playbook", json=data, headers=SESSION).status_code == 422
+    admin = client.get(LIBRARY + "/ticket-links").json()
+    headers = {**SESSION, "If-Match": admin["revision"]}
+    assert client.delete(LIBRARY + "/ticket-links/" + a, headers=headers).status_code == 200
+    assert client.get(path + a, params={"sku": "FIX-ONE"}, headers=auth).json() == {"availability": "unlinked"}
+    link = client.get(LIBRARY + "/ticket-links").json()
+    headers = {**SESSION, "If-Match": link["revision"]}
+    assert client.put(LIBRARY + "/ticket-links/" + a, json=data["ticket_links"][0], headers=headers).status_code == 200
+    assert client.get(path + a, params={"sku": "FIX-ONE"}, headers=auth).json()["availability"] == "available"

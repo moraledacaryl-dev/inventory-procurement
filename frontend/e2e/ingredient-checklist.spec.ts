@@ -1,3 +1,4 @@
+import { passwordFor, finishTemporaryPassword } from "./helpers/temporaryPassword";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -6,8 +7,8 @@ const email = process.env.E2E_OWNER_EMAIL, password = process.env.E2E_OWNER_PASS
 test.skip(!email || !password, "Explicit isolated acceptance credentials required");
 test.use({ extraHTTPHeaders: { "X-Requested-With": "HiddenOasisInventory" } });
 async function login(page: Page, user = email!, secret = password!) {
-  await page.goto("/login"); await page.getByLabel("Email address").fill(user); await page.locator('input[name="password"]').fill(secret);
-  await page.getByRole("button", { name: "Sign in" }).click(); await expect(page).toHaveURL(/\/(dashboard|counts)$/);
+  await page.goto("/login"); await page.getByLabel("Email address").fill(user); await page.locator('input[name="password"]').fill(passwordFor(user,secret));
+  await page.getByRole("button", { name: "Sign in" }).click(); await finishTemporaryPassword(page,user,secret); await expect(page).toHaveURL(/\/(dashboard|counts)$/);
 }
 async function capture(page: Page, project: string, name: string) {
   if (!process.env.CHECKLIST_EVIDENCE_DIR) return;

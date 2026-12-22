@@ -1,3 +1,4 @@
+import { passwordFor, finishTemporaryPassword } from "./helpers/temporaryPassword";
 import {expect,test,type Page} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 import {mkdir,writeFile} from "node:fs/promises";
@@ -9,7 +10,8 @@ test.skip(!ownerEmail||!ownerPassword,"Explicit isolated acceptance credentials 
 
 async function signIn(page:Page,email:string,password:string){
   await page.goto('/login');await page.getByLabel('Email address').fill(email);
-  await page.locator('input[name="password"]').fill(password);await page.getByRole('button',{name:'Sign in'}).click();
+  await page.locator('input[name="password"]').fill(passwordFor(email,password));await page.getByRole('button',{name:'Sign in'}).click();
+  await finishTemporaryPassword(page,email,password);
   await expect(page).toHaveURL(email===ownerEmail?/\/dashboard$/:/\/counts$/);
 }
 
@@ -39,7 +41,7 @@ test('physical count saves packs, clears entries, recounts and posts once with i
   await page.goto('/users');
   await page.getByLabel('Staff name',{exact:true}).fill(`Synthetic Counter ${run}`);
   await page.getByLabel('Staff email',{exact:true}).fill(email);
-  await page.getByLabel('Unique password',{exact:true}).fill(password);
+  await page.getByLabel('Temporary password',{exact:true}).fill(password);
   await page.getByRole('checkbox',{name:`${location.code} — ${location.name}`,exact:true}).check();
   await page.getByRole('button',{name:'Create personal account',exact:true}).click();
   await expect(page.getByText('Account created with access to the selected locations.',{exact:false})).toBeVisible();

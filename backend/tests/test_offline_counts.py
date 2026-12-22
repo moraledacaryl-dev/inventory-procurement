@@ -1,3 +1,4 @@
+from password_helpers import complete_temporary_login
 from app.db.session import SessionLocal
 from app.models.inventory import CountException, StockDocument, StockMovement
 from test_r14_count_readiness import context
@@ -71,7 +72,7 @@ def test_offline_pack_respects_actual_location_scope(client):
     other = client.post('/api/v1/locations', headers=owner, json={'code': 'OFFLINE-OTHER', 'name': 'Other actual fixture area'}).json()
     account = {'email': 'offline-scoped@example.com', 'full_name': 'Synthetic scoped counter', 'password': 'synthetic-offline-password', 'role': 'counter', 'location_ids': [other['id']]}
     assert client.post('/api/v1/users', headers=owner, json=account).status_code == 201
-    token = client.post('/api/v1/auth/login', json={'email': account['email'], 'password': account['password']}).json()['access_token']
+    token = complete_temporary_login(client,client.post('/api/v1/auth/login', json={'email': account['email'], 'password': account['password']}),account['password']).json()['access_token']
     assert client.get(f'/api/v1/counts/{count_id}/offline-pack', headers={'Authorization': f'Bearer {token}'}).status_code == 403
 
 

@@ -1,3 +1,4 @@
+import { passwordFor, finishTemporaryPassword } from "./helpers/temporaryPassword";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -11,8 +12,9 @@ test.use({extraHTTPHeaders: {"X-Requested-With":"HiddenOasisInventory"}});
 async function signIn(page:Page,email:string,password:string,landing:RegExp) {
   await page.goto("/login");
   await page.getByLabel("Email address").fill(email);
-  await page.locator('input[name="password"]').fill(password);
+  await page.locator('input[name="password"]').fill(passwordFor(email,password));
   await page.getByRole("button",{name:"Sign in"}).click();
+  await finishTemporaryPassword(page,email,password);
   await expect(page).toHaveURL(landing);
 }
 test("assigned counter sets up cream at first count, sees estimate and reuses it without posting",async({page},info)=>{

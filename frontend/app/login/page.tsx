@@ -6,7 +6,7 @@ import { API } from "../../lib/api";
 import { rememberOfflineActor } from "../../lib/offlineCounts";
 
 type LoginResponse = {
-  user: { id: string; email: string; full_name: string; role: string };
+  user: { id: string; email: string; full_name: string; role: string; password_change_required?: boolean; offline_valid_until?:number };
 };
 
 function safeNextPath(value: string | null) {
@@ -67,11 +67,17 @@ export default function Login() {
         return;
       }
       const params = new URLSearchParams(window.location.search);
-      const next=safeNextPath(params.get("next"));
-      await rememberOfflineActor({ id: body.user.id, label: body.user.full_name }).catch(() => undefined);
+      const requested=safeNextPath(params.get("next"));
+      const next=body.user.role==="counter"&&requested==="/dashboard"?"/counts":requested;
+      if (saved.password_change_required) {
+        await rememberOfflineActor(null).catch(() => undefined);
+        window.location.replace("/change-password?next="+encodeURIComponent(next));
+        return;
+      }
+      await rememberOfflineActor({ id: body.user.id, label: body.user.full_name, validUntil: saved.offline_valid_until }).catch(() => undefined);
       // Counters start at the count worksheet, not the stock dashboard.
       // Start with fresh session state and navigation caches after signing in.
-      window.location.replace(body.user?.role==="counter"&&next==="/dashboard"?"/counts":next);
+      window.location.replace(next);
     } catch {
       setError("The system could not be reached. Check your connection and try again.");
     } finally {

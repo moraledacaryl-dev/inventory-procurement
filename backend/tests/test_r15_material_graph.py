@@ -1,3 +1,4 @@
+from password_helpers import complete_temporary_login
 import json
 from pathlib import Path
 from decimal import Decimal
@@ -209,7 +210,7 @@ def test_stale_mapping_must_be_reverified_and_counter_cannot_review_graph(client
     assert next(r for r in review.json()['items'] if r['item_id']=='REVIEW-RAW')['mapping_status']=='STALE_MAPPING'
     password='synthetic-count-password'
     assert client.post('/api/v1/users',headers=h,json={'email':'count-r15@example.com','full_name':'Synthetic counter','password':password,'role':'counter','location_ids':[loc['id']]}).status_code==201
-    login=client.post('/api/v1/auth/login',json={'email':'count-r15@example.com','password':password});counter={'Authorization':f"Bearer {login.json()['access_token']}"}
+    login=client.post('/api/v1/auth/login',json={'email':'count-r15@example.com','password':password});login=complete_temporary_login(client,login,password);counter={'Authorization':f"Bearer {login.json()['access_token']}"}
     assert client.get(f'/api/v1/material-graph/{job}',headers=counter).status_code==403
     assert client.post('/api/v1/material-graph/preview',headers=counter,json={'graph':small_graph()}).status_code==403
     assert client.post('/api/v1/counts',headers=counter,json={'location_id':loc['id']}).status_code==201
@@ -313,6 +314,7 @@ def test_physical_observations_preserve_zero_unknown_and_prepared_form_without_p
     user=client.post('/api/v1/users',headers=h,json={'email':'observe@example.com','full_name':'Synthetic physical counter',
         'password':'synthetic-observation-password','role':'counter','location_ids':[loc['id']]});assert user.status_code==201
     login=client.post('/api/v1/auth/login',json={'email':'observe@example.com','password':'synthetic-observation-password'})
+    login=complete_temporary_login(client,login,'synthetic-observation-password')
     counter={'Authorization':f"Bearer {login.json()['access_token']}"}
     count=client.post('/api/v1/counts',headers=counter,json={'location_id':loc['id']}).json()
     base={'item_name':'Synthetic prepared stock','category':'Kitchen preparation','brand_pack':'Actual test label','observed_unit':'g','count_note':'Synthetic physical shelf observation'}
@@ -337,6 +339,7 @@ def test_new_formulas_require_independent_owner_release_even_for_legacy_api_clie
     manager=client.post('/api/v1/users',headers=h,json={'email':'release-manager@example.com','full_name':'Synthetic manager',
         'password':'synthetic-manager-password','role':'inventory_manager','location_ids':[loc['id']]});assert manager.status_code==201
     login=client.post('/api/v1/auth/login',json={'email':'release-manager@example.com','password':'synthetic-manager-password'})
+    login=complete_temporary_login(client,login,'synthetic-manager-password')
     manager_headers={'Authorization':f"Bearer {login.json()['access_token']}"}
     url=f"/api/v1/recipes/{created.json()['id']}/approve"
     assert client.post(url,headers=manager_headers).status_code==403

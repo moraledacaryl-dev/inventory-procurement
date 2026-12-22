@@ -1,6 +1,7 @@
 import { API, ApiError, formatApiError } from "./api";
 
-export type OfflineActor = { id: string; label: string };
+export type OfflineActor = { id: string; label: string; validUntil?: number };
+const validActor = (actor: OfflineActor | null | undefined) => actor && actor.validUntil && actor.validUntil * 1000 > Date.now() ? actor : null;
 export type CountCandidate = { review_key: string; name: string; kind: string; category: string };
 export type OfflinePack = { schema_version: 1; actor: OfflineActor; count: { id: string; number: string; location_id: string; location_label: string }; catalogue: { version: string; sha256: string; total: number; rows: CountCandidate[] }; prepared_at: string };
 export type ObservationBody = { offline_actor_id: string; request_key: string; item_name: string; category: string; brand_pack: string; observed_unit: string; count_note: string; physical_observation: { quantity: string | null; stock_form: string; batch_label: string | null; lot_number: string | null; expiry_date: string | null; captured_at: string; review_key?: string; catalogue_sha256?: string } };
@@ -36,13 +37,14 @@ export async function offlineState() {
   const [meta, packs, entries] = await Promise.all([
     result(tx.objectStore("meta").get("active-actor")), result(tx.objectStore("packs").getAll()), result(tx.objectStore("entries").getAll()),
   ]); await done;
-  const actor: OfflineActor | null = meta?.actor || null;
+  const actor = validActor(meta?.actor);
   return { actor, packs: (packs as (OfflinePack & { id: string })[]).filter(p => p.actor.id === actor?.id), entries: (entries as OfflineEntry[]).filter(e => e.actorId === actor?.id) };
 }
 export async function saveOfflinePack(pack: OfflinePack) {
   const db = await database(), tx = db.transaction(["meta", "packs"], "readwrite"), done = transactionDone(tx);
-  tx.objectStore("meta").put({ id: "active-actor", actor: pack.actor });
-  tx.objectStore("packs").put({ ...pack, id: packKey(pack.actor.id, pack.count.id) }); await done; announce();
+  const request = tx.objectStore("meta").get("active-actor");
+  request.onsuccess = () => { if (validActor(request.result?.actor)?.id !== pack.actor.id) { tx.abort(); return; } tx.objectStore("packs").put({ ...pack, id: packKey(pack.actor.id, pack.count.id) }); };
+  await done; announce();
 }
 export async function readObservationDraft(actorId: string, countId: string): Promise<ObservationDraft | null> {
   const db = await database(), tx = db.transaction("drafts", "readonly"), done = transactionDone(tx);
@@ -62,7 +64,7 @@ export async function queueObservation(pack: OfflinePack, body: ObservationBody)
   let conflict = false;
   const actor = tx.objectStore("meta").get("active-actor");
   actor.onsuccess = () => {
-    if (actor.result?.actor?.id !== pack.actor.id) { conflict = true; tx.abort(); return; }
+    if (validActor(actor.result?.actor)?.id !== pack.actor.id) { conflict = true; tx.abort(); return; }
     const request = tx.objectStore("entries").get(body.request_key);
     request.onsuccess = () => {
       try {
@@ -87,12 +89,13 @@ export async function offlineApi<T>(path: string, init: RequestInit = {}): Promi
   const headers = new Headers(init.headers); headers.set("X-Requested-With", "HiddenOasisInventory");
   if (init.body) headers.set("Content-Type", "application/json");
   const response = await fetch(`${API}${path}`, { ...init, headers, credentials: "include", cache: "no-store" });
-  if (!response.ok) { const data = await response.json().catch(() => ({})); throw new ApiError(formatApiError(data.detail, "The server could not save this entry."), response.status); }
+  if (!response.ok) { const data = await response.json().catch(() => ({})); if (data?.detail?.code === "PASSWORD_CHANGE_REQUIRED" || response.status === 401) { await rememberOfflineActor(null).catch(() => undefined); if(data?.detail?.code === "PASSWORD_CHANGE_REQUIRED") window.location.replace("/change-password"); } throw new ApiError(formatApiError(data.detail, "The server could not save this entry."), response.status); }
   return response.json() as Promise<T>;
 }
 export async function verifyOfflineActor() {
-  const user = await offlineApi<{ id: string; full_name: string; permissions: string[] }>("/auth/me");
-  await rememberOfflineActor({ id: user.id, label: user.full_name }); return user;
+  const user = await offlineApi<{ id: string; full_name: string; permissions: string[]; password_change_required?: boolean; offline_valid_until: number }>("/auth/me");
+  if(user.password_change_required) { await rememberOfflineActor(null).catch(() => undefined); window.location.replace("/change-password"); throw new ApiError("Set your own password before viewing saved data.", 403); }
+  await rememberOfflineActor({ id: user.id, label: user.full_name, validUntil: user.offline_valid_until }); return user;
 }
 export async function syncOfflineEntries(actorId: string, countId: string, progress: () => void) {
   const user = await verifyOfflineActor();

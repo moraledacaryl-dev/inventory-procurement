@@ -9,6 +9,7 @@ import styles from "./reader.module.css";
 import { statusTone } from "./reader-presentation";
 import TicketLinks from "./ticket-links";
 import { CookCard } from "./cook-card";
+import { RecipeChangeInbox, SuggestRecipeChange } from "./recipe-changes";
 
 export default function RecipeLibrary() {
   const [actor, setActor] = useState<OfflineActor | null>(null);
@@ -25,6 +26,7 @@ export default function RecipeLibrary() {
   const [bookState, setBookState] = useState("");
   const [bookBusy, setBookBusy] = useState(false);
   const [showTools, setShowTools] = useState(false);
+  const [showChanges, setShowChanges] = useState(false);
   const [privateFile, setPrivateFile] = useState<File | null>(null);
   const [online, setOnline] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -65,17 +67,17 @@ export default function RecipeLibrary() {
     const key = new URLSearchParams(window.location.search).get("recipe") || "";
     setSelected(key); if (key.startsWith("source:")) setMode("review"); else if (key.startsWith("live:")) setMode("approved"); else if (key.startsWith("playbook:")) setMode("playbook");
     setOnline(navigator.onLine);
-    void local().catch(e => setError("Offline recipe storage is unavailable: " + (e as Error).message));
-    if (navigator.onLine) void load(); else setLoading(false);
+    if (navigator.onLine) void load(); else { void local().catch(e => setError("Offline recipe storage is unavailable: " + (e as Error).message)); setLoading(false); }
     const connection = () => { setOnline(navigator.onLine); if (navigator.onLine) void load(); };
     const back = () => setSelected(new URLSearchParams(window.location.search).get("recipe") || "");
     const changed = () => { void local().catch(() => undefined); };
     const visible = () => { if (document.visibilityState === "visible") { changed(); if (navigator.onLine) void load(); } };
     const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("hidden-oasis-offline-counts-v1");
     if (channel) channel.onmessage = changed;
+    const expiryCheck = window.setInterval(() => { if (!navigator.onLine) changed(); }, 15000);
     window.addEventListener("online", connection); window.addEventListener("offline", connection); window.addEventListener("popstate", back); window.addEventListener("inventory:offline-counts-changed", changed); document.addEventListener("visibilitychange", visible);
     const cancelRequests = () => { request.current++; };
-    return () => { channel?.close(); window.removeEventListener("online", connection); window.removeEventListener("offline", connection); window.removeEventListener("popstate", back); window.removeEventListener("inventory:offline-counts-changed", changed); document.removeEventListener("visibilitychange", visible); cancelRequests(); };
+    return () => { window.clearInterval(expiryCheck); channel?.close(); window.removeEventListener("online", connection); window.removeEventListener("offline", connection); window.removeEventListener("popstate", back); window.removeEventListener("inventory:offline-counts-changed", changed); document.removeEventListener("visibilitychange", visible); cancelRequests(); };
   }, [load, local]);
   useEffect(() => {
     const sequence = ++request.current;
@@ -207,6 +209,7 @@ export default function RecipeLibrary() {
           {actor && (bookRows.length > 0 || (online && canPublish && actor.id === libraryActor)) ? <div className={styles.indexActions} aria-label="Kitchen playbook tools">
             {bookRows.length ? <span className={styles.offlineTally}>{online ? `${savedBookCount}/${bookRows.length} saved offline` : "Saved copies only"}</span> : null}
             {online && bookRows.length > 0 ? <button aria-label="Save all playbook cards offline" disabled={bookBusy} onClick={() => void saveEntirePlaybook()}>Save all offline</button> : null}
+            {online && actor.id === libraryActor && <button type="button" aria-expanded={showChanges} onClick={() => setShowChanges(value => !value)}>{canPublish ? "Approvals" : "Suggestions"}</button>}
             <button className={styles.moreTools} type="button" aria-expanded={showTools} aria-controls="recipe-library-tools" onClick={() => setShowTools(value => !value)}><span aria-hidden="true">···</span><span className="sr-only">Offline and library settings</span></button>
           </div> : null}
         </div>
@@ -219,6 +222,7 @@ export default function RecipeLibrary() {
             </div>
           </section> : null}
         </div>
+        {showChanges && online && actor && actor.id === libraryActor && <RecipeChangeInbox key={actor.id} owner={canPublish} onApproved={() => void load()} />}
         {bookState ? <p role="status" className={styles.downloadStatus}>{bookState}</p> : null}
         {loading ? <p role="status" className={filtered.length ? "sr-only" : undefined}>Checking the recipe library…</p> : null}
         {!filtered.length && !loading ? <div className={styles.emptyResults}>
@@ -243,6 +247,7 @@ export default function RecipeLibrary() {
         {detail?.recipe.cook_view ? <>
           <p role="status" className={styles.storageNote}>{saveStatus}{!online ? " · Offline snapshot" : ""}</p>
           {saveStatus.startsWith("Not saved") && online ? <button onClick={() => setRevision(value => value + 1)}>Retry offline save</button> : null}
+          {online && actor?.id === libraryActor && !reading && <SuggestRecipeChange key={detail.actor.id + ":" + detail.recipe.code} code={detail.recipe.code} />}
           <CookCard pack={detail} choose={choose} />
         </> : detail ? <>
           <div className={detail.recipe.status === "approved" ? styles.approved : styles.draft}><strong>{detail.recipe.status === "approved" ? "Approved recipe snapshot" : "Draft reference — not production approved"}</strong><p>{detail.recipe.status === "approved" ? "Use the recorded version. Reconnect before production to verify it is still current." : "For source review and controlled kitchen trials only. Viewing or saving does not approve or activate it."}</p></div>

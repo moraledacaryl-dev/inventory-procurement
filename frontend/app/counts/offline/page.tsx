@@ -50,18 +50,19 @@ export default function OfflineCounting() {
   }, [refresh]);
   useEffect(() => {
     setOnline(navigator.onLine);
-    void refresh().then(next => { const requested = new URLSearchParams(window.location.search).get("count"); setSelectedId(requested || next.packs[0]?.count.id || ""); setPrepareId(requested || ""); }).catch(e => setError(`Offline saving is unavailable: ${(e as Error).message}. Stay connected or use a paper count.`));
-    if (navigator.onLine) void loadOnline();
+    const initial = navigator.onLine ? loadOnline().then(()=>offlineState()) : offlineState();
+    void initial.then(next => { setState(next); const requested = new URLSearchParams(window.location.search).get("count"); setSelectedId(requested || next.packs[0]?.count.id || ""); setPrepareId(requested || ""); }).catch(e => setError(`Offline saving is unavailable: ${(e as Error).message}. Stay connected or use a paper count.`));
     const connection = () => { setOnline(navigator.onLine); if (navigator.onLine) void loadOnline(); };
     const changed = () => { void refresh().catch(e => setError((e as Error).message)); };
+    const expiryCheck = window.setInterval(() => { if (!navigator.onLine) changed(); }, 15000);
     window.addEventListener("online", connection); window.addEventListener("offline", connection); window.addEventListener("inventory:offline-counts-changed", changed);
     const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("hidden-oasis-offline-counts-v1") : null;
     if (channel) channel.onmessage = changed;
-    return () => { window.removeEventListener("online", connection); window.removeEventListener("offline", connection); window.removeEventListener("inventory:offline-counts-changed", changed); channel?.close(); };
+    return () => { window.clearInterval(expiryCheck); window.removeEventListener("online", connection); window.removeEventListener("offline", connection); window.removeEventListener("inventory:offline-counts-changed", changed); channel?.close(); };
   }, [loadOnline, refresh]);
   useEffect(() => {
     setForm(null); setDraftStatus("");
-    if (!pack) return;
+    if (!pack) { setShowSetup(true); return; }
     setShowSetup(false);
     let active = true;
     void readObservationDraft(pack.actor.id, pack.count.id).then(value => { if (active) setForm(value); }).catch(e => setError((e as Error).message));

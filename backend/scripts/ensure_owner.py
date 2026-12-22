@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sqlalchemy import func, select
 
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.db.session import SessionLocal
 from app.models.user import User
 
@@ -54,7 +54,10 @@ def main() -> None:
         else:
             user.email = email
             user.full_name = args.name.strip() or user.full_name
-            user.password_hash = hash_password(password)
+            if not verify_password(password,user.password_hash):
+                user.password_hash = hash_password(password)
+                user.session_version += 1
+            user.password_change_required = False
             user.role = "owner"
             user.is_active = True
             action = "reset"

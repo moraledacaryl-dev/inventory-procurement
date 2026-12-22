@@ -15,7 +15,7 @@ from app.models.pass6 import OperationalAccessScope, SavedView
 from app.models.staff_identity import StaffIdentity
 from app.models.staff_meals import StaffMeal, StaffMealLine
 from app.models.menu import MenuItem, MenuVariant
-from app.models.kitchen_playbook import KitchenPlaybook
+from app.models.kitchen_playbook import KitchenPlaybook, RecipeChangeProposal
 from app.models.prep_planning import PrepBaseline, PrepObservation
 
 __all__ = [
@@ -36,3 +36,4 @@ __all__ = [
     'WorkOrderPart', 'PurchaseLineTreatment', 'AccountingMapping',
     'OperationalAccessScope', 'SavedView', 'StaffIdentity', 'StaffMeal', 'StaffMealLine', 'MenuItem', 'MenuVariant', 'KitchenPlaybook', 'PrepBaseline', 'PrepObservation',
 ]
+from app.models.tutorial import KitchenTutorial, TutorialAssignment

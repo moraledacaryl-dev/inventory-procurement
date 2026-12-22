@@ -1,0 +1,12 @@
+.panel{padding:1rem;margin:1rem 0;border:1px solid #c9dedb;background:#f4faf9;border-radius:16px;color:#163331;min-width:0;overflow-wrap:anywhere}
+.panel h3,.panel h4{margin:.25rem 0;font-weight:700}.panel p{margin:.35rem 0;line-height:1.45}
+.heading,.actions{display:flex;gap:.75rem;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.panel button{border:1px solid #527b74;border-radius:10px;min-height:44px;padding:.65rem .85rem;color:#123b33;background:white;font-weight:600}
+.actions button:last-child,.heading button{background:#146558;color:white;border-color:#146558}.panel button:disabled{opacity:.55}
+.panel label{display:grid;gap:.25rem;margin:.5rem 0;font-weight:600;min-width:0}
+.panel input,.panel textarea{background:white;color:#163331;border:1px solid #9bb8b1;border-radius:8px;min-height:44px;padding:.6rem;width:100%;box-sizing:border-box;font:inherit}
+.panel details{padding:.6rem;border:1px solid #c9dedb;margin:.6rem 0;border-radius:10px;background:white}
+.panel summary{cursor:pointer;font-weight:700;min-height:36px}.ingredient{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:.5rem;align-items:end}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}.compare>section{min-width:0;padding:.5rem;background:#f1f7f5;border-radius:8px}.compare ul,.compare ol{padding-left:1.3rem}
+@media(max-width:570px){.ingredient{grid-template-columns:1fr 1fr}.ingredient button{grid-column:2}.compare{grid-template-columns:1fr}}
+.inbox{margin:.4rem 0;padding:.35rem .6rem;border-radius:10px}.inbox .heading h3{font-size:1rem;margin:0}

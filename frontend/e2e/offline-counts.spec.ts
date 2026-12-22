@@ -1,3 +1,4 @@
+import { passwordFor, finishTemporaryPassword } from "./helpers/temporaryPassword";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { offlineOrigin } from "./helpers/offlineOrigin";
@@ -6,14 +7,14 @@ const email = process.env.E2E_OWNER_EMAIL, password = process.env.E2E_OWNER_PASS
 test.skip(!email || !password, "Explicit isolated acceptance credentials required");
 test.use({ extraHTTPHeaders: { "X-Requested-With": "HiddenOasisInventory" } });
 async function login(page: Page, user = email!, secret = password!, origin = application) {
-  await page.goto(origin + '/login'); await page.getByLabel('Email address').fill(user); await page.locator('input[name="password"]').fill(secret);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click(); await expect(page).toHaveURL(/\/(dashboard|counts)$/);
+  await page.goto(origin + '/login'); await page.getByLabel('Email address').fill(user); await page.locator('input[name="password"]').fill(passwordFor(user,secret));
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click(); await finishTemporaryPassword(page,user,secret); await expect(page).toHaveURL(/\/(dashboard|counts)$/);
 }
 async function prepare(page: Page, origin = application) {
-  await login(page, email!, password!, origin); const run = randomUUID().slice(0, 8), secret = randomUUID() + randomUUID();
+  await login(page, email!, password!, origin); const ownerToken = (await (await page.request.post("/api/v1/auth/login",{data:{email,password}})).json()).access_token; const run = randomUUID().slice(0, 8), secret = randomUUID() + randomUUID();
   const location = await (await page.request.post('/api/v1/locations', { data: { code: `OFF-${run}`, name: `Synthetic offline area ${run}` } })).json();
   const user = `offline-${run}@example.com`;
-  expect((await page.request.post('/api/v1/users', { data: { email: user, full_name: 'Synthetic offline counter', password: secret, role: 'counter', location_ids: [location.id] } })).status()).toBe(201);
+  const account=await page.request.post('/api/v1/users', { data: { email: user, full_name: 'Synthetic offline counter', password: secret, role: 'counter', location_ids: [location.id] } });expect(account.status()).toBe(201);
   await login(page, user, secret, origin);
   const count = await (await page.request.post('/api/v1/counts', { data: { location_id: location.id } })).json();
   await page.goto(`${origin}/counts/offline?count=${count.id}`);
@@ -21,7 +22,7 @@ async function prepare(page: Page, origin = application) {
   await page.getByRole('button', { name: 'Prepare offline copy', exact: true }).click();
   await expect(page.getByText(`${count.count_number} is ready for offline counting on this device.`, { exact: true })).toBeVisible({ timeout: 60000 });
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  return { count, user, secret };
+  return { count, user, secret, ownerToken, userId:(await account.json()).id };
 }
 async function save(page: Page, quantity: string) {
   await page.getByLabel('Search ingredients', { exact: true }).fill('Fresh garlic');
@@ -81,7 +82,7 @@ test('account switching and expired authentication keep another staff member’s
   test.setTimeout(150000); const { count, user, secret } = await prepare(page); await save(page, '4');
   await page.evaluate(() => { const w = window as typeof window & { originalOfflineFetch?: typeof fetch }; w.originalOfflineFetch = window.fetch; window.fetch = (...args) => String(args[0]).endsWith('/auth/me') ? Promise.resolve(new Response('{"detail":"Synthetic expired session"}', { status: 401, headers: { 'Content-Type': 'application/json' } })) : w.originalOfflineFetch!(...args); });
   await page.getByRole('button', { name: 'Sync saved counts', exact: true }).click();
-  await expect(page.locator('main > [role="alert"]')).toContainText('Your sign-in expired'); await expect(page.getByText('1 waiting to sync', { exact: true })).toBeVisible();
+  await expect(page.locator('main > [role="alert"]')).toContainText('Your sign-in expired'); await expect(page.getByText('1 waiting to sync', { exact: true })).toHaveCount(0);
   await page.evaluate(() => { window.fetch = (window as typeof window & { originalOfflineFetch: typeof fetch }).originalOfflineFetch; }); await login(page); await page.goto('/counts/offline');
   await expect(page.getByText('1 waiting to sync', { exact: true })).toHaveCount(0);
   await login(page, user, secret); await page.goto('/counts/offline'); await expect(page.getByText('1 waiting to sync', { exact: true })).toBeVisible();
@@ -135,4 +136,28 @@ test('stocktake desk keeps active and cancelled sessions separate and carries ov
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+2)).toBe(true);
   await page.getByRole('button',{name:'Active counts',exact:true}).click();
   await expect(live.getByRole('link',{name:`Continue counting · ${active.count_number}`,exact:true})).toBeVisible();
+});
+
+test("remote temporary reset locks cached actor on reconnect; personal password restores only own unsynced count", async ({page,context,browserName}) => {
+  test.setTimeout(150000);test.skip(browserName==="webkit","Chromium isolated offline network simulation for remote reset.");
+  const {count,user,userId,ownerToken}=await prepare(page);
+  await context.setOffline(true);await page.reload();await save(page,"4");
+  await expect(page.getByText("1 waiting to sync",{exact:true})).toBeVisible();
+  const next=randomUUID()+randomUUID();
+  const reset=await page.request.post(`/api/v1/users/${userId}/temporary-password`,{headers:{Authorization:"Bearer "+ownerToken},data:{password:next}});
+  expect(reset.status()).toBe(200);await context.setOffline(false);
+  await expect(page.locator('main > [role="alert"]')).toContainText("Sign in while connected to reopen your saved counts.");
+  await expect(page.getByText("1 waiting to sync",{exact:true})).toHaveCount(0);
+  expect((await page.request.get(`/api/v1/counts/${count.id}/detail`)).status()).toBe(401);
+  await page.goto("/login");await page.getByLabel("Email address").fill(user);await page.locator('input[name="password"]').fill(next);
+  await page.getByRole("button",{name:"Sign in",exact:true}).click();await expect(page).toHaveURL(/change-password/);
+  expect((await page.request.get("/api/v1/recipe-library")).status()).toBe(403);
+  await page.goto("/counts/offline");await expect(page).toHaveURL(/change-password/);
+  await finishTemporaryPassword(page,user,next);await page.goto(`/counts/offline?count=${count.id}`);
+  await expect(page.getByText("1 waiting to sync",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Sync saved counts",exact:true}).click();
+  await expect(page.getByText("0 waiting to sync",{exact:true})).toBeVisible();
+  const detail=await (await page.request.get(`/api/v1/counts/${count.id}/detail`)).json();
+  expect(detail.exceptions).toHaveLength(1);
+  expect(detail.exceptions[0].physical_observation.quantity).toBe("4");
 });

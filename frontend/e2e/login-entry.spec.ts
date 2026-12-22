@@ -1,10 +1,11 @@
+import { passwordFor, finishTemporaryPassword } from "./helpers/temporaryPassword";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 const email = process.env.E2E_OWNER_EMAIL, password = process.env.E2E_OWNER_PASSWORD;
 async function signIn(page: Page, user = email!, secret = password!) {
   await page.getByLabel("Email address").fill(user);
-  await page.locator('input[name="password"]').fill(secret);
+  await page.locator('input[name="password"]').fill(passwordFor(user,secret));
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
@@ -58,7 +59,9 @@ test.describe("signed-in destinations", () => {
     const counter = `entry-${run}@example.com`;
     const created = await page.request.post("/api/v1/users", { data: { email: counter, full_name: "Synthetic entry counter", password: secret, role: "counter", location_ids: [(await location.json()).id] } });
     expect(created.status()).toBe(201);
-    await page.goto("/"); await signIn(page, counter, secret); await expect(page).toHaveURL(/\/counts$/);
+    await page.goto("/"); await signIn(page, counter, secret); await expect(page).toHaveURL(/\/change-password/);
+    expect((await page.request.get("/api/v1/counts")).status()).toBe(403);
+    await finishTemporaryPassword(page,counter,secret); await expect(page).toHaveURL(/\/counts$/);
     const reference = page.locator("details.count-reference");
     await reference.locator("summary").filter({ hasText: "Browse ingredient and prepared-stock names" }).click();
     await expect(reference).toHaveAttribute("open", "");

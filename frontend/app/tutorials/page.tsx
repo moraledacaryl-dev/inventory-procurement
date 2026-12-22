@@ -20,7 +20,7 @@ function Video({lesson,actor,onProgress,onClose}:{lesson:Assigned;actor:string;o
   const callback=useRef(onProgress);callback.current=onProgress;
   const [error,setError]=useState("");
   useEffect(()=>{
-    let player:Player|undefined, stopped=false, inFlight=false, previous:number|null=null,lastTime=0,clockTimer:number|undefined,loadTimer:number|undefined,tries=0;
+    let player:Player|undefined, stopped=false, failed=false, inFlight=false, previous:number|null=null,lastTime=0,clockTimer:number|undefined,loadTimer:number|undefined,tries=0;
     const scriptId="youtube-iframe-api";
     function start(){
       if(stopped||!host.current)return;
@@ -34,11 +34,13 @@ function Video({lesson,actor,onProgress,onClose}:{lesson:Assigned;actor:string;o
       host.current.appendChild(iframe);
       player=new yt.Player(iframe,{events:{
         onReady:()=>{if(lesson.resume>0&&!lesson.completed_at)player?.seekTo(lesson.resume,true);},
-        onError:()=>{setError("This video cannot be played inside Inventory. Ask the owner to choose an embeddable video.");},
-        onStateChange:()=>{previous=null;}
+        onError:()=>{failed=true;previous=null;setError("This video cannot be played inside Inventory. Ask the owner to choose an embeddable video.");},
+        onStateChange:(e:{data:number})=>{if(e.data===1){previous=null;void sample(false);}else if(e.data===0){void sample(true);}else previous=null;}
       }});
-      clockTimer=window.setInterval(async()=>{
-        if(stopped||!player||inFlight||document.visibilityState!=="visible"||player.getPlayerState()!==1){previous=null;return;}
+      clockTimer=window.setInterval(()=>void sample(false),2000);
+    }
+    async function sample(ended:boolean){
+        if(stopped||failed||!player||inFlight||document.visibilityState!=="visible"||(!ended&&player.getPlayerState()!==1)){previous=null;return;}
         const duration=Math.round(player.getDuration()), position=Math.min(lesson.duration,Math.floor(player.getCurrentTime())),now=performance.now();
         if(!duration||!Number.isFinite(position))return;
         const delta=position-(previous??position),elapsed=(now-lastTime)/1000;
@@ -49,7 +51,6 @@ function Video({lesson,actor,onProgress,onClose}:{lesson:Assigned;actor:string;o
         try{const response=await api<Progress>(`/tutorials/${lesson.id}/progress`,{method:"POST",body:JSON.stringify({start:from,end:position,duration,actor_id:actor})});if(!stopped){setError("");callback.current(response);}}
         catch(e){if(!stopped){setError((e as Error).message+" Playback progress may not have saved.");previous=null;}}
         finally{inFlight=false;}
-      },2000);
     }
     if(!document.getElementById(scriptId)&&!youtubeWindow().YT?.Player){
       const script=document.createElement("script");script.id=scriptId;script.src="https://www.youtube.com/iframe_api";script.async=true;document.head.appendChild(script);
@@ -68,7 +69,7 @@ function TutorialCard({lesson,open}:{lesson:Assigned;open:()=>void}){
   return <article className={styles.card}>
     <span className={styles.eyebrow}>{lesson.completed_at?"✓ Complete":lesson.percent?"In progress":"New lesson"} · {clock(lesson.duration)}</span>
     <h2>{lesson.title}</h2><progress max={100} value={lesson.percent} aria-label="Watched percentage"/><small>{lesson.percent}% watched {lesson.completed_at?" · "+stamp(lesson.completed_at):""}</small>
-    <button className="primary" onClick={open}>{lesson.completed_at?"Watch again":lesson.resume?"Resume":"Watch video"}</button>
+    <button className="primary" onClick={open}>{lesson.completed_at?"Watch again":lesson.percent?"Resume":"Watch video"}</button>
   </article>;
 }
 function Workspace(){
@@ -102,10 +103,10 @@ function Workspace(){
       <fieldset><legend>Assign to staff</legend><div className={styles.staff}>{staff.map(s=><label key={s.id}><input type="checkbox" name="staff" value={s.id}/>{s.name} <small>{s.role.replaceAll("_"," ")}</small></label>)}</div></fieldset>
       <button className="primary" disabled={busy}>{busy?"Publishing…":"Publish to selected staff"}</button>
     </form>}
-    <div className={styles.row}><h2>My lessons</h2><span>{lessons.filter(l=>l.completed_at).length}/{lessons.length} complete</span></div>
+    {(!owner||lessons.length>0)&&<div className={styles.row}><h2>My lessons</h2><span>{lessons.filter(l=>l.completed_at).length}/{lessons.length} complete</span></div>}
     {current&&<Video key={current.id} lesson={current} actor={user!.id} onProgress={p=>setLessons(list=>list.map(l=>l.id===current.id?{...l,...p}:l))} onClose={()=>{setSelected(null);void load()}}/>}
     <div className={styles.grid}>{lessons.map(l=><TutorialCard key={l.id} lesson={l} open={()=>setSelected(l.id)}/>)}</div>
-    {!lessons.length&&<p>No tutorials assigned to you yet.</p>}
+    {!lessons.length&&!owner&&<p>No tutorials assigned to you yet.</p>}
     {owner&&<section className={styles.report}><div className={styles.row}><h2>Staff progress</h2><button className="secondary" onClick={()=>void load()}>Refresh</button></div>
       <p>Observed video playback, not proof of attention or skill. Shared logins cannot distinguish staff members.</p>
       {overview.map(t=><details className={styles.card} key={t.id}><summary>{t.title} · {t.staff.filter(s=>s.completed_at).length}/{t.staff.length} complete {t.active?"":"· Archived"}</summary>

@@ -57,7 +57,8 @@ def merge(ranges, start, end):
 
 def progress(a,t):
     count = sum(b-x for x,b in a.ranges)
-    return {"watched_seconds": count, "percent": min(100, count*100//t.duration), "resume": a.resume,
+    resume = a.ranges[0][1] if a.ranges and a.ranges[0][0] == 0 else 0
+    return {"watched_seconds": count, "percent": min(100, count*100//t.duration), "resume": resume,
             "completed_at": a.completed_at, "last_seen": a.last_seen}
 
 def card(t):

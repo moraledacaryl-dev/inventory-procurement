@@ -1,3 +1,4 @@
+from password_helpers import complete_temporary_login
 import json
 from test_guided_counts import auth_headers, counter_headers, seed_count_context
 from app.db.session import SessionLocal
@@ -10,10 +11,15 @@ def test_owner_creates_scoped_personal_counter_and_can_revoke_login(client):
     body={'email':'new-counter@example.com','full_name':'Synthetic Counter','password':'unique-fixture-password','role':'counter','location_ids':[location['id']]}
     created=client.post('/api/v1/users',headers=owner,json=body)
     assert created.status_code==201,created.text
-    assert 'password' not in created.text
+    assert body['password'] not in created.text
+    assert created.json()['password_change_required']
     assert created.json()['location_ids']==[location['id']]
     login=client.post('/api/v1/auth/login',json={'email':body['email'],'password':body['password']})
     assert login.status_code==200
+    assert login.json()['user']['password_change_required']
+    restricted={'Authorization':f"Bearer {login.json()['access_token']}"}
+    assert client.get('/api/v1/counts/locations',headers=restricted).json()['detail']['code']=='PASSWORD_CHANGE_REQUIRED'
+    login=complete_temporary_login(client,login,body['password'])
     counter={'Authorization':f"Bearer {login.json()['access_token']}"}
     assert client.get('/api/v1/users',headers=counter).status_code==403
     assert client.post('/api/v1/users',headers=counter,json=body).status_code==403

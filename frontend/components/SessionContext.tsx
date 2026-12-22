@@ -9,6 +9,8 @@ export type SessionUser = {
   email: string;
   full_name: string;
   role: string;
+  password_change_required?: boolean;
+  offline_valid_until: number;
   permissions: string[];
   accessible_modules: string[];
 };
@@ -29,7 +31,12 @@ function loadSession() {
   if (!sessionRequest) {
     sessionRequest = api<SessionUser>("/auth/me")
       .then(value => {
-        void rememberOfflineActor({ id: value.id, label: value.full_name }).catch(() => undefined);
+        if (value.password_change_required) {
+          void rememberOfflineActor(null).catch(() => undefined);
+          if (window.location.pathname !== "/change-password") window.location.replace("/change-password");
+          throw new Error("Password change required");
+        }
+        void rememberOfflineActor({ id: value.id, label: value.full_name, validUntil: value.offline_valid_until }).catch(() => undefined);
         cachedUser = value;
         sessionResolved = true;
         return value;

@@ -1,3 +1,4 @@
+import { passwordFor, finishTemporaryPassword } from "./helpers/temporaryPassword";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -7,7 +8,7 @@ const email=process.env.E2E_OWNER_EMAIL,password=process.env.E2E_OWNER_PASSWORD;
 test.skip(!email||!password,"Explicit isolated acceptance credentials required");
 test.use({extraHTTPHeaders:{"X-Requested-With":"HiddenOasisInventory"}});
 
-async function login(page:Page,user=email!,secret=password!){await page.goto('/login');await page.getByLabel('Email address').fill(user);await page.locator('input[name="password"]').fill(secret);await page.getByRole('button',{name:'Sign in'}).click();await expect(page).toHaveURL(/\/(dashboard|counts)$/)}
+async function login(page:Page,user=email!,secret=password!){await page.goto('/login');await page.getByLabel('Email address').fill(user);await page.locator('input[name="password"]').fill(passwordFor(user,secret));await page.getByRole('button',{name:'Sign in'}).click();await finishTemporaryPassword(page,user,secret);await expect(page).toHaveURL(/\/(dashboard|counts)$/)}
 async function capture(page:Page,name:string,project:string){if(!process.env.R15_EVIDENCE_DIR)return;await mkdir(process.env.R15_EVIDENCE_DIR,{recursive:true});await writeFile(path.join(process.env.R15_EVIDENCE_DIR,`${project}-${name}.png`),await page.screenshot({fullPage:true}))}
 
 test('complete material graph stays in review and exposes held formula inputs',async({page},info)=>{
@@ -77,7 +78,7 @@ test('actual production records labelled output yield and allocated cost',async(
   expect((await page.request.post('/api/v1/stock/receipts',{data:{location_id:location.id,lines:[{item_id:raw.id,quantity:'1000',unit_cost:'2'}]}})).status()).toBe(201);
   const reviewer=`review-${run}@example.com`;
   expect((await page.request.post('/api/v1/users',{data:{email:reviewer,full_name:`Synthetic reviewer ${run}`,password:secret,role:'inventory_manager',location_ids:[location.id]}})).status()).toBe(201);
-  const signed=await page.request.post('/api/v1/auth/login',{data:{email:reviewer,password:secret}});const token=(await signed.json()).access_token;
+  const signed=await page.request.post('/api/v1/auth/login',{data:{email:reviewer,password:secret}});const temporaryToken=(await signed.json()).access_token;const changed=await page.request.post("/api/v1/auth/change-password",{headers:{Authorization:"Bearer "+temporaryToken},data:{current_password:secret,new_password:secret+"-personal"}});expect(changed.status()).toBe(200);const token=(await changed.json()).access_token;
   const recipe=await(await page.request.post('/api/v1/recipes',{headers:{Authorization:`Bearer ${token}`},data:{code:`RECIPE-${run}`,name:`Synthetic preparation ${run}`,output_item_id:output.id,yield_quantity:'100',formulation_role:'control',lines:[{ingredient_item_id:raw.id,quantity:'100'}]}})).json();
   expect((await page.request.post(`/api/v1/recipes/${recipe.id}/approve`,{headers:{Authorization:`Bearer ${(await(await page.request.post('/api/v1/auth/login',{data:{email,password}})).json()).access_token}`}})).status()).toBe(200);
   await login(page);

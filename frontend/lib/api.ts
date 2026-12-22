@@ -60,6 +60,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
+    if (response.status === 403 && body?.detail?.code === "PASSWORD_CHANGE_REQUIRED" && typeof window !== "undefined" && window.location.pathname !== "/change-password") {
+      await import("./offlineCounts").then(module => module.rememberOfflineActor(null)).catch(() => undefined);
+      window.location.replace("/change-password?next="+encodeURIComponent(safeReturnPath()));
+    }
     throw new ApiError(formatApiError(body?.detail, `Request failed (${response.status})`), response.status, body);
   }
 

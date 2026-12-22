@@ -65,17 +65,17 @@ export default function RecipeLibrary() {
     const key = new URLSearchParams(window.location.search).get("recipe") || "";
     setSelected(key); if (key.startsWith("source:")) setMode("review"); else if (key.startsWith("live:")) setMode("approved"); else if (key.startsWith("playbook:")) setMode("playbook");
     setOnline(navigator.onLine);
-    void local().catch(e => setError("Offline recipe storage is unavailable: " + (e as Error).message));
-    if (navigator.onLine) void load(); else setLoading(false);
+    if (navigator.onLine) void load(); else { void local().catch(e => setError("Offline recipe storage is unavailable: " + (e as Error).message)); setLoading(false); }
     const connection = () => { setOnline(navigator.onLine); if (navigator.onLine) void load(); };
     const back = () => setSelected(new URLSearchParams(window.location.search).get("recipe") || "");
     const changed = () => { void local().catch(() => undefined); };
     const visible = () => { if (document.visibilityState === "visible") { changed(); if (navigator.onLine) void load(); } };
     const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("hidden-oasis-offline-counts-v1");
     if (channel) channel.onmessage = changed;
+    const expiryCheck = window.setInterval(() => { if (!navigator.onLine) changed(); }, 15000);
     window.addEventListener("online", connection); window.addEventListener("offline", connection); window.addEventListener("popstate", back); window.addEventListener("inventory:offline-counts-changed", changed); document.addEventListener("visibilitychange", visible);
     const cancelRequests = () => { request.current++; };
-    return () => { channel?.close(); window.removeEventListener("online", connection); window.removeEventListener("offline", connection); window.removeEventListener("popstate", back); window.removeEventListener("inventory:offline-counts-changed", changed); document.removeEventListener("visibilitychange", visible); cancelRequests(); };
+    return () => { window.clearInterval(expiryCheck); channel?.close(); window.removeEventListener("online", connection); window.removeEventListener("offline", connection); window.removeEventListener("popstate", back); window.removeEventListener("inventory:offline-counts-changed", changed); document.removeEventListener("visibilitychange", visible); cancelRequests(); };
   }, [load, local]);
   useEffect(() => {
     const sequence = ++request.current;

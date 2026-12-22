@@ -146,7 +146,7 @@ test("remote temporary reset locks cached actor on reconnect; personal password 
   const next=randomUUID()+randomUUID();
   const reset=await page.request.post(`/api/v1/users/${userId}/temporary-password`,{headers:{Authorization:"Bearer "+ownerToken},data:{password:next}});
   expect(reset.status()).toBe(200);await context.setOffline(false);
-  await expect(page.getByText("Sign in while connected to prepare or reopen your saved counts.",{exact:true})).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Sign in while connected to reopen your saved counts.");
   await expect(page.getByText("1 waiting to sync",{exact:true})).toHaveCount(0);
   expect((await page.request.get(`/api/v1/counts/${count.id}/detail`)).status()).toBe(401);
   await page.goto("/login");await page.getByLabel("Email address").fill(user);await page.locator('input[name="password"]').fill(next);

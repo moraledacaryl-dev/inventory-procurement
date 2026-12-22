@@ -62,7 +62,7 @@ export default function OfflineCounting() {
   }, [loadOnline, refresh]);
   useEffect(() => {
     setForm(null); setDraftStatus("");
-    if (!pack) return;
+    if (!pack) { setShowSetup(true); return; }
     setShowSetup(false);
     let active = true;
     void readObservationDraft(pack.actor.id, pack.count.id).then(value => { if (active) setForm(value); }).catch(e => setError((e as Error).message));

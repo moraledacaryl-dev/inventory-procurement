@@ -143,6 +143,22 @@ def test_pos_reads_only_the_exact_owner_link_and_current_edition(client, monkeyp
     assert updated["service_ingredients"] == "Synthetic ingredient | 3 g"
     data["cards"][0]["portion_bases"] = [2]
     assert client.put(LIBRARY + "/playbook", json=data, headers=SESSION).status_code == 422
+    base = client.get(LIBRARY + "/changes/baseline/X01").json()
+    # An approved edit changes only the ticket's serving instructions, not its
+    # exact SKU binding, prep link, or stock. Re-basing a linked group is blocked.
+    change = dict(code="X01", base_digest=base["digest"], ingredients=[["Portion", [["Synthetic ingredient", "4 g"]]]],
+                  setup=base["setup"], method=base["method"], portion_bases=[2], reason="Synthetic correction")
+    assert client.post(LIBRARY + "/changes", json=change, headers=SESSION).status_code == 422
+    change["portion_bases"] = [1]
+    proposed = client.post(LIBRARY + "/changes", json=change, headers=SESSION).json()
+    assert client.post(LIBRARY + "/changes/" + proposed["id"] + "/review",
+                       json={"decision": "approve", "reason": "Verified."}, headers=SESSION).status_code == 200
+    updated = client.get(path + a, params={"sku": "FIX-ONE"}, headers=auth).json()
+    assert updated["service_ingredients"] == "Synthetic ingredient | 4 g"
+    assert updated["prep_ingredients"] == "Prep cream | 600 mL"
+    assert updated["prep_yield"] == "8 portions"
+    with SessionLocal() as db:
+        assert db.query(StockMovement).count() == before
     admin = client.get(LIBRARY + "/ticket-links").json()
     headers = {**SESSION, "If-Match": admin["revision"]}
     assert client.delete(LIBRARY + "/ticket-links/" + a, headers=headers).status_code == 200

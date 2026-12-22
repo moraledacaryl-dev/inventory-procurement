@@ -26,6 +26,7 @@ export default function RecipeLibrary() {
   const [bookState, setBookState] = useState("");
   const [bookBusy, setBookBusy] = useState(false);
   const [showTools, setShowTools] = useState(false);
+  const [showChanges, setShowChanges] = useState(false);
   const [privateFile, setPrivateFile] = useState<File | null>(null);
   const [online, setOnline] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -208,6 +209,7 @@ export default function RecipeLibrary() {
           {actor && (bookRows.length > 0 || (online && canPublish && actor.id === libraryActor)) ? <div className={styles.indexActions} aria-label="Kitchen playbook tools">
             {bookRows.length ? <span className={styles.offlineTally}>{online ? `${savedBookCount}/${bookRows.length} saved offline` : "Saved copies only"}</span> : null}
             {online && bookRows.length > 0 ? <button aria-label="Save all playbook cards offline" disabled={bookBusy} onClick={() => void saveEntirePlaybook()}>Save all offline</button> : null}
+            {online && actor.id === libraryActor && <button type="button" aria-expanded={showChanges} onClick={() => setShowChanges(value => !value)}>{canPublish ? "Approvals" : "Suggestions"}</button>}
             <button className={styles.moreTools} type="button" aria-expanded={showTools} aria-controls="recipe-library-tools" onClick={() => setShowTools(value => !value)}><span aria-hidden="true">···</span><span className="sr-only">Offline and library settings</span></button>
           </div> : null}
         </div>
@@ -220,7 +222,7 @@ export default function RecipeLibrary() {
             </div>
           </section> : null}
         </div>
-        {online && actor && actor.id === libraryActor && <RecipeChangeInbox key={actor.id} owner={canPublish} onApproved={() => void load()} />}
+        {showChanges && online && actor && actor.id === libraryActor && <RecipeChangeInbox key={actor.id} owner={canPublish} onApproved={() => void load()} />}
         {bookState ? <p role="status" className={styles.downloadStatus}>{bookState}</p> : null}
         {loading ? <p role="status" className={filtered.length ? "sr-only" : undefined}>Checking the recipe library…</p> : null}
         {!filtered.length && !loading ? <div className={styles.emptyResults}>

@@ -36,3 +36,4 @@ __all__ = [
     'WorkOrderPart', 'PurchaseLineTreatment', 'AccountingMapping',
     'OperationalAccessScope', 'SavedView', 'StaffIdentity', 'StaffMeal', 'StaffMealLine', 'MenuItem', 'MenuVariant', 'KitchenPlaybook', 'PrepBaseline', 'PrepObservation',
 ]
+from app.models.tutorial import KitchenTutorial, TutorialAssignment

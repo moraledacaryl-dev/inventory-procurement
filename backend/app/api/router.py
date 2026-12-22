@@ -46,3 +46,6 @@ api_router.include_router(final_assurance.router)
 api_router.include_router(readiness.router)
 api_router.include_router(stabilization.router)
 api_router.include_router(modules.router)
+
+from app.api.routes import tutorials
+api_router.include_router(tutorials.router)

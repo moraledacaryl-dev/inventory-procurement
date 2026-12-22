@@ -50,7 +50,7 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
     const method=route.request().method();
     const reply=(json:unknown,status=200)=>route.fulfill({json,status});
     if(method==="GET"){
-      if(path==="/auth/me") return reply({id:"counter1",full_name:"Synthetic Counter",email:"counter@example.invalid",role:"counter",permissions:["counts.read","counts.create","counts.submit","recipes.read"],accessible_modules:["counts","recipes"]});
+      if(path==="/auth/me") return reply({id:"counter1",full_name:"Synthetic Counter",email:"counter@example.invalid",role:"counter",offline_valid_until:Math.floor(Date.now()/1000)+3600,permissions:["counts.read","counts.create","counts.submit","recipes.read"],accessible_modules:["counts","recipes"]});
       if(path==="/counts/locations") return reply([location]);
       if(path==="/counts/workspace") return reply({rows:[{...header,progress:progress()}],pagination:{page:1,page_size:25,total:1,has_previous:false,has_next:false}});
       if(path===counts+"/detail") return reply(detail());

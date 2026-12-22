@@ -1,3 +1,4 @@
+from password_helpers import complete_temporary_login
 """Empty-catalogue staff stocktake, with no invented Items, units or stock."""
 from collections import Counter
 from hashlib import sha256
@@ -17,7 +18,7 @@ def context(client):
     body = {'email': 'checklist-counter@example.com', 'full_name': 'Synthetic checklist counter', 'password': 'synthetic-checklist-password', 'role': 'counter', 'location_ids': [location['id']]}
     created = client.post('/api/v1/users', headers=owner, json=body)
     assert created.status_code == 201, created.text
-    token = client.post('/api/v1/auth/login', json={'email': body['email'], 'password': body['password']}).json()['access_token']
+    token = complete_temporary_login(client,client.post('/api/v1/auth/login', json={'email': body['email'], 'password': body['password']}),body['password']).json()['access_token']
     counter = {'Authorization': 'Bearer ' + token}
     count = client.post('/api/v1/counts', headers=counter, json={'location_id': location['id']}).json()
     return owner, counter, location, count['id'], created.json()['id']

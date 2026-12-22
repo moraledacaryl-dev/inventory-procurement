@@ -1,3 +1,4 @@
+import { passwordFor, finishTemporaryPassword } from "./helpers/temporaryPassword";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { offlineOrigin } from "./helpers/offlineOrigin";
@@ -7,8 +8,8 @@ const application = process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:3300";
 test.skip(!email || !password, "Explicit isolated acceptance credentials required");
 test.use({ extraHTTPHeaders: { "X-Requested-With": "HiddenOasisInventory" } });
 async function login(page: Page, user = email!, secret = password!, origin = application) {
-  await page.goto(origin + "/login"); await page.getByLabel("Email address").fill(user); await page.locator('input[name="password"]').fill(secret);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click(); await expect(page).toHaveURL(/\/(dashboard|counts)$/);
+  await page.goto(origin + "/login"); await page.getByLabel("Email address").fill(user); await page.locator('input[name="password"]').fill(passwordFor(user,secret));
+  await page.getByRole("button", { name: "Sign in", exact: true }).click(); await finishTemporaryPassword(page,user,secret); await expect(page).toHaveURL(/\/(dashboard|counts)$/);
 }
 async function fixture(page: Page, origin = application) {
   await login(page, email!, password!, origin); const run = randomUUID().slice(0, 8), secret = randomUUID() + randomUUID();

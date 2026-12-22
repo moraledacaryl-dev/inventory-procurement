@@ -6,7 +6,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.api.deps import require_permission
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.db.session import get_db
 from app.models.inventory import Location
 from app.models.pass6 import OperationalAccessScope
@@ -27,7 +27,7 @@ class CountUserCreate(BaseModel):
 
 def user_row(db:Session,user:User):
     return {"id":user.id,"email":user.email,"full_name":user.full_name,"role":user.role,
-            "is_active":user.is_active,"location_ids":list(db.scalars(select(OperationalAccessScope.location_id).where(
+            "is_active":user.is_active,"password_change_required":user.password_change_required,"location_ids":list(db.scalars(select(OperationalAccessScope.location_id).where(
                 OperationalAccessScope.user_id==user.id,OperationalAccessScope.is_active.is_(True))).all())}
 
 
@@ -54,7 +54,7 @@ def create_count_user(payload:CountUserCreate,db:Session=Depends(get_db),owner:U
     active=set(db.scalars(select(Location.id).where(Location.id.in_(locations),Location.is_active.is_(True))).all())
     if locations!=active:
         raise HTTPException(422,"Select actual active storage locations")
-    user=User(email=email,full_name=payload.full_name.strip(),role=payload.role,password_hash=hash_password(password))
+    user=User(email=email,full_name=payload.full_name.strip(),role=payload.role,password_hash=hash_password(password),password_change_required=True)
     db.add(user);db.flush()
     for location in sorted(locations):
         db.add(OperationalAccessScope(user_id=user.id,location_id=location,approval_limit=0,is_active=True))
@@ -81,5 +81,25 @@ def update_count_access(user_id:str,payload:UserAccessUpdate,db:Session=Depends(
         raise HTTPException(409,"Count-account controls cannot disable an owner")
     user.is_active=payload.is_active
     add_audit(db,actor_user_id=owner.id,action="user.count_access_changed",entity_type="user",entity_id=user.id,details=payload.model_dump())
+    db.commit()
+    return user_row(db,user)
+
+class TemporaryPassword(BaseModel):
+    password: SecretStr
+
+@router.post("/{user_id}/temporary-password")
+def reset_user_password(user_id: str, payload: TemporaryPassword, db: Session=Depends(get_db),
+                        owner: User=Depends(require_permission("users.*"))):
+    require_global_operational_access(db,owner)
+    user=db.scalar(select(User).where(User.id==user_id).with_for_update())
+    if not user: raise HTTPException(404,"User not found")
+    if user.role=="owner": raise HTTPException(409,"Use the owner's own password change or recovery procedure")
+    password=payload.password.get_secret_value()
+    if not 12<=len(password)<=128: raise HTTPException(422,"Use a unique temporary password of 12 to 128 characters")
+    if verify_password(password,user.password_hash): raise HTTPException(422,"Choose a different temporary password")
+    user.password_hash=hash_password(password)
+    user.password_change_required=True
+    user.session_version+=1
+    add_audit(db,actor_user_id=owner.id,action="user.temporary_password_issued",entity_type="user",entity_id=user.id,details={})
     db.commit()
     return user_row(db,user)

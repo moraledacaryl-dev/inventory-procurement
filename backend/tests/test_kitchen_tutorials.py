@@ -13,11 +13,15 @@ def test_owner_assignment_and_contiguous_playback(client):
     with SessionLocal() as db:
         for e in ("cook","other"):
             db.add(User(email=e+"@example.com", full_name=e, password_hash=hash_password("password123"), role="counter"))
+        db.add(User(email="invalid@example.com",full_name="Legacy no permission",password_hash=hash_password("password123"),role="legacy"))
         db.commit()
+        ineligible=db.scalar(select(User.id).where(User.email=="invalid@example.com"))
         assigned=db.scalar(select(User.id).where(User.email=="cook@example.com"))
     login(client,"owner@example.com")
     body={"title":"Kitchen lesson","url":"https://youtu.be/M7lc1UVf-VE","duration":10,"user_ids":[assigned]}
     assert client.post(PATH,json=body).status_code==403
+    assert ineligible not in [row["id"] for row in client.get(PATH+"/staff").json()]
+    assert client.post(PATH,json=dict(body,user_ids=[ineligible]),headers=SESSION).status_code==422
     for url in ("https://youtube.com.evil.example/watch?v=M7lc1UVf-VE","javascript:alert(1)","https://youtube.com/playlist?list=x"):
         assert client.post(PATH,json=dict(body,url=url),headers=SESSION).status_code==422
     created=client.post(PATH,json=body,headers=SESSION)

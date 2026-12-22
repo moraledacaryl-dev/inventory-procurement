@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, require_permission
 from app.db.session import get_db
+from app.core.roles import has_permission
 from app.models.user import User, utcnow
 from app.models.tutorial import KitchenTutorial, TutorialAssignment
 
@@ -70,7 +71,7 @@ def assigned(user: User=Depends(read), db: Session=Depends(get_db)):
 
 @router.get("/staff")
 def staff(user: User=Depends(owner), db: Session=Depends(get_db)):
-    return [{"id":u.id,"name":u.full_name,"role":u.role} for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.full_name))]
+    return [{"id":u.id,"name":u.full_name,"role":u.role} for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.full_name)) if has_permission(u.role,"recipes.read")]
 
 @router.get("/overview")
 def overview(user: User=Depends(owner), db: Session=Depends(get_db)):
@@ -81,7 +82,7 @@ def create(body: Create, user: User=Depends(owner), db: Session=Depends(get_db))
     try: ident=youtube_id(body.url)
     except ValueError as exc: raise HTTPException(422,str(exc))
     ids=set(body.user_ids)
-    valid=set(db.scalars(select(User.id).where(User.id.in_(ids),User.is_active.is_(True))))
+    valid={u.id for u in db.scalars(select(User).where(User.id.in_(ids),User.is_active.is_(True))) if has_permission(u.role,"recipes.read")}
     if ids != valid or not body.title.strip():
         raise HTTPException(422,"Choose active staff and enter a title.")
     row=KitchenTutorial(id=str(uuid.uuid4()),title=body.title.strip(),youtube_id=ident,duration=body.duration,created_by=user.id)

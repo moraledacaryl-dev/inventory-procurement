@@ -67,7 +67,8 @@ export default function Login() {
         return;
       }
       const params = new URLSearchParams(window.location.search);
-      const next=safeNextPath(params.get("next"));
+      const requested=safeNextPath(params.get("next"));
+      const next=body.user.role==="counter"&&requested==="/dashboard"?"/counts":requested;
       if (saved.password_change_required) {
         await rememberOfflineActor(null).catch(() => undefined);
         window.location.replace("/change-password?next="+encodeURIComponent(next));
@@ -76,7 +77,7 @@ export default function Login() {
       await rememberOfflineActor({ id: body.user.id, label: body.user.full_name, validUntil: saved.offline_valid_until }).catch(() => undefined);
       // Counters start at the count worksheet, not the stock dashboard.
       // Start with fresh session state and navigation caches after signing in.
-      window.location.replace(body.user?.role==="counter"&&next==="/dashboard"?"/counts":next);
+      window.location.replace(next);
     } catch {
       setError("The system could not be reached. Check your connection and try again.");
     } finally {

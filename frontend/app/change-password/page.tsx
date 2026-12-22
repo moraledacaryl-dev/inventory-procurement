@@ -16,7 +16,8 @@ export default function ChangePassword(){
   try{const response=await api<{user:User}>("/auth/change-password",{method:"POST",body:JSON.stringify({current_password:data.get("current_password"),new_password:data.get("new_password")})});
   const verified=await api<User>("/auth/me");if(verified.id!==response.user.id||verified.password_change_required)throw new Error("Password saved, but sign-in could not be verified. Sign in again with the new password.");
   await rememberOfflineActor({id:verified.id,label:verified.full_name,validUntil:verified.offline_valid_until}).catch(()=>undefined);
-  window.location.replace(safeNext()||(verified.role==="counter"?"/counts":"/dashboard"));
+  const requested=safeNext();
+  window.location.replace(verified.role==="counter"&&(!requested||requested==="/dashboard")?"/counts":requested||"/dashboard");
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <main className="login"><section className="login-visual"><div className="login-brand"><div className="brand-mark">HO</div><div><div className="brand-name">Hidden Oasis</div><div className="brand-subtitle">Inventory</div></div></div><div className="login-copy"><h1>Make this account yours.</h1><p>Your new password belongs only to you.</p></div></section>

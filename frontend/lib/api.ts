@@ -54,6 +54,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
 
   if (response.status === 401 && typeof window !== "undefined" && window.location.pathname !== "/login") {
+    await import("./offlineCounts").then(module => module.rememberOfflineActor(null)).catch(() => undefined);
     const next = encodeURIComponent(safeReturnPath());
     window.location.assign(`/login?expired=1&next=${next}`);
   }

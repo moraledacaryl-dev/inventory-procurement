@@ -151,3 +151,39 @@ def test_pos_reads_only_the_exact_owner_link_and_current_edition(client, monkeyp
     headers = {**SESSION, "If-Match": link["revision"]}
     assert client.put(LIBRARY + "/ticket-links/" + a, json=data["ticket_links"][0], headers=headers).status_code == 200
     assert client.get(path + a, params={"sku": "FIX-ONE"}, headers=auth).json()["availability"] == "available"
+
+
+def test_staff_suggestion_only_owner_publishes_and_stale_conflicts(client):
+    login(client, "owner@example.com")
+    payload = fixture()
+    assert client.put(LIBRARY + "/playbook", json=payload, headers=SESSION).status_code == 200
+    with SessionLocal() as db:
+        db.add(User(email="counter@example.com", full_name="Counter",
+                    password_hash=hash_password("password123"), role="counter"))
+        db.commit()
+    login(client, "counter@example.com")
+    base = client.get(LIBRARY + "/changes/baseline/X01").json()
+    change = {"code": "X01", "base_digest": base["digest"], "reason": "We now portion by weight.",
+              "ingredients": [["Portion", [["Synthetic ingredient", "3 g"]]]],
+              "setup": base["setup"], "method": base["method"], "portion_bases": [1]}
+    r = client.post(LIBRARY + "/changes", json=change, headers=SESSION)
+    assert r.status_code == 200, r.text
+    proposal = r.json()
+    assert proposal["status"] == "pending"
+    assert client.get(LIBRARY + "/playbook:X01").json()["recipe"]["cook_view"]["ingredients"][0][1][0][1] == "2 g"
+    review = {"decision": "approve", "reason": "Verified in kitchen."}
+    uri = LIBRARY + "/changes/" + proposal["id"] + "/review"
+    assert client.post(uri, json=review, headers=SESSION).status_code == 403
+    assert client.post(LIBRARY + "/changes", json=change, headers=SESSION).status_code == 409
+    login(client, "owner@example.com")
+    assert len(client.get(LIBRARY + "/changes").json()) == 1
+    r = client.post(uri, json=review, headers=SESSION)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "approved"
+    assert client.post(uri, json=review, headers=SESSION).status_code == 409
+    view = client.get(LIBRARY + "/playbook:X01").json()["recipe"]["cook_view"]
+    assert view["ingredients"][0][1][0][1] == "3 g"
+    assert view["portion_bases"] == [1]
+    assert client.post(LIBRARY + "/changes", json=change, headers=SESSION).status_code == 409
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(Recipe)) == 0

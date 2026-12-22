@@ -9,6 +9,7 @@ import styles from "./reader.module.css";
 import { statusTone } from "./reader-presentation";
 import TicketLinks from "./ticket-links";
 import { CookCard } from "./cook-card";
+import { RecipeChangeInbox, SuggestRecipeChange } from "./recipe-changes";
 
 export default function RecipeLibrary() {
   const [actor, setActor] = useState<OfflineActor | null>(null);
@@ -219,6 +220,7 @@ export default function RecipeLibrary() {
             </div>
           </section> : null}
         </div>
+        {online && actor && actor.id === libraryActor && <RecipeChangeInbox key={actor.id} owner={canPublish} onApproved={() => void load()} />}
         {bookState ? <p role="status" className={styles.downloadStatus}>{bookState}</p> : null}
         {loading ? <p role="status" className={filtered.length ? "sr-only" : undefined}>Checking the recipe library…</p> : null}
         {!filtered.length && !loading ? <div className={styles.emptyResults}>
@@ -243,6 +245,7 @@ export default function RecipeLibrary() {
         {detail?.recipe.cook_view ? <>
           <p role="status" className={styles.storageNote}>{saveStatus}{!online ? " · Offline snapshot" : ""}</p>
           {saveStatus.startsWith("Not saved") && online ? <button onClick={() => setRevision(value => value + 1)}>Retry offline save</button> : null}
+          {online && actor?.id === libraryActor && !reading && <SuggestRecipeChange key={detail.actor.id + ":" + detail.recipe.code} code={detail.recipe.code} />}
           <CookCard pack={detail} choose={choose} />
         </> : detail ? <>
           <div className={detail.recipe.status === "approved" ? styles.approved : styles.draft}><strong>{detail.recipe.status === "approved" ? "Approved recipe snapshot" : "Draft reference — not production approved"}</strong><p>{detail.recipe.status === "approved" ? "Use the recorded version. Reconnect before production to verify it is still current." : "For source review and controlled kitchen trials only. Viewing or saving does not approve or activate it."}</p></div>

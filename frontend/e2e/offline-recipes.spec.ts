@@ -207,3 +207,29 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true);
   } finally { await proxy?.stop(); }
 });
+
+test("staff proposes a recipe and only owner can publish the changed portion", async ({ page }) => {
+  test.setTimeout(120000);
+  await login(page);
+  const token = randomUUID().slice(0, 8), staff = "recipe-change-" + token + "@example.com", secret = randomUUID() + randomUUID();
+  expect((await page.request.post("/api/v1/users", { data: { email: staff, full_name: "Synthetic cook", password: secret, role: "counter", location_ids: [] } })).status()).toBe(201);
+  const card = { code:"X10", name:"Synthetic review recipe", station:"Synthetic", label:"WORKING TRIAL", intro:"Synthetic reference.", ingredients:[["One order",[["Ingredient","2 g"]]]], portion_bases:[1], setup:[], method:[["Service",["Cook and plate."]]], note:"Synthetic only.", flow:["CHECK"], related:null, visual:null, pages:[] };
+  expect((await page.request.put("/api/v1/recipe-library/playbook",{data:{schema_version:1,edition:"Change review " + token,cards:[card],references:[],ticket_links:[]}})).status()).toBe(200);
+  await login(page, staff, secret);
+  await open(page,"playbook:X10");
+  await page.getByRole("button",{name:"Suggest a change"}).click();
+  await page.getByLabel("Quantity & unit",{exact:true}).fill("3 g");
+  await page.getByLabel("Why should we change this?").fill("Verified trial amount.");
+  await page.getByRole("button",{name:"Send for approval"}).click();
+  await expect(page.getByText("Sent to the owner. Keep using the current recipe until approved.")).toBeVisible();
+  expect((await page.request.get("/api/v1/recipe-library/playbook:X10")).ok()).toBe(true);
+  await login(page);
+  await page.goto("/recipes");
+  await page.getByRole("button",{name:"View requests"}).click();
+  await page.getByText(/X10 · Awaiting approval · Synthetic cook/).click();
+  await page.getByLabel("Review note").fill("Verified in kitchen.");
+  await page.getByRole("button",{name:"Approve & publish"}).click();
+  await expect(page.getByText(/X10 · Approved · Synthetic cook/)).toBeVisible();
+  const current = await (await page.request.get("/api/v1/recipe-library/playbook:X10")).json();
+  expect(current.recipe.cook_view.ingredients[0][1][0][1]).toBe("3 g");
+});

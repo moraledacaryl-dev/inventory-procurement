@@ -15,7 +15,7 @@ from app.models.pass6 import OperationalAccessScope, SavedView
 from app.models.staff_identity import StaffIdentity
 from app.models.staff_meals import StaffMeal, StaffMealLine
 from app.models.menu import MenuItem, MenuVariant
-from app.models.kitchen_playbook import KitchenPlaybook
+from app.models.kitchen_playbook import KitchenPlaybook, RecipeChangeProposal
 from app.models.prep_planning import PrepBaseline, PrepObservation
 
 __all__ = [

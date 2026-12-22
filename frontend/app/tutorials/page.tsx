@@ -17,13 +17,15 @@ const clock = (seconds:number) => `${Math.floor(seconds/60)}:${String(seconds%60
 const stamp = (date:string|null) => date ? new Date(date).toLocaleString("en-PH",{timeZone:"Asia/Manila"}) : "—";
 function Video({lesson,actor,onProgress,onClose}:{lesson:Assigned;actor:string;onProgress:(p:Progress)=>void;onClose:()=>void}){
   const host=useRef<HTMLDivElement>(null);
-  const callback=useRef(onProgress);callback.current=onProgress;
+  const callback=useRef(onProgress);
+  useEffect(()=>{callback.current=onProgress},[onProgress]);
   const [error,setError]=useState("");
   useEffect(()=>{
+    const container=host.current;
     let player:Player|undefined, stopped=false, failed=false, inFlight=false, previous:number|null=null,lastTime=0,clockTimer:number|undefined,loadTimer:number|undefined,tries=0;
     const scriptId="youtube-iframe-api";
     function start(){
-      if(stopped||!host.current)return;
+      if(stopped||!container)return;
       const yt=youtubeWindow().YT;
       if(!yt?.Player){if(++tries>60){setError("Video player could not load. Check the connection or browser blocking settings.");return;}loadTimer=window.setTimeout(start,250);return;}
       const iframe=document.createElement("iframe");
@@ -31,7 +33,7 @@ function Video({lesson,actor,onProgress,onClose}:{lesson:Assigned;actor:string;o
       iframe.title=lesson.title;
       iframe.allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen";
       iframe.allowFullscreen=true;
-      host.current.appendChild(iframe);
+      container.appendChild(iframe);
       player=new yt.Player(iframe,{events:{
         onReady:()=>{if(lesson.resume>0&&!lesson.completed_at)player?.seekTo(lesson.resume,true);},
         onError:()=>{failed=true;previous=null;setError("This video cannot be played inside Inventory. Ask the owner to choose an embeddable video.");},
@@ -56,7 +58,7 @@ function Video({lesson,actor,onProgress,onClose}:{lesson:Assigned;actor:string;o
       const script=document.createElement("script");script.id=scriptId;script.src="https://www.youtube.com/iframe_api";script.async=true;document.head.appendChild(script);
     }
     start();
-    return()=>{stopped=true;window.clearInterval(clockTimer);window.clearTimeout(loadTimer);player?.destroy();host.current?.replaceChildren();};
+    return()=>{stopped=true;window.clearInterval(clockTimer);window.clearTimeout(loadTimer);player?.destroy();container?.replaceChildren();};
     // Restart only when opening a different video; progress refresh must not reload the player.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[lesson.id,actor]);

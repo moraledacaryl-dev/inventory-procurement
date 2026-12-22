@@ -11,21 +11,31 @@ SESSION_COOKIE_NAME = "inventory_session"
 bearer = HTTPBearer(auto_error=False)
 
 
-def get_current_user(
+def get_session_claims(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     session_token: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
-    db: Session = Depends(get_db),
-) -> User:
+) -> dict:
     token = credentials.credentials if credentials else session_token
     if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
     try:
-        payload = decode_access_token(token)
+        return decode_access_token(token)
     except ValueError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
+
+
+def get_authenticated_user(payload: dict = Depends(get_session_claims), db: Session = Depends(get_db)) -> User:
     user = db.scalar(select(User).where(User.id == payload.get("sub")))
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive or missing user")
+    if payload.get("session_version", 0) != user.session_version:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired; sign in again")
+    return user
+
+
+def get_current_user(user: User = Depends(get_authenticated_user)) -> User:
+    if user.password_change_required:
+        raise HTTPException(status_code=403, detail={"code": "PASSWORD_CHANGE_REQUIRED", "message": "Set your own password before using Inventory."})
     return user
 
 

@@ -36,7 +36,8 @@ const groups:NavGroup[]=[
   {href:"/suppliers",label:"Suppliers",icon:"users",module:"suppliers"}
  ]},
  {label:"Kitchen reference",items:[
-  {href:"/recipes",label:"Recipe library",icon:"factory",module:"recipe-library"}
+  {href:"/recipes",label:"Recipe library",icon:"factory",module:"recipe-library"},
+  {href:"/tutorials",label:"Kitchen tutorials",icon:"clipboard",module:"recipe-library"}
  ]},
  {label:"Menu & production",items:[
   {href:"/production/materials",label:"Materials & BOM review",icon:"factory",module:"reports",scopes:["fnb","all"]},

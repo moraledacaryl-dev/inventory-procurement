@@ -8,7 +8,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import ValidationError
+from pydantic import Field, StringConstraints, ValidationError
+from typing import Annotated, Literal
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -19,9 +20,9 @@ from app.core.config import settings
 from app.db.session import get_db
 from app.models.inventory import Item, UnitOfMeasure
 from app.models.audit_log import AuditLog
-from app.models.kitchen_playbook import KitchenPlaybook
+from app.models.kitchen_playbook import KitchenPlaybook, RecipeChangeProposal
 from app.models.menu import MenuItem, MenuVariant
-from app.services.kitchen_playbook import KitchenTicketLink, PlaybookEdition, payload_sha, playbook_card, playbook_rows
+from app.services.kitchen_playbook import Strict, Code, Text, Group, Section, KitchenTicketLink, PlaybookEdition, payload_sha, playbook_card, playbook_rows
 from app.models.production import Recipe
 from app.models.user import User
 from app.services.material_graph_review import analyze_graph
@@ -254,6 +255,133 @@ def unlink_ticket(variant_id: str, request: Request,
                         entity_id=variant_id, details={}))
         db.commit()
     return {'revision': payload_sha(edition.payload)}
+
+
+class ChangeRequest(Strict):
+    code: Code
+    base_digest: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    ingredients: list[Group] = Field(min_length=1, max_length=18)
+    setup: list[Section] = Field(max_length=15)
+    method: list[Section] = Field(min_length=1, max_length=18)
+    portion_bases: list[Annotated[int, Field(ge=1, le=120)] | None] | None = Field(max_length=18)
+    reason: Text
+
+
+class ReviewChange(Strict):
+    decision: Literal["approve", "reject"]
+    reason: Text
+
+
+def card_revision(edition, code):
+    return next((card for card in edition.payload["cards"] if card["code"] == code), None) if edition else None
+
+
+def editable_card(card):
+    return {**{key: card[key] for key in ("ingredients", "setup", "method")},
+            "portion_bases": card.get("portion_bases")}
+
+
+def proposal_result(row):
+    return dict(id=row.id, code=row.code, creator_label=row.creator_label,
+                created_at=row.created_at, status=row.status, before=row.before,
+                after=row.after, reason=row.reason, reviewer_label=row.reviewer_label,
+                reviewed_at=row.reviewed_at, review_reason=row.review_reason)
+
+
+@router.get("/recipe-library/changes")
+def changes(db: Session = Depends(get_db), user: User = Depends(require_permission("recipes.read"))):
+    query = select(RecipeChangeProposal).order_by(RecipeChangeProposal.created_at.desc())
+    if user.role != "owner":
+        query = query.where(RecipeChangeProposal.creator_id == user.id)
+    return [proposal_result(row) for row in db.scalars(query).all()]
+
+
+@router.get("/recipe-library/changes/baseline/{code}")
+def change_baseline(code: str, db: Session = Depends(get_db), user: User = Depends(require_permission("recipes.read"))):
+    card = card_revision(db.get(KitchenPlaybook, 1), code)
+    if not card:
+        raise HTTPException(404, "Kitchen recipe is no longer available.")
+    return {**editable_card(card), "digest": payload_sha(card), "code": code}
+
+
+@router.post("/recipe-library/changes")
+def propose_change(payload: ChangeRequest, db: Session = Depends(get_db),
+                   user: User = Depends(require_permission("recipes.read"))):
+    edition = db.scalar(select(KitchenPlaybook).where(KitchenPlaybook.id == 1).with_for_update())
+    card = card_revision(edition, payload.code)
+    if not card or payload.base_digest != payload_sha(card):
+        raise HTTPException(409, "The recipe changed. Reopen it and compare the latest quantities.")
+    submitted = payload.model_dump(mode="json", include={"ingredients", "setup", "method", "portion_bases"})
+    old = editable_card(card)
+    # Section identifiers and portion counts remain unchanged; existing ticket
+    # indexes cannot be shifted or silently reinterpreted by a proposal.
+    for key in ("ingredients", "setup", "method"):
+        if [section[0] for section in submitted[key]] != [section[0] for section in old[key]]:
+            raise HTTPException(422, "Keep the existing sections and serving/batch labels.")
+    if card.get("portion_bases") is None and submitted["portion_bases"] is not None and all(basis is None for basis in submitted["portion_bases"]):
+        submitted["portion_bases"] = None
+    bases = submitted["portion_bases"]
+    if bases is not None and len(bases) != len(submitted["ingredients"]):
+        raise HTTPException(422, "Enter a serving count for each ingredient group, or leave it unknown.")
+    for link in edition.payload.get("ticket_links", []):
+        if link["service_code"] == card["code"] and (
+            not bases or any(bases[index] != 1 for index in link["service_ingredient_groups"])
+        ):
+            raise HTTPException(422, "A linked one-order group must remain one order.")
+    for _, rows in submitted["ingredients"]:
+        for _, quantity in rows:
+            if re.search(r"(^|\s)-\s*\d", quantity) or re.fullmatch(r"0+(?:\.0+)?(?:\s*\w+)?", quantity):
+                raise HTTPException(422, "Use positive quantities or an explicit instruction such as 'optional'.")
+    if submitted == old:
+        raise HTTPException(422, "Make a change before submitting.")
+    exists = db.scalar(select(RecipeChangeProposal).where(
+        RecipeChangeProposal.creator_id == user.id, RecipeChangeProposal.code == payload.code,
+        RecipeChangeProposal.base_digest == payload.base_digest, RecipeChangeProposal.status == "pending"))
+    if exists:
+        raise HTTPException(409, "You already have a pending suggestion for this recipe.")
+    record = RecipeChangeProposal(
+        code=payload.code, creator_id=user.id, creator_label=user.full_name,
+        base_digest=payload.base_digest, before=old, after=submitted, reason=payload.reason)
+    db.add(record); db.flush()
+    db.add(AuditLog(actor_user_id=user.id, action="propose", entity_type="recipe_change_proposal",
+                    entity_id=record.id, details={"code": record.code, "base_digest": record.base_digest}))
+    db.commit()
+    return proposal_result(record)
+
+
+@router.post("/recipe-library/changes/{proposal_id}/review")
+def review_change(proposal_id: str, payload: ReviewChange, db: Session = Depends(get_db),
+                  user: User = Depends(require_permission("users.*"))):
+    if user.role != "owner":
+        raise HTTPException(403, "Only the owner can approve or decline changes.")
+    edition = db.scalar(select(KitchenPlaybook).where(KitchenPlaybook.id == 1).with_for_update())
+    record = db.scalar(select(RecipeChangeProposal).where(RecipeChangeProposal.id == proposal_id).with_for_update())
+    if not record:
+        raise HTTPException(404, "Suggestion not found.")
+    if record.status != "pending":
+        raise HTTPException(409, "This suggestion was already reviewed.")
+    if payload.decision == "approve":
+        card = card_revision(edition, record.code)
+        if not card or payload_sha(card) != record.base_digest:
+            raise HTTPException(409, "The recipe has changed since submission. Decline this suggestion and request a new one.")
+        copied_cards = [{**row, **record.after} if row["code"] == record.code else row for row in edition.payload["cards"]]
+        new_edition = edition.edition[:38] + " / " + record.id[:8]
+        try:
+            updated = PlaybookEdition.model_validate({**edition.payload, "cards": copied_cards, "edition": new_edition}).model_dump(mode="json")
+        except ValidationError:
+            raise HTTPException(422, "The revision conflicts with existing recipe links or card limits.") from None
+        edition.payload = updated
+        edition.edition = new_edition
+    record.status = "approved" if payload.decision == "approve" else "rejected"
+    record.reviewer_id = user.id
+    record.reviewer_label = user.full_name
+    record.reviewed_at = datetime.now(timezone.utc)
+    record.review_reason = payload.reason
+    db.add(AuditLog(actor_user_id=user.id, action=record.status, entity_type="recipe_change_proposal",
+                    entity_id=record.id, details={"code": record.code, "base_digest": record.base_digest}))
+    db.commit()
+    return proposal_result(record)
+
 
 
 @router.get('/recipe-library/{key}')

@@ -12,9 +12,9 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, password_hash: str) -> bool:
     return pwd_context.verify(password, password_hash)
 
-def create_access_token(subject: str, role: str) -> str:
+def create_access_token(subject: str, role: str, session_version: int = 0) -> str:
     now = datetime.now(timezone.utc)
-    payload = {"sub": subject, "role": role, "iat": now, "exp": now + timedelta(minutes=settings.access_token_minutes)}
+    payload = {"sub": subject, "role": role, "session_version": session_version, "iat": now, "exp": now + timedelta(minutes=settings.access_token_minutes)}
     return jwt.encode(payload, settings.jwt_secret, algorithm=ALGORITHM)
 
 def decode_access_token(token: str) -> dict:

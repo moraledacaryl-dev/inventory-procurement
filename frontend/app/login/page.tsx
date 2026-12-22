@@ -6,7 +6,7 @@ import { API } from "../../lib/api";
 import { rememberOfflineActor } from "../../lib/offlineCounts";
 
 type LoginResponse = {
-  user: { id: string; email: string; full_name: string; role: string };
+  user: { id: string; email: string; full_name: string; role: string; password_change_required?: boolean; offline_valid_until?:number };
 };
 
 function safeNextPath(value: string | null) {
@@ -68,7 +68,12 @@ export default function Login() {
       }
       const params = new URLSearchParams(window.location.search);
       const next=safeNextPath(params.get("next"));
-      await rememberOfflineActor({ id: body.user.id, label: body.user.full_name }).catch(() => undefined);
+      if (saved.password_change_required) {
+        await rememberOfflineActor(null).catch(() => undefined);
+        window.location.replace("/change-password?next="+encodeURIComponent(next));
+        return;
+      }
+      await rememberOfflineActor({ id: body.user.id, label: body.user.full_name, validUntil: saved.offline_valid_until }).catch(() => undefined);
       // Counters start at the count worksheet, not the stock dashboard.
       // Start with fresh session state and navigation caches after signing in.
       window.location.replace(body.user?.role==="counter"&&next==="/dashboard"?"/counts":next);

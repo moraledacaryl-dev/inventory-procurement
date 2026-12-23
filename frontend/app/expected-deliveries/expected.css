@@ -1,0 +1,8 @@
+.owner-delivery-desk { max-width: 1100px; min-width: 0; }
+.owner-delivery-desk form, .owner-delivery-desk fieldset { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.owner-delivery-desk label { display: grid; gap: 6px; min-width: 0; font-weight: 600; }
+.owner-delivery-desk input:not([type='checkbox']), .owner-delivery-desk textarea, .owner-delivery-desk select { min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid #9fafaa; border-radius: 10px; font: inherit; }
+.owner-delivery-desk input[type='checkbox'] { width: 20px; height: 20px; }
+.owner-delivery-desk button { min-height: 44px; border: 1px solid #b0bcb5; border-radius: 10px; padding: 10px; font-weight: 650; cursor: pointer; }
+.owner-delivery-desk form > button[type='submit'] { background: #244b3d; color: white; border-color: #244b3d; }
+.owner-delivery-desk form > div { min-width: 0; }

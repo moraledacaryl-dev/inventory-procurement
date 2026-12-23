@@ -14,6 +14,8 @@ from app.services.controls import add_audit, enqueue_event, next_document_number
 
 class InventoryError(ValueError): pass
 
+EXPECTED_DELIVERY_SERVICE_ID = "6da81a05-943a-4bb6-8a24-a6ed0e5899eb"
+
 
 def count_requires_approval(*, role: str, max_variance: Decimal, approval_threshold: Decimal) -> bool:
     """A count-only operator cannot post an adjustment by choosing a permissive threshold.
@@ -174,10 +176,13 @@ def active_reserved_quantity(db: Session, item_id: str, location_id: str) -> Dec
     ) > now), Decimal("0"))
 
 
-def post_document(db: Session, *, kind: str, actor_id: str, entries: list[dict], reference: str | None = None, notes: str | None = None, idempotency_key: str | None = None, commit: bool = True, allow_empty: bool = False) -> StockDocument:
+def post_document(db: Session, *, kind: str, actor_id: str, entries: list[dict], reference: str | None = None, notes: str | None = None, idempotency_key: str | None = None, commit: bool = True, allow_empty: bool = False, expected_delivery_service: bool = False) -> StockDocument:
     if not entries and not allow_empty: raise InventoryError("At least one stock line is required")
     actor = db.get(User, actor_id)
-    if actor:
+    if expected_delivery_service:
+        if kind != "expected_delivery_receipt" or actor_id != EXPECTED_DELIVERY_SERVICE_ID or not actor or actor.is_active or actor.role != "internal_delivery_service":
+            raise InventoryError("Invalid expected-delivery posting principal")
+    elif actor:
         require_scoped_locations(db, actor, {
             str(location_id)
             for entry in entries

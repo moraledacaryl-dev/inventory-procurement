@@ -1,12 +1,14 @@
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from fastapi import APIRouter, Depends, HTTPException, Query
+from uuid import UUID
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from app.api.deps import require_permission
 from app.db.session import get_db
 from app.models.user import User
+from app.models.audit_log import AuditLog
 from app.models.inventory import Item, Location, StockBalance, StockMovement, StockDocument, UnitOfMeasure
 from app.models.procurement import Supplier
 from app.models.inventory_operations import ItemBarcode, UnitConversion, ItemLocationSetting, InventoryLot, LotBalance, StockReservation, TransferOrder, TransferOrderLine, CycleCountSchedule
@@ -116,6 +118,32 @@ def lot_balances(item_id:str|None=None,location_id:str|None=None,db:Session=Depe
     if location_id: require_scoped_locations(db,user,{location_id})
     if location_id: stmt=stmt.where(LotBalance.location_id==location_id)
     return [LotBalanceOut(lot_id=lot.id,item_id=lot.item_id,lot_number=lot.lot_number,location_id=balance.location_id,quantity=Decimal(balance.quantity),expiry_date=lot.expiry_date,status=lot.status) for balance,lot in db.execute(stmt).all()]
+@router.get('/lot-transactions/{request_key}/recovery', response_model=dict)
+def lot_transaction_recovery(request_key: UUID, response: Response, db: Session = Depends(get_db), user: User = Depends(require_permission('inventory.*'))):
+    """Verify one exact prior lot request, never list or expose other actors' documents."""
+    response.headers['Cache-Control'] = 'private, no-store'
+    doc = db.scalar(select(StockDocument).options(selectinload(StockDocument.movements)).where(
+        StockDocument.idempotency_key == str(request_key),
+        StockDocument.posted_by_user_id == user.id,
+        StockDocument.document_type.in_(['receipt', 'issue']),
+        StockDocument.status == 'posted',
+    ))
+    if not doc or not doc.movements:
+        return {'status': 'unconfirmed'}
+    allowed = visible_location_ids(db, user)
+    if allowed is not None and not {line.location_id for line in doc.movements}.issubset(allowed):
+        return {'status': 'unconfirmed'}
+    linked_audit = db.scalar(select(AuditLog.id).where(
+        AuditLog.actor_user_id == user.id,
+        AuditLog.entity_type == 'inventory_lot',
+        AuditLog.action == f'inventory.{doc.document_type}',
+        AuditLog.details['document_id'].as_string() == doc.id,
+    ).limit(1))
+    if not linked_audit:
+        return {'status': 'unconfirmed'}
+    return {'status': 'posted', 'document_id': doc.id, 'document_number': doc.document_number}
+
+
 @router.post('/lot-transactions',response_model=dict,status_code=201)
 def lot_transaction(p:LotTransactionCreate,db:Session=Depends(get_db),user:User=Depends(require_permission('inventory.*'))):
     lot=db.get(InventoryLot,p.lot_id)

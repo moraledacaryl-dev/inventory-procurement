@@ -49,3 +49,8 @@ api_router.include_router(modules.router)
 
 from app.api.routes import tutorials
 api_router.include_router(tutorials.router)
+from app.api.routes import expected_delivery
+api_router.include_router(expected_delivery.router)
+
+from app.api.routes import room_usage
+api_router.include_router(room_usage.router)

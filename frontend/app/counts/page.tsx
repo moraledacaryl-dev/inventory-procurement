@@ -5,7 +5,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { IngredientCountChecklist } from "../../components/IngredientCountChecklist";
 import { AppShell } from "../../components/AppShell";
-import { Can } from "../../components/SessionContext";
+import { Can, useSession } from "../../components/SessionContext";
 import { DataTable } from "../../components/DataTable";
 import { ServerPager } from "../../components/ServerPager";
 import { FeedbackBanner } from "../../components/FeedbackBanner";
@@ -34,8 +34,11 @@ function CountProgress({count}:{count:Count}){
   </div>;
 }
 
-export default function CountsPage(){
+export default function CountsPage(){return <AppShell title="Counts" description="Record what’s physically on the shelf. Review and stock posting stay separate."><CountsContent/></AppShell>}
+
+function CountsContent(){
   const router=useRouter();
+  const {can}=useSession();
   const newCount=useWorkflowDisclosure("new-count");
   const[locations,setLocations]=useState<Location[]>([]);
   const[counts,setCounts]=useState<Count[]>([]);
@@ -72,7 +75,7 @@ export default function CountsPage(){
   },[page,search,view]);
   useEffect(()=>{void load()},[load]);
 
-  async function create(event:FormEvent<HTMLFormElement>){event.preventDefault();const form=event.currentTarget;const data=new FormData(form);setSaving(true);setFeedback(null);try{const count=await api<Count>("/counts",{method:"POST",body:JSON.stringify({location_id:data.get("location_id"),notes:data.get("notes")||null,blind_count:data.get("blind_count")==="on",approval_threshold:Number(data.get("approval_threshold")||0)})});form.reset();router.push(`/counts/${count.id}`)}catch(exception){setFeedback({tone:"error",title:"Count could not be created",message:(exception as Error).message})}finally{setSaving(false)}}
+  async function create(event:FormEvent<HTMLFormElement>){event.preventDefault();const form=event.currentTarget;const data=new FormData(form);setSaving(true);setFeedback(null);try{const count=await api<Count>("/counts",{method:"POST",body:JSON.stringify({location_id:data.get("location_id"),notes:data.get("notes")||null,blind_count:!can("inventory.read") || data.get("blind_count")==="on",approval_threshold:can("counts.approve") ? Number(data.get("approval_threshold")||0) : 0})});form.reset();router.push(`/counts/${count.id}`)}catch(exception){setFeedback({tone:"error",title:"Count could not be created",message:(exception as Error).message})}finally{setSaving(false)}}
 
 
   function changeView(next:CountView){
@@ -80,8 +83,7 @@ export default function CountsPage(){
     latestRequest.current++;setLoading(true);setCounts([]);setPagination(null);setPage(1);setView(next);setError("");
   }
   const active=view==="active";
-  return <AppShell title="Counts" description="Record what’s physically on the shelf. Review and stock posting stay separate.">
-    <div className={styles.workspace}>
+  return <div className={styles.workspace}>
     {!loading&&locations.length===0?<FeedbackBanner tone="warning" title="A storage location is needed first" message="Ask the owner to add the actual storage area in Locations and assign your count access. Do not use a guessed location. Recipe approval is not needed to start."/>:null}
 
 
@@ -91,7 +93,7 @@ export default function CountsPage(){
         <div><p className={styles.kicker}>Hidden Oasis · Inventory</p><h2 id="count-board-title">Stocktake desk</h2></div>
         <div className={styles.boardLinks}><Can permission="prep.record"><Link className={styles.offlineLink} href="/recipes">Recipe playbook</Link></Can><Can permission="recipes.read"><Link className={styles.offlineLink} href="/tutorials">Kitchen tutorials</Link></Can><Link className={styles.offlineLink} href="/counts/offline">Prepare offline counting</Link></div>
       </div>
-    <Can permission="counts.create"><details id="new-count" ref={newCount} className={styles.start}><summary><h2>Start a new count</h2><span aria-hidden="true">+</span></summary><div className={styles.startForm}><form onSubmit={create}><FormSection title="Where will you count?"><FormField label="Location" name="count-location" required><select name="location_id" required defaultValue=""><option value="">Select location</option>{locations.map(row=><option key={row.id} value={row.id}>{row.code} — {row.name}</option>)}</select></FormField><FormField label="Review limit (for managers)" name="count-threshold" required hint="Set how much difference an authorized approver may accept automatically. Leave 0 unless your supervisor tells you otherwise. Staff counts with differences can still require approval."><input name="approval_threshold" type="number" min="0" step="0.0001" defaultValue="0"/></FormField><FormField label="Notes" name="count-notes" optional><textarea name="notes"/></FormField><label className="check-control"><input type="checkbox" name="blind_count" defaultChecked/><span><strong>Count without seeing expected stock</strong><small>Recommended: the number already saved in the system stays hidden until review.</small></span></label></FormSection><div className="form-actions"><button className="primary" disabled={saving}>{saving?"Starting…":"Start counting items"}</button></div></form>{feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}</div></details></Can>
+    <Can permission="counts.create"><details id="new-count" ref={newCount} className={styles.start}><summary><h2>Start a new count</h2><span aria-hidden="true">+</span></summary><div className={styles.startForm}><form onSubmit={create}><FormSection title="Where will you count?"><FormField label="Location" name="count-location" required><select name="location_id" required defaultValue=""><option value="">Select location</option>{locations.map(row=><option key={row.id} value={row.id}>{row.code} — {row.name}</option>)}</select></FormField><FormField label="Notes" name="count-notes" optional><textarea name="notes"/></FormField>{can("counts.approve")?<details className={styles.advanced}><summary>Supervisor count settings</summary><FormField label="Review limit (for managers)" name="count-threshold" required hint="Set how much difference an authorized approver may accept automatically. Leave 0 unless your supervisor tells you otherwise. Staff counts with differences can still require approval."><input name="approval_threshold" type="number" min="0" step="0.0001" defaultValue="0"/></FormField><label className="check-control"><input type="checkbox" name="blind_count" defaultChecked/><span><strong>Count without seeing expected stock</strong><small>Recommended: the number already saved in the system stays hidden until review.</small></span></label></details>:<p className={styles.help}>Count what is actually there. Expected stock stays hidden; differences go to your supervisor for review.</p>}</FormSection><div className="form-actions"><button className="primary" disabled={saving}>{saving?"Starting…":"Start counting items"}</button></div></form>{feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}</div></details></Can>
       <div className={styles.views} role="group" aria-label="Count views">
         <button type="button" aria-pressed={active} onClick={()=>changeView("active")}>Active counts</button>
         <button type="button" aria-pressed={!active} onClick={()=>changeView("history")}>History</button>
@@ -127,6 +129,5 @@ export default function CountsPage(){
       <details className="count-reference" ref={attachReference} onToggle={event=>{if(event.currentTarget.open)setReferenceOpened(true)}}><summary>Browse ingredient and prepared-stock names</summary>{referenceOpened?<IngredientCountChecklist/>:null}</details>
       <Can permission="locations.*"><details className={styles.advanced}><summary>Count setup</summary><p><Link href="/locations">Set up actual storage locations</Link> · <Link href="/users">Set up count staff</Link></p></details></Can>
     </div>
-    </div>
-  </AppShell>;
+    </div>;
 }

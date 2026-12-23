@@ -217,7 +217,10 @@ def post_document(db: Session, *, kind: str, actor_id: str, entries: list[dict],
         _get_location(db, location_id)
         locked_balances[(item_id, location_id)] = _balance(db, item_id, location_id)
 
-    doc = StockDocument(document_number=next_document_number(db,kind), document_type=kind, posted_by_user_id=actor_id, reference=reference, notes=notes, idempotency_key=idempotency_key, request_fingerprint=fingerprint)
+    # PostgreSQL document_sequences.prefix is VARCHAR(20). Keep stable, unique
+    # abbreviated series for new stock document kinds; ledger kind itself stays exact.
+    sequence_prefix={"expected_delivery_receipt":"EXP-DEL-RCPT","staff_purchase_receipt":"STAFF-PUR-RCPT"}.get(kind,kind)
+    doc = StockDocument(document_number=next_document_number(db,sequence_prefix), document_type=kind, posted_by_user_id=actor_id, reference=reference, notes=notes, idempotency_key=idempotency_key, request_fingerprint=fingerprint)
     db.add(doc); db.flush()
     event_lines=[]
     for idx, entry in enumerate(entries, 1):

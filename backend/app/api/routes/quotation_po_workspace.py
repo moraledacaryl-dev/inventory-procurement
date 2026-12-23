@@ -15,10 +15,13 @@ from app.models.user import User
 from app.services.controls import add_audit, add_notification, enqueue_event, next_document_number
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids, require_requisition_location
 
+from app.services.supplier_source_reference import claim_reference
+
 router = APIRouter(tags=["quotation-po-workspace"])
 
 
 class QuoteAwardCreate(BaseModel):
+    external_order_reference: str | None = Field(default=None,max_length=120)
     quotation_id: str
     delivery_location_id: str
     expected_delivery_date: date | None = None
@@ -222,6 +225,7 @@ def quotation_workspace(
         po_rows.append({
             "id": po.id,
             "purchase_order_number": po.purchase_order_number,
+            "external_order_reference": po.external_order_reference,
             "supplier_id": po.supplier_id,
             "supplier_code": supplier.code if supplier else po.supplier_id,
             "supplier_name": supplier.name if supplier else "Unknown supplier",
@@ -286,6 +290,7 @@ def award_quotation(requisition_id: str, payload: QuoteAwardCreate, db: Session 
         fail(409, "Quotation supplier is inactive")
     row = PurchaseOrder(
         purchase_order_number=next_document_number(db, "PO"),
+        external_order_reference=payload.external_order_reference.strip() if payload.external_order_reference else None,
         supplier_id=quotation.supplier_id,
         requisition_id=requisition.id,
         quotation_id=quotation.id,
@@ -299,6 +304,7 @@ def award_quotation(requisition_id: str, payload: QuoteAwardCreate, db: Session 
     try:
         db.add(row)
         db.flush()
+        if row.external_order_reference:claim_reference(db,supplier_id=row.supplier_id,kind='order',reference=row.external_order_reference,source_kind='purchase_order',source_id=row.id,allow_same=True)
         quotation.status = "awarded"
         for competitor in db.scalars(select(SupplierQuotation).where(SupplierQuotation.requisition_id == requisition_id, SupplierQuotation.id != quotation.id)).all():
             if competitor.status == "submitted":
@@ -325,6 +331,7 @@ def purchase_order_detail(po_id: str, db: Session = Depends(get_db), user: User 
         "purchase_order": {
             "id": po.id,
             "purchase_order_number": po.purchase_order_number,
+            "external_order_reference": po.external_order_reference,
             "supplier_id": po.supplier_id,
             "supplier_code": supplier.code if supplier else po.supplier_id,
             "supplier_name": supplier.name if supplier else "Unknown supplier",
@@ -410,3 +417,20 @@ def cancel_purchase_order(po_id: str, db: Session = Depends(get_db), user: User 
     enqueue_event(db, destination_system="accounting", event_type="procurement.purchase_order.cancelled", aggregate_type="purchase_order", aggregate_id=po.id, idempotency_key=f"po-cancelled:{po.id}", payload={"purchase_order_id": po.id, "purchase_order_number": po.purchase_order_number})
     db.commit()
     return purchase_order_detail(po.id, db, user)
+
+class ExternalOrderReference(BaseModel):
+    model_config={'extra':'forbid'}
+    reference:str=Field(min_length=1,max_length=120)
+
+@router.post('/purchase-orders/{po_id}/external-order-reference')
+def attach_external_order_reference(po_id:str,payload:ExternalOrderReference,db:Session=Depends(get_db),user:User=Depends(require_permission('procurement.*'))):
+    po=load_po(db,po_id,lock=True)
+    if not po:fail(404,'Purchase order not found')
+    require_scoped_locations(db,user,{po.delivery_location_id})
+    # Owner authorizes the binding on an already-existing order, including historical received PO.
+    if user.role!='owner':fail(403,'Owner access required to bind an existing purchase order reference')
+    if po.external_order_reference and po.external_order_reference!=payload.reference.strip():fail(409,'External order reference is immutable; contact owner for documented correction')
+    claim_reference(db,supplier_id=po.supplier_id,kind='order',reference=payload.reference,source_kind='purchase_order',source_id=po.id,allow_same=True)
+    if not po.external_order_reference:
+        po.external_order_reference=payload.reference.strip();add_audit(db,actor_user_id=user.id,action='purchase_order.external_reference_bound',entity_type='purchase_order',entity_id=po.id)
+    db.commit();return purchase_order_detail(po.id,db,user)

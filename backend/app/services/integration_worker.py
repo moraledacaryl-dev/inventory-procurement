@@ -117,6 +117,14 @@ def accounting_envelope(event:IntegrationEvent,payload_override:dict|None=None)-
             raise ValueError('Accounting goods receipt quantities and costs must not be negative')
         amount = sum((quantity * cost for quantity, cost in amounts), Decimal('0'))
         effect='payable';links={'supplier_id':payload.get('supplier_id'),'supplier_name':str(payload.get('supplier_name') or payload.get('supplier_id') or 'Supplier'),'purchase_order_id':payload.get('purchase_order_id'),'invoice_number':payload.get('goods_receipt_number'),'category':'Inventory purchases'}
+    elif event.event_type in {'procurement.expected_delivery.prepaid_received','procurement.expected_delivery.cod_received'}:
+        if event.event_type.endswith('prepaid_received') and (payload.get('payment_mode')!='prepaid' or not payload.get('payment_reference') or not payload.get('payment_evidence')):
+            raise ValueError('Expected prepaid receipt requires original-payment evidence')
+        total=sum((_money(line['accepted_quantity'])*_money(line['unit_cost']) for line in payload['lines']),Decimal('0'))
+        if total<0:raise ValueError('Invalid prepaid accepted value')
+        # Reference-only review preserves evidence but must not create a liability,
+        # payment, or second expense. Accounting reconciliation remains pending.
+        links={'target_type':'expected_delivery_receipt','target_id':str(event.aggregate_id),'payment_review_status':payload['reconciliation_status'],'accepted_value':str(total),'payment_reference':payload.get('payment_reference')}
     elif event.event_type=='procurement.purchase_order.approved':links={'target_type':'purchase_order','target_id':str(payload.get('purchase_order_id') or event.aggregate_id),'purchase_order_id':payload.get('purchase_order_id'),'supplier_id':payload.get('supplier_id'),'commitment_total':payload.get('total')}
     elif event.event_type=='procurement.purchase_return.posted':
         amount=_money(payload.get('total'))

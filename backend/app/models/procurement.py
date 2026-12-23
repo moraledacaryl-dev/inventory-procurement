@@ -88,6 +88,7 @@ class PurchaseOrder(Base):
     __tablename__ = "purchase_orders"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     purchase_order_number: Mapped[str] = mapped_column(String(60), unique=True, index=True)
+    external_order_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
     supplier_id: Mapped[str] = mapped_column(String(36), ForeignKey("suppliers.id"), index=True)
     requisition_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("purchase_requisitions.id"), nullable=True)
     quotation_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("supplier_quotations.id"), nullable=True)

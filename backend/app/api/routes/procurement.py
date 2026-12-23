@@ -13,6 +13,7 @@ from app.models.inventory import Item, Location, StockBalance, StockDocument
 from app.models.procurement import Supplier, SupplierItem, PurchaseRequisition, PurchaseRequisitionLine, SupplierQuotation, SupplierQuotationLine, PurchaseOrder, PurchaseOrderLine, GoodsReceipt, GoodsReceiptLine, PurchaseReturn
 from app.schemas.procurement import *
 from app.services.controls import add_audit, add_notification, enqueue_event, next_document_number
+from app.services.supplier_source_reference import claim_reference
 from app.services.inventory import InventoryError, post_document
 from app.services.operational_authorization import require_purchase_approval, require_scoped_locations, visible_location_ids, require_requisition_location, require_global_operational_access
 
@@ -250,8 +251,10 @@ def create_po(p:POCreate,db:Session=Depends(get_db),user:User=Depends(require_pe
         if quote_req.location_id and quote_req.location_id!=p.delivery_location_id: fail(409,'Quotation location differs from delivery location')
         quote_lines={x.item_id:(Decimal(x.quantity),Decimal(x.unit_price)) for x in quote.lines}
         if any(x.item_id not in quote_lines or Decimal(x.ordered_quantity)>quote_lines[x.item_id][0] or Decimal(x.unit_price)>quote_lines[x.item_id][1] for x in p.lines): fail(422,'Purchase order exceeds selected quotation')
-    row=PurchaseOrder(purchase_order_number=next_document_number(db,'PO'),supplier_id=p.supplier_id,requisition_id=p.requisition_id,quotation_id=p.quotation_id,delivery_location_id=p.delivery_location_id,expected_delivery_date=p.expected_delivery_date,notes=p.notes,created_by_user_id=user.id,status='draft')
-    row.lines=[PurchaseOrderLine(**x.model_dump()) for x in p.lines]; db.add(row); db.flush(); add_audit(db,actor_user_id=user.id,action='purchase_order.created',entity_type='purchase_order',entity_id=row.id,details={'supplier_id':p.supplier_id,'line_count':len(row.lines)}); db.commit(); return load_po(db,row.id)
+    row=PurchaseOrder(purchase_order_number=next_document_number(db,'PO'),external_order_reference=p.external_order_reference.strip() if p.external_order_reference else None,supplier_id=p.supplier_id,requisition_id=p.requisition_id,quotation_id=p.quotation_id,delivery_location_id=p.delivery_location_id,expected_delivery_date=p.expected_delivery_date,notes=p.notes,created_by_user_id=user.id,status='draft')
+    row.lines=[PurchaseOrderLine(**x.model_dump()) for x in p.lines]; db.add(row); db.flush()
+    if row.external_order_reference:claim_reference(db,supplier_id=row.supplier_id,kind='order',reference=row.external_order_reference,source_kind='purchase_order',source_id=row.id,allow_same=True)
+    add_audit(db,actor_user_id=user.id,action='purchase_order.created',entity_type='purchase_order',entity_id=row.id,details={'supplier_id':p.supplier_id,'line_count':len(row.lines)}); db.commit(); return load_po(db,row.id)
 @router.post('/purchase-orders/{po_id}/approve',response_model=POOut)
 def approve_po(po_id:str,db:Session=Depends(get_db),user:User=Depends(require_permission('procurement.*'))):
     po=load_po(db,po_id)
@@ -277,6 +280,7 @@ def receive_po(po_id:str,p:GoodsReceiptCreate,db:Session=Depends(get_db),user:Us
     if not po: fail(404,'Purchase order not found')
     if po.status not in {'approved','partially_received'}: fail(409,'Purchase order is not receivable')
     ensure_new_delivery_reference(db,po.id,p.delivery_reference)
+    if p.delivery_reference:claim_reference(db,supplier_id=po.supplier_id,kind='parcel',reference=p.delivery_reference,source_kind='purchase_order',source_id=po.id)
     ids=[x.purchase_order_line_id for x in p.lines]
     if len(ids)!=len(set(ids)): fail(422,'Duplicate purchase order receipt lines are not allowed')
     po_lines={x.id:x for x in po.lines}; entries=[]

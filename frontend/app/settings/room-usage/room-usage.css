@@ -1,0 +1,11 @@
+.room-usage-settings { max-width: 780px; }
+.room-usage-settings form { display: grid; gap: 14px; }
+.room-usage-field { display: grid; gap: 8px; font-weight: 600; }
+.room-usage-field select { width: 100%; min-height: 48px; font-size: 16px; }
+.room-usage-settings fieldset { display: grid; gap: 8px; border: 1px solid #aabbac; border-radius: 12px; padding: 14px; min-width: 0; }
+.room-usage-settings fieldset legend { padding: 0 5px; font-weight: 600; }
+.room-usage-check { display: flex; gap: 12px; align-items: flex-start; padding: 10px 8px; min-height: 48px; cursor: pointer; border-radius: 8px; width: 100%; }
+.room-usage-check:hover { background: #f4f7f3; }
+.room-usage-check input[type="checkbox"] { width: 24px; height: 24px; flex: 0 0 24px; margin: 0; cursor: pointer; }
+.room-usage-check span { min-width: 0; line-height: 1.5; }
+.room-usage-settings button[type="submit"] { justify-self: start; min-height: 48px; }

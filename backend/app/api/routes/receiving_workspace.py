@@ -19,6 +19,8 @@ from app.services.controls import add_audit, add_notification, enqueue_event, ne
 from app.services.inventory import InventoryError, post_document
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids
 
+from app.services.supplier_source_reference import claim_reference
+
 router = APIRouter(tags=["receiving-workspace"])
 
 
@@ -441,6 +443,7 @@ def post_controlled_receipt(po_id: str, payload: ControlledReceiptCreate, db: Se
     if po.status not in {"approved", "partially_received"}:
         fail(409, "Purchase order is not receivable")
     ensure_new_delivery_reference(db, po.id, payload.delivery_reference)
+    claim_reference(db,supplier_id=po.supplier_id,kind='parcel',reference=payload.delivery_reference,source_kind='purchase_order',source_id=po.id)
     po_lines = {line.id: line for line in po.lines}
     entries = []
     lot_updates = []

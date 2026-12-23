@@ -162,6 +162,7 @@ export default function ReceivingPage(){
  }
 
  return <AppShell title="Receiving" description="Deliveries, discrepancies, and supplier returns.">
+ <Can permission="*"><Link href="/expected-deliveries">Owner expected deliveries</Link></Can>
   {feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}
   <section className="receiving-metrics"><div><span>Receivable POs</span><strong>{data?.summary.receivable_orders||0}</strong></div><div><span>Partial POs</span><strong>{data?.summary.partial_orders||0}</strong></div><div><span>Goods receipts</span><strong>{data?.summary.receipts||0}</strong></div><div><span>Discrepant receipts</span><strong>{data?.summary.discrepant_receipts||0}</strong></div><div><span>Accepted value</span><strong>{formatMoney(data?.summary.accepted_value||0)}</strong></div><div><span>Rejected value</span><strong>{formatMoney(data?.summary.rejected_value||0)}</strong></div><div><span>Supplier returns</span><strong>{data?.summary.returns||0}</strong></div></section>
 

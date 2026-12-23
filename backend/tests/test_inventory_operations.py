@@ -70,3 +70,36 @@ def test_blind_count_requires_independent_approval_for_large_variance(client):
     self_approval=client.post(f"/api/v1/counts/{count['id']}/approve",headers=h); assert self_approval.status_code==409
     approved=client.post(f"/api/v1/counts/{count['id']}/approve",headers=approver(client)).json(); assert approved['status']=='posted'
     balance=client.get(f"/api/v1/stock/balances?item_id={item['id']}&location_id={main['id']}",headers=h).json()[0]; assert Decimal(balance['quantity'])==Decimal('5')
+
+def test_lot_recovery_confirms_exact_actor_only_without_exposing_stock_or_cost(client):
+    from uuid import uuid4
+    h=auth(client); item,_,_,main,_,_=setup(client,h)
+    lot=client.post('/api/v1/lots',headers=h,json={'item_id':item['id'],'lot_number':'RECOVER-001'}).json()
+    key=str(uuid4()); endpoint=f'/api/v1/lot-transactions/{key}/recovery'
+    before=client.get(endpoint,headers=h)
+    assert before.status_code==200 and before.json()=={'status':'unconfirmed'}
+    payload={'lot_id':lot['id'],'location_id':main['id'],'quantity':'3','unit_cost':'80','transaction_type':'receipt','idempotency_key':key}
+    posted=client.post('/api/v1/lot-transactions',headers=h,json=payload)
+    assert posted.status_code==201
+    expected={'status':'posted','document_id':posted.json()['document_id'],'document_number':posted.json()['document_number']}
+    recovered=client.get(endpoint,headers=h)
+    assert recovered.status_code==200 and recovered.json()==expected
+    assert 'no-store' in recovered.headers['cache-control']
+    replay=client.post('/api/v1/lot-transactions',headers=h,json=payload)
+    assert replay.status_code==201 and replay.json()['document_id']==expected['document_id']
+    from app.models.inventory_operations import InventoryLot
+    with SessionLocal() as db:
+        db.get(InventoryLot,lot['id']).status='expired';db.commit()
+    assert client.post('/api/v1/lot-transactions',headers=h,json=payload).status_code==409
+    assert client.get(endpoint,headers=h).json()==expected
+    assert client.get(endpoint,headers=approver(client)).json()=={'status':'unconfirmed'}
+    with SessionLocal() as db:
+        db.add(User(email='recovery-counter@example.com',full_name='Counter',password_hash=hash_password('password123'),role='counter'));db.commit()
+    assert client.get(endpoint,headers=auth(client,'recovery-counter@example.com')).status_code==403
+    balances=client.get('/api/v1/lot-balances',headers=h).json()
+    assert len(balances)==1 and Decimal(balances[0]['quantity'])==Decimal('3')
+    # Normal stock documents are not lot operations even if the same actor knows the UUID.
+    other_key=str(uuid4())
+    plain=client.post('/api/v1/items',headers=h,json={'sku':'PLAIN-RECOVERY','name':'Plain sample','category_id':item['category_id'],'base_unit_id':item['base_unit_id'],'standard_cost':'80'}).json()
+    assert client.post('/api/v1/stock/receipts',headers=h,json={'location_id':main['id'],'idempotency_key':other_key,'lines':[{'item_id':plain['id'],'quantity':'1','unit_cost':'80'}]}).status_code==201
+    assert client.get(f'/api/v1/lot-transactions/{other_key}/recovery',headers=h).json()=={'status':'unconfirmed'}

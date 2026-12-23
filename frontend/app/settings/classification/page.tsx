@@ -1,5 +1,6 @@
 "use client";
 
+import {RoomUsageSettingsLink} from "../room-usage/RoomUsageSettingsLink";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { AppShell } from "../../../components/AppShell";
 import { DataTable } from "../../../components/DataTable";
@@ -143,6 +144,7 @@ export default function Page() {
   ]), [currentRows, dimensions]);
 
   return <AppShell title="Operating Structure" description="Workspaces, categories, and item types.">
+    <RoomUsageSettingsLink/>
     {feedback ? <FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message} /> : null}
     <section className="classification-summary">
       <div className="metric-card"><span>Active workspaces</span><strong>{bootstrap?.summary.active_workspaces ?? "—"}</strong><small>Used by the global workspace selector</small></div>

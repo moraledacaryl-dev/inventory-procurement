@@ -39,11 +39,11 @@ class QuoteOut(ORMModel):
 class POLineIn(BaseModel):
     item_id:str; ordered_quantity:Decimal=Field(gt=0); unit_price:Decimal=Field(gt=0)
 class POCreate(BaseModel):
-    supplier_id:str; delivery_location_id:str; requisition_id:str|None=None; quotation_id:str|None=None; expected_delivery_date:date|None=None; notes:str|None=None; lines:list[POLineIn]=Field(min_length=1)
+    external_order_reference:str|None=Field(default=None,max_length=120); supplier_id:str; delivery_location_id:str; requisition_id:str|None=None; quotation_id:str|None=None; expected_delivery_date:date|None=None; notes:str|None=None; lines:list[POLineIn]=Field(min_length=1)
 class POLineOut(ORMModel):
     id:str; item_id:str; ordered_quantity:Decimal; received_quantity:Decimal; returned_quantity:Decimal; unit_price:Decimal
 class POOut(ORMModel):
-    id:str; purchase_order_number:str; supplier_id:str; requisition_id:str|None; quotation_id:str|None; delivery_location_id:str; expected_delivery_date:date|None; status:str; notes:str|None; created_by_user_id:str; approved_by_user_id:str|None; approved_at:datetime|None; created_at:datetime; lines:list[POLineOut]
+    external_order_reference:str|None=None; id:str; purchase_order_number:str; supplier_id:str; requisition_id:str|None; quotation_id:str|None; delivery_location_id:str; expected_delivery_date:date|None; status:str; notes:str|None; created_by_user_id:str; approved_by_user_id:str|None; approved_at:datetime|None; created_at:datetime; lines:list[POLineOut]
 class ReceiptLineIn(BaseModel):
     purchase_order_line_id:str; received_quantity:Decimal=Field(gt=0); accepted_quantity:Decimal=Field(ge=0); rejected_quantity:Decimal=Field(default=ZERO,ge=0)
     @model_validator(mode='after')

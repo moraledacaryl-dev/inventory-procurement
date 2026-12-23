@@ -54,3 +54,6 @@ api_router.include_router(expected_delivery.router)
 
 from app.api.routes import room_usage
 api_router.include_router(room_usage.router)
+
+from app.api.routes import purchase_review_controls
+api_router.include_router(purchase_review_controls.router)

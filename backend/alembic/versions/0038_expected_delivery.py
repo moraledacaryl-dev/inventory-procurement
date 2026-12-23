@@ -17,4 +17,7 @@ def upgrade():
     op.create_table('expected_delivery_cod_payments',sa.Column('id',sa.String(36),primary_key=True),sa.Column('delivery_id',sa.String(36),sa.ForeignKey('expected_deliveries.id'),nullable=False,unique=True),sa.Column('receiver_id',sa.Integer,nullable=False),sa.Column('grant_revision',sa.Integer,nullable=False),sa.Column('authorization_revision',sa.Integer,nullable=False),sa.Column('idempotency_key',sa.String(100),nullable=False,unique=True),sa.Column('fingerprint',sa.String(64),nullable=False),sa.Column('actual_amount',sa.Numeric(18,4),nullable=False),sa.Column('payment_reference',sa.String(180),nullable=True),sa.Column('payment_evidence',sa.Text,nullable=False),sa.Column('discrepancy',sa.String(240),nullable=True),sa.Column('recorded_at',sa.DateTime(timezone=True),nullable=False))
 
 def downgrade():
+    if op.get_context().as_sql:raise RuntimeError('Offline downgrade cannot verify expected-delivery evidence')
+    conn=op.get_bind()
+    if any(conn.execute(sa.text('SELECT COUNT(*) FROM '+name)).scalar_one()>0 for name in ('expected_deliveries','expected_delivery_lines','expected_delivery_receipts','expected_delivery_receipt_lines','expected_delivery_cod_payments')):raise RuntimeError('Cannot downgrade: expected delivery or payment evidence exists. Preserve records.')
     for t in ('expected_delivery_cod_payments','expected_delivery_receipt_lines','expected_delivery_receipts','expected_delivery_lines','expected_deliveries'):op.drop_table(t)

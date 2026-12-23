@@ -6,3 +6,20 @@
 .owner-delivery-desk button { min-height: 44px; border: 1px solid #b0bcb5; border-radius: 10px; padding: 10px; font-weight: 650; cursor: pointer; }
 .owner-delivery-desk form > button[type='submit'] { background: #244b3d; color: white; border-color: #244b3d; }
 .owner-delivery-desk form > div { min-width: 0; }
+.owner-delivery-desk .delivery-toolbar { display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px; }
+.owner-delivery-desk .delivery-toolbar p { flex:1 1 220px; margin:0; }
+.owner-delivery-desk button.delivery-primary {background:#244b3d;color:white;border-color:#244b3d;}
+.owner-delivery-desk .delivery-create-form {display:grid;gap:16px;max-width:850px;padding:20px;border:1px solid #8885;border-radius:16px;}
+.owner-delivery-desk .delivery-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;align-items:end;min-width:0;}
+.owner-delivery-desk .payment-inline {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.owner-delivery-desk label.delivery-toggle {display:flex;align-items:center;gap:8px;line-height:1.3;min-height:44px;font-weight:500;}
+.owner-delivery-desk .delivery-toggle input {flex-shrink:0;}
+.owner-delivery-desk .delivery-payment {display:grid;gap:8px;padding:12px;border:1px solid #8885;border-radius:12px;}
+.owner-delivery-desk .delivery-summary-row {padding:10px 14px;margin-top:10px;border:1px solid #8885;border-radius:12px;min-width:0;}
+.owner-delivery-desk button.delivery-row-toggle {display:flex;width:100%;gap:12px;align-items:center;text-align:left;border:0;background:transparent;color:inherit;padding:8px 0;}
+.owner-delivery-desk .delivery-row-toggle > span:first-child {flex:1;min-width:0;overflow-wrap:anywhere;}
+.owner-delivery-desk .delivery-row-toggle small {display:block;opacity:.8;font-weight:400;overflow-wrap:anywhere;}
+.owner-delivery-desk .delivery-row-state {text-align:right;min-width:0;}
+.owner-delivery-desk .delivery-row-items {margin:0;overflow-wrap:anywhere;}
+.owner-delivery-desk .delivery-row-detail {display:grid;gap:12px;margin-top:10px;padding-top:10px;border-top:1px solid #8885;}
+@media(max-width:390px){.owner-delivery-desk .delivery-create-form{padding:12px}.owner-delivery-desk .delivery-toolbar .delivery-primary{flex:1 0 100%}}

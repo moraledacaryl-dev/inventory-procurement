@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/visual-certification.yml'
+      # Native release changes can affect served visual/static assets.
+      - 'deploy/**'
       - 'frontend/app/**'
       - 'frontend/components/**'
       - 'frontend/e2e/**'
@@ -17,6 +19,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/visual-certification.yml'
+      # Native release changes can affect served visual/static assets.
+      - 'deploy/**'
       - 'frontend/app/**'
       - 'frontend/components/**'
       - 'frontend/e2e/**'

@@ -3,14 +3,29 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 import threading
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, event
+from fastapi.testclient import TestClient
+from app.main import app
 from app.db.session import SessionLocal,engine
 from app.models import Category,Item,Location,UnitOfMeasure,StockBalance,StockDocument,User
 from app.models.inventory_operations import InventoryLot,LotBalance
 from app.models.room_usage import RoomUsageConfiguration
 
+@pytest.fixture
+def bounded_pg_transactions():
+    # Test-only timeouts apply to each transaction on every worker's independent
+    # session. A regression must fail rather than wait indefinitely on a lock.
+    def after_begin(session, transaction, connection):
+        connection.exec_driver_sql("SET LOCAL lock_timeout = '8s'")
+        connection.exec_driver_sql("SET LOCAL statement_timeout = '12s'")
+    event.listen(SessionLocal, "after_begin", after_begin)
+    try:
+        yield
+    finally:
+        event.remove(SessionLocal, "after_begin", after_begin)
+
 @pytest.mark.skipif(engine.dialect.name!="postgresql",reason="Requires real PostgreSQL transaction/advisory locking; backend-postgres CI runs this test")
-def test_room_usage_serializes_competing_exact_lot_issues(client,monkeypatch):
+def test_room_usage_serializes_competing_exact_lot_issues(client,monkeypatch,bounded_pg_transactions):
     monkeypatch.setenv("ROOM_USAGE_COMMAND_KEY","X"*32)
     with SessionLocal() as db:
         owner=db.scalar(select(User).where(User.role=="owner"))
@@ -26,11 +41,20 @@ def test_room_usage_serializes_competing_exact_lot_issues(client,monkeypatch):
     def concurrent(first,second):
         barrier=threading.Barrier(2)
         def submit(payload):
-            barrier.wait(timeout=15)
-            return client.post(path,json=payload,headers=key)
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            a=pool.submit(submit,first);b=pool.submit(submit,second)
-            return a.result(timeout=30),b.result(timeout=30)
+            worker=TestClient(app)
+            try:
+                barrier.wait(timeout=10)
+                return worker.post(path,json=payload,headers=key)
+            finally:
+                worker.close()
+        pool=ThreadPoolExecutor(max_workers=2)
+        a=pool.submit(submit,first);b=pool.submit(submit,second)
+        try:
+            return a.result(timeout=25),b.result(timeout=25)
+        finally:
+            # If an HTTP stack regression occurs outside the bounded PG queries,
+            # don't defeat the deadline by calling context-manager shutdown(wait=True).
+            pool.shutdown(wait=False,cancel_futures=True)
     a,b=concurrent(body(1,2),body(1,2));assert a.status_code==b.status_code==200
     assert a.json()==b.json()
     a,b=concurrent(body(2,1),body(2,2));assert sorted([a.status_code,b.status_code])==[200,409]

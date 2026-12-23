@@ -32,20 +32,18 @@ wait_for_url() {
 [[ -f "$FRONTEND_ENV" ]] || { echo "Missing $FRONTEND_ENV"; exit 1; }
 [[ -f "$CERT_DIR/fullchain.pem" && -f "$CERT_DIR/privkey.pem" ]] || { echo "Missing TLS certificate for inventory.hiddenoasis.app. Run certbot before deployment."; exit 1; }
 
-# A failed npm install/build or later deployment step must never leave the
-# Git-tracked Next.js declaration modified. Preserve the original exit status
-# while restoring checkout hygiene on both success and failure.
-restore_generated_frontend_declaration() {
+# Only a private temporary build directory is disposable. The canonical checkout
+# and any previously served frontend assets stay untouched if the build fails.
+frontend_stage=""
+cleanup_frontend_stage() {
   local original_status=$?
   trap - EXIT
-  if ! git -C "$APP_DIR" restore -- frontend/next-env.d.ts; then
-    echo "INVENTORY CHECKOUT HYGIENE: Could not restore next-env.d.ts" >&2
-    original_status=1
+  if [[ -n "$frontend_stage" && -d "$frontend_stage" ]]; then
+    rm -rf -- "$frontend_stage"
   fi
   exit "$original_status"
 }
-trap restore_generated_frontend_declaration EXIT
-
+trap cleanup_frontend_stage EXIT
 
 # Fail *before backup, build or migration* if bash sourcing silently corrupts
 # the JSON destinations. Workers cannot reach Accounting without this map.
@@ -92,27 +90,43 @@ if [[ "$(sudo -u postgres psql -d postgres -Atqc 'SELECT pg_is_in_recovery()')" 
 fi
 backup_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 backup_file="$BACKUP_ROOT/releases/inventory-predeploy-${backup_stamp}-${BASHPID}.dump"
-umask 077
-sudo -u postgres pg_dump -Fc -d "$BACKUP_DB" > "$backup_file.tmp"
-test -s "$backup_file.tmp" || { echo "Inventory backup is empty." >&2; exit 1; }
-pg_restore --list "$backup_file.tmp" >/dev/null
-mv "$backup_file.tmp" "$backup_file"
+# Restrict the dump itself without leaking the private umask to package builds.
+(
+  umask 077
+  sudo -u postgres pg_dump -Fc -d "$BACKUP_DB" > "$backup_file.tmp"
+  test -s "$backup_file.tmp" || { echo "Inventory backup is empty." >&2; exit 1; }
+  pg_restore --list "$backup_file.tmp" >/dev/null
+  mv "$backup_file.tmp" "$backup_file"
+)
 backup_checksum="$(sha256sum "$backup_file" | cut -d' ' -f1)"
 [[ "$backup_checksum" =~ ^[0-9a-f]{64}$ ]] || { echo "Backup checksum invalid." >&2; exit 1; }
 echo "INVENTORY BACKUP VERIFIED: $backup_file SHA256=$backup_checksum"
 
+# Source dirs from a failed restrictive checkout may already exist and Git
+# does not repair their permission bits on a repeat checkout. Fix only paths
+# explicitly tracked by Git, preserving owners and unrelated private files.
+umask 022
+python3 "$APP_DIR/deploy/prepare-native-runtime-access.py" --app-dir "$APP_DIR" --user hiddenoasis
 
 python3 -m venv "$APP_DIR/backend/.venv"
 "$APP_DIR/backend/.venv/bin/pip" install --upgrade pip
 "$APP_DIR/backend/.venv/bin/pip" install -r "$APP_DIR/backend/requirements.txt"
+# A previous failed root pip install may have created unreadable runtime files;
+# a satisfied package will not automatically have its permissions repaired.
+python3 "$APP_DIR/deploy/prepare-native-runtime-access.py" --app-dir "$APP_DIR" --user hiddenoasis --include-venv
+(cd "$APP_DIR/backend" && sudo -u hiddenoasis .venv/bin/python -c 'import fastapi, uvicorn, sqlalchemy, alembic, psycopg, httpx; import app')
 
-# Keep Git-owned frontend source unchanged after deployment. Next.js updates
-# next-env.d.ts during builds, so temporarily make that generated declaration
-# writable by the build account and restore its committed contents afterwards.
-rm -rf "$APP_DIR/frontend/node_modules" "$APP_DIR/frontend/.next"
-install -d -o hiddenoasis -g hiddenoasis "$APP_DIR/frontend/node_modules" "$APP_DIR/frontend/.next"
-chown hiddenoasis:hiddenoasis "$APP_DIR/frontend/next-env.d.ts"
-sudo -u hiddenoasis env HOME=/tmp NPM_CONFIG_CACHE="$NPM_CACHE" bash -c "cd '$APP_DIR/frontend' && set -a && source '$FRONTEND_ENV' && set +a && npm ci --include=dev && npm run build && mkdir -p .next/standalone/.next && rm -rf .next/standalone/.next/static && cp -a .next/static .next/standalone/.next/static && if [ -d public ]; then rm -rf .next/standalone/public && cp -a public .next/standalone/public; fi"
+# Build in a private sibling workspace from the exact Git-tracked source.
+# Do not remove the live node_modules/.next before a verified build exists.
+frontend_stage="$(mktemp -d "$APP_DIR/.native-frontend-stage.XXXXXXXX")"
+chown hiddenoasis:hiddenoasis "$frontend_stage"
+git -C "$APP_DIR" archive --format=tar HEAD frontend | sudo -u hiddenoasis tar -xf - -C "$frontend_stage"
+sudo -u hiddenoasis env HOME=/tmp NPM_CONFIG_CACHE="$NPM_CACHE" bash -c "cd '$frontend_stage/frontend' && set -a && source '$FRONTEND_ENV' && set +a && npm ci --include=dev && npm run build && mkdir -p .next/standalone/.next && rm -rf .next/standalone/.next/static && cp -a .next/static .next/standalone/.next/static && if [ -d public ]; then rm -rf .next/standalone/public && cp -a public .next/standalone/public; fi"
+test -s "$frontend_stage/frontend/.next/standalone/server.js"
+test -d "$frontend_stage/frontend/.next/standalone/.next/static"
+find "$frontend_stage/frontend/.next/standalone/.next/static" -type f -name '*.js' -print -quit | grep -q .
+find "$frontend_stage/frontend/.next/standalone/.next/static" -type f -name '*.css' -print -quit | grep -q .
+echo "INVENTORY FRONTEND BUILD VERIFIED: staged exact checkout"
 
 # Apply schema changes before account bootstrap. The backend environment is a
 # protected root-readable production secret file, so source it while this
@@ -128,6 +142,29 @@ install -m 0644 "$APP_DIR/deploy/systemd/hiddenoasis-inventory-backup.timer" /et
 install -m 0644 "$APP_DIR/deploy/nginx/inventory-hiddenoasis.conf" /etc/nginx/sites-available/inventory-hiddenoasis
 ln -sfn /etc/nginx/sites-available/inventory-hiddenoasis /etc/nginx/sites-enabled/inventory-hiddenoasis
 
+# Stop the old frontend only when its replacement is verified and schema/config
+# setup succeeded. Keep a private snapshot of any previous runtime files. This
+# is evidence/restore material only; do not auto-downgrade schema or restart an
+# old release if promotion fails after migration.
+previous_frontend="$(mktemp -d "$APP_DIR/.native-frontend-previous.XXXXXXXX")"
+chmod 0700 "$previous_frontend"
+for entry in .next node_modules; do
+  [[ ! -L "$APP_DIR/frontend/$entry" && ! -L "$frontend_stage/frontend/$entry" && -d "$frontend_stage/frontend/$entry" ]] || {
+    echo "Inventory frontend promotion refused unexpected runtime symlink or missing stage: $entry" >&2
+    exit 1
+  }
+done
+if systemctl is-active --quiet hiddenoasis-inventory-frontend.service; then
+  systemctl stop hiddenoasis-inventory-frontend.service
+fi
+for entry in .next node_modules; do
+  if [[ -e "$APP_DIR/frontend/$entry" ]]; then
+    mv -- "$APP_DIR/frontend/$entry" "$previous_frontend/$entry"
+  fi
+  mv -- "$frontend_stage/frontend/$entry" "$APP_DIR/frontend/$entry"
+done
+echo "INVENTORY PREVIOUS FRONTEND SNAPSHOT: $previous_frontend (no automatic rollback)"
+
 systemctl daemon-reload
 systemctl enable hiddenoasis-inventory-backend.service hiddenoasis-inventory-frontend.service hiddenoasis-inventory-worker.service hiddenoasis-inventory-backup.timer
 systemctl restart hiddenoasis-inventory-backend.service hiddenoasis-inventory-frontend.service hiddenoasis-inventory-worker.service
@@ -138,6 +175,8 @@ systemctl reload nginx
 wait_for_url http://127.0.0.1:8300/api/v1/ready inventory.hiddenoasis.app
 wait_for_url http://127.0.0.1:3300/login
 wait_for_url https://inventory.hiddenoasis.app/login
+python3 "$APP_DIR/deploy/verify-frontend-assets.py" http://127.0.0.1:3300/login
+python3 "$APP_DIR/deploy/verify-frontend-assets.py" https://inventory.hiddenoasis.app/login
 systemctl --no-pager --full status hiddenoasis-inventory-backend.service hiddenoasis-inventory-frontend.service hiddenoasis-inventory-worker.service
 
 # Mark only a fully verified release as active.

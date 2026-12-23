@@ -25,10 +25,16 @@ def test_required_release_checks_keep_main_push_and_pr_triggers():
         assert "github.ref != 'refs/heads/main'" not in text, name
 
 
-def test_native_installer_restores_generated_file_on_any_exit():
+def test_native_installer_preserves_previous_assets_until_staged_build_verified():
     script=(ROOT / "deploy" / "install-native.sh").read_text()
-    assert "trap restore_generated_frontend_declaration EXIT" in script
+    assert "trap cleanup_frontend_stage EXIT" in script
     assert 'local original_status=$?' in script
-    assert 'git -C "$APP_DIR" restore -- frontend/next-env.d.ts' in script
     assert 'exit "$original_status"' in script
-    assert script.index("trap restore_generated_frontend_declaration EXIT") < script.index('rm -rf "$APP_DIR/frontend/node_modules"')
+    assert 'git -C "$APP_DIR" archive --format=tar HEAD frontend' in script
+    assert 'rm -rf "$APP_DIR/frontend/node_modules"' not in script
+    assert script.index('INVENTORY BACKUP VERIFIED') < script.index('prepare-native-runtime-access.py')
+    assert script.index("sudo -u hiddenoasis .venv/bin/python -c") < script.index('npm ci --include=dev')
+    assert script.index('INVENTORY FRONTEND BUILD VERIFIED') < script.index('systemctl stop hiddenoasis-inventory-frontend.service')
+    assert script.index('INVENTORY FRONTEND BUILD VERIFIED') < script.index('mv -- "$frontend_stage/frontend/$entry"')
+    assert script.index('verify-frontend-assets.py" https://inventory.hiddenoasis.app/login') < script.index('INVENTORY DEPLOYMENT GATE: PASS')
+    assert "deploy/**" in (ROOT / ".github" / "workflows" / "visual-certification.yml").read_text()

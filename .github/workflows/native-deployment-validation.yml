@@ -42,11 +42,12 @@ jobs:
           assert os.environ['APP_NAME']=='Hidden Oasis Inventory & Procurement'
           print('Example Inventory systemd/bash integration JSON is valid')
           PY
-      - name: Validate generated frontend file handling
+      - name: Validate staged frontend source handling and actual non-root access
         run: |
-          grep -q 'chown hiddenoasis:hiddenoasis.*frontend/next-env.d.ts' deploy/install-native.sh
-          grep -q 'git -C.*restore -- frontend/next-env.d.ts' deploy/install-native.sh
+          grep -q 'git -C.*archive --format=tar HEAD frontend' deploy/install-native.sh
           grep -q 'npm ci --include=dev' deploy/install-native.sh
+          sudo python3 deploy/test-native-runtime-access.py
+          python3 deploy/test-native-frontend-assets.py
       - name: Validate systemd unit structure
         run: |
           for unit in deploy/systemd/*.service deploy/systemd/*.timer; do

@@ -25,7 +25,9 @@ echo "Inventory deploying $TARGET_SHA (previous $previous_sha)"
 
 # The installer acquires the exclusive deployment lock and performs a verified
 # PostgreSQL backup *before* package changes, migration and service restarts.
-git -C "$APP_DIR" checkout --detach "$TARGET_SHA"
+# A protected caller may use umask 077 for secrets. New tracked source
+# directories must remain readable by the non-root application account.
+(umask 022; git -C "$APP_DIR" checkout --detach "$TARGET_SHA")
 [[ -f "$APP_DIR/deploy/install-native.sh" ]] || { echo "Target release installer missing." >&2; exit 1; }
 if ! bash "$APP_DIR/deploy/install-native.sh"; then
   echo "INVENTORY DEPLOYMENT GATE: FAIL | target $TARGET_SHA | previous $previous_sha" >&2

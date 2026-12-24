@@ -50,3 +50,32 @@ def test_populated_stock_request_migration(tmp_path):
     finally:
         if schema:
             with engine.begin() as connection:connection.execute(text(f'DROP SCHEMA {schema} CASCADE'))
+
+
+def test_offline_sqlite_stock_request_migration_preserves_schema_and_records(tmp_path):
+    """The CI --sql path must produce executable SQL, not skip constraints."""
+    import sqlite3
+    db=tmp_path/'ops_stock_request_offline.sqlite'
+    env={**os.environ,'DATABASE_URL':'sqlite:///'+str(db),'PYTHONDONTWRITEBYTECODE':'1'}
+    root=Path(__file__).resolve().parents[1]
+    def run(*args):
+        result=subprocess.run([sys.executable,*args],cwd=root,env=env,capture_output=True,text=True,timeout=150)
+        assert result.returncode==0,result.stdout+'\n'+result.stderr
+        return result.stdout
+    # Check the exact full offline command in CI as well as applying just
+    # our generated revision to the populated legacy database.
+    assert 'ck_pr_named_requester' in run('-m','alembic','upgrade','head','--sql')
+    run('-m','alembic','upgrade','0040_purchase_review_controls')
+    run('-c',SEED)
+    sql=run('-m','alembic','upgrade','0040_purchase_review_controls:head','--sql')
+    with sqlite3.connect(db) as connection:
+        connection.executescript(sql)
+        assert connection.execute('PRAGMA foreign_key_check').fetchall()==[]
+        indexes=connection.execute('PRAGMA index_list(purchase_requisitions)').fetchall()
+        assert {'ix_purchase_requisitions_location_id','ix_purchase_requisitions_operations_requester_id'} <= {row[1] for row in indexes}
+        assert any(row[2] and connection.execute(f'PRAGMA index_info({row[1]})').fetchall()[0][2]=='requisition_number' for row in indexes)
+        assert {row[3] for row in connection.execute('PRAGMA foreign_key_list(purchase_requisitions)')}=={'location_id','requested_by_user_id','approved_by_user_id'}
+        import pytest
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute("UPDATE purchase_requisitions SET requested_by_user_id=NULL WHERE requisition_number='MIG-SR-PR'")
+    run('-c',VERIFY)

@@ -6,11 +6,38 @@ down_revision='0040_purchase_review_controls'
 branch_labels=None
 depends_on=None
 
+def _sqlite_0040_requisition_table():
+    # Offline SQLite batch mode cannot reflect a live table. Freeze the
+    # 0040 schema here (0003 plus the location FK/index added by 0024),
+    # including all original constraints and the location index.
+    metadata = sa.MetaData()
+    sa.Table('users', metadata, sa.Column('id', sa.String(36), primary_key=True))
+    sa.Table('locations', metadata, sa.Column('id', sa.String(36), primary_key=True))
+    table = sa.Table(
+        'purchase_requisitions', metadata,
+        sa.Column('id', sa.String(36), primary_key=True),
+        sa.Column('requisition_number', sa.String(60), nullable=False, unique=True),
+        sa.Column('department', sa.String(100), nullable=False),
+        sa.Column('needed_by', sa.Date()),
+        sa.Column('justification', sa.Text()),
+        sa.Column('status', sa.String(30), nullable=False),
+        sa.Column('requested_by_user_id', sa.String(36), sa.ForeignKey('users.id'), nullable=False),
+        sa.Column('approved_by_user_id', sa.String(36), sa.ForeignKey('users.id')),
+        sa.Column('approved_at', sa.DateTime(timezone=True)),
+        sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+        sa.Column('location_id', sa.String(36), sa.ForeignKey('locations.id')),
+    )
+    sa.Index('ix_purchase_requisitions_location_id', table.c.location_id)
+    return table
+
+
 def upgrade():
     op.create_table('operations_stock_request_grants',sa.Column('id',sa.String(36),primary_key=True),sa.Column('operations_user_id',sa.Integer(),nullable=False),sa.Column('location_id',sa.String(36),sa.ForeignKey('locations.id'),nullable=False),sa.Column('department_name',sa.String(100),nullable=False),sa.Column('display_name',sa.String(120),nullable=False),sa.Column('enabled',sa.Boolean(),nullable=False),sa.Column('revision',sa.Integer(),nullable=False),sa.Column('updated_by_user_id',sa.String(36),sa.ForeignKey('users.id'),nullable=False),sa.Column('updated_at',sa.DateTime(timezone=True),nullable=False),sa.UniqueConstraint('operations_user_id','location_id',name='uq_ops_stock_request_grant'))
     op.create_index('ix_operations_stock_request_grants_operations_user_id','operations_stock_request_grants',['operations_user_id'])
     op.create_index('ix_operations_stock_request_grants_location_id','operations_stock_request_grants',['location_id'])
-    with op.batch_alter_table('purchase_requisitions') as b:
+    context = op.get_context()
+    copy_from = _sqlite_0040_requisition_table() if context.as_sql and context.dialect.name == 'sqlite' else None
+    with op.batch_alter_table('purchase_requisitions', copy_from=copy_from) as b:
         b.add_column(sa.Column('operations_requester_id',sa.Integer(),nullable=True))
         b.add_column(sa.Column('operations_requester_name',sa.String(120),nullable=True))
         b.add_column(sa.Column('operations_grant_revision',sa.Integer(),nullable=True))

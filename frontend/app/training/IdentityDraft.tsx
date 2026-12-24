@@ -3,21 +3,19 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 
+import { PracticeRole } from "./identity/components/SessionContext";
+import { IngredientIdentityImport } from "./identity/components/IngredientIdentityImport";
+
 const captions = [
   "In Items, open Import approved ingredients. Choose the approved JSON file.",
   "Select Preview identities. Check each name, code, category, unit and source. Skip items already created.",
   "Not verified means the cost is unknown. Never enter zero as a guess.",
   "Confirm only the names and units. Count stock and check costs separately. No team, recipe or deduction changes."
 ];
-type Row = {name:string; sku:string; category:string; unit:string; source_reference:string; cost:string; action:string};
-type Preview = {preview:string; rows:Row[]};
-
-export default function IdentityDraft() {
+export default function IdentityDraft({role}:{role:string}) {
   const [frame,setFrame] = useState(-1);
   const [passed,setPassed] = useState(false);
   const [session,setSession] = useState("");
-  const [plan,setPlan] = useState<Preview>();
-  const [checked,setChecked] = useState(false);
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   useEffect(()=>{
@@ -26,19 +24,14 @@ export default function IdentityDraft() {
     return ()=>clearTimeout(timer);
   },[frame]);
 
-  async function run(action:"open"|"preview"|"apply", key="") {
+  async function openPractice(key:string) {
     setBusy(true);
     setMessage("");
     try {
-      const result = await api<Preview & {session:string; created:number; existing:number}>(
-        "/training/owner-ingredient-identities", {
-          method:"POST", headers:key ? {"X-Training-Manager-Key":key} : {},
-          body:JSON.stringify({action, session, preview:plan?.preview, confirmed:checked})
-        });
-      if(action==="open") setSession(result.session);
-      setPlan(action==="preview" ? result : undefined);
-      setChecked(false);
-      if(action==="apply") setMessage(`Created ${result.created} item identities. ${result.existing} already existed. Costs remain Not verified. No stock was posted.`);
+      const result = await api<{rows:unknown[]}>("/training/owner-ingredient-identities", {
+        method:"POST", headers:{"X-Training-Manager-Key":key}
+      });
+      setSession("data:application/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(result.rows,null,2)));
     } catch(error) {
       setMessage((error as Error).message);
     } finally {setBusy(false)}
@@ -62,24 +55,16 @@ export default function IdentityDraft() {
       const form=event.currentTarget;
       const key=String(new FormData(form).get("key"));
       form.reset();
-      void run("open",key);
+      void openPractice(key);
     }}>
       <p>Correct. Ask your supervisor to open a 15-minute practice.</p>
       <label>Trainer key <input type="password" name="key" required autoComplete="off"/></label>{" "}
       <button disabled={busy} className="training-primary">Open practice</button>
     </form>}
-    {session && <>
-      <h2>Import approved ingredients</h2>
-      <p>Approved ingredient JSON file · Practice only · 2 sample rows loaded</p>
-      <button disabled={busy} onClick={()=>void run("preview")}>Preview identities</button>
-      {plan && <>
-        <p>{plan.rows.filter(r=>r.action==="Create").length} new · {plan.rows.filter(r=>r.action==="Already created").length} already created</p>
-        <div style={{overflowX:"auto"}}><table><thead><tr>{["Item","SKU","Category","Unit","Source","Cost","Action"].map(h=><th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{plan.rows.map(r=><tr key={r.sku}><td>{r.name}</td><td>{r.sku}</td><td>{r.category}</td><td>{r.unit}</td><td>{r.source_reference}</td><td>{r.cost}</td><td>{r.action}</td></tr>)}</tbody></table></div>
-        <label className="check-control"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>I checked these exact identities. Costs are not verified. No stock, team assignments, or recipe mappings will be created.</label>
-        <button className="training-primary" disabled={!checked||busy} onClick={()=>void run("apply")}>Create approved identities</button>
-      </>}
-    </>}
+    {session && <PracticeRole.Provider value={role}>
+      <p><a download="practice-ingredients.json" href={session}>Download sample JSON</a>. Open the import and choose this file only. Use no real records.</p>
+      <IngredientIdentityImport onSaved={()=>setMessage("Practice only. Preview the same file again to check for duplicates.")}/>
+    </PracticeRole.Provider>}
     <p role="status">{message}</p>
   </details>;
 }

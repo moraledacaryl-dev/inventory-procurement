@@ -77,7 +77,7 @@ export default function TrainingPage() {
     {catalogue && profile && <>
       <section className="training-overview"><div><p className="training-eyebrow">{activePath?.title||catalogue.roles[profile.learner.role]}</p><h1>Welcome back, {profile.learner.name}.</h1><p>Continue your next task below.</p></div><div className="training-progress"><strong>{completed} / {assigned.length}</strong><span>skills demonstrated independently</span><progress aria-label="Training progress" value={completed} max={Math.max(1,assigned.length)}/></div></section>
       {process.env.NEXT_PUBLIC_INVENTORY_IDENTITY_DRAFT==="1" && (
-        role==="owner" ? <IdentityDraft key={profile.learner.id}/> :
+        role==="owner" ? <IdentityDraft role={role} key={profile.learner.id}/> :
         <aside>{[
           ["request-purchase","Check stock and incoming orders. Request only what is missing."],
           ["quantity-discrepancy","Count what arrived. Record damaged items separately as rejected."],

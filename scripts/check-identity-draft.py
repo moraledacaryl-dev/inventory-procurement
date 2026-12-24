@@ -1,6 +1,7 @@
 """Run against a fresh local training build with both draft flags enabled."""
 from pathlib import Path
 import sys
+import json
 from playwright.sync_api import sync_playwright, expect
 
 key = (Path(sys.argv[1]) / "manager-key").read_text().strip()
@@ -32,7 +33,21 @@ with sync_playwright() as pw:
             box.get_by_text("The cost is unknown").click()
             box.get_by_label("Trainer key").fill(key)
             box.get_by_text("Open practice").click()
+            with page.expect_download() as download:
+                box.get_by_text("Download sample JSON").click()
+            sample = download.value.path()
+            rows = json.loads(sample.read_text())
+            box.get_by_text("Open import").click()
+            chooser = box.get_by_label("Approved ingredient JSON file")
+            chooser.set_input_files({"name":"duplicate.json", "mimeType":"application/json",
+                                     "buffer":json.dumps([rows[0]]*2).encode()})
+            box.get_by_text("Preview identities").click()
+            expect(box.get_by_text("Duplicate or ambiguous",exact=False)).to_be_visible()
             for i in (2,0):
+                chooser.set_input_files([])
+                chooser.set_input_files({"name":"practice-ingredients.json", "mimeType":"application/json",
+                                         "buffer":sample.read_bytes()})
+                expect(box.get_by_text("practice-ingredients.json",exact=False)).to_be_visible()
                 box.get_by_text("Preview identities").click()
                 expect(box.get_by_text("Not verified",exact=True)).to_have_count(2)
                 expect(box.get_by_text(f"{i} new ·",exact=False)).to_be_visible()

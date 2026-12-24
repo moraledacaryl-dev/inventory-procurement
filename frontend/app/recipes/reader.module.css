@@ -328,3 +328,9 @@
 .prepBatchIdentity { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .65rem; }
 .prepPlanner .prepBatchLabel { text-transform: uppercase; }
 .prepPlanner .prepFeedback { padding: .65rem; border-left: .2rem solid #39705d; background: #fff; }
+
+.batchGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 11rem),1fr)); gap:.8rem; }
+.prepPlanner .linkScale { display:flex; align-items:center; gap:.6rem; min-height:44px; }
+.prepPlanner .linkScale input { width:22px; min-height:22px; accent-color:#135946; }
+.prepPlanner button[aria-pressed=true] { background:#135946; color:white; }
+.prepPlanner small { font-weight:400; color:#43655d; }

@@ -1,10 +1,11 @@
+import { flourBatchBasis } from "../../lib/portionScale";
 import type { PrepCorrection } from "../../lib/prepCorrection";
 import { FormEvent, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { ApiError } from "../../lib/api";
 import { offlineApi } from "../../lib/offlineCounts";
 import type { RecipePack } from "../../lib/offlineRecipes";
-import { anchorUnits, carbonaraControl, exactIngredient, planPrep } from "../../lib/prepPlanning";
+import { anchorUnits, carbonaraControl, exactIngredient, planFactor, planPrep } from "../../lib/prepPlanning";
 import type { PrepBaseline, PrepIngredient } from "../../lib/prepPlanning";
 import styles from "./reader.module.css";
 
@@ -21,7 +22,7 @@ function fromRows(rows: Row[]): PrepIngredient[] {
 }
 const manilaNow = () => new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 16);
 const manilaTime = (value: string) => new Date(value).toLocaleString("en-PH", { timeZone: "Asia/Manila" }) + " PHT";
-const display = (n: number) => new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 }).format(n);
+const display = (n: number) => new Intl.NumberFormat("en-PH", { maximumFractionDigits: 6 }).format(n);
 
 function IngredientRows({ rows, change }: { rows: Row[]; change: (rows: Row[]) => void }) {
   const update = (i: number, field: keyof Row, value: string) =>
@@ -81,7 +82,7 @@ function CorrectPrepActuals({ entry, actor, onSaved }: { entry: Entry; actor: st
 export function PrepPlanner({ pack }: { pack: RecipePack }) {
   const id = useId(), path = "/prep-planning/" + encodeURIComponent(pack.recipe.code);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [opened, setOpened] = useState(false), [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [groups, setGroups] = useState(0), [anchor, setAnchor] = useState(0), [amount, setAmount] = useState(""), [unit, setUnit] = useState("");
   const [editing, setEditing] = useState(false), [recording, setRecording] = useState(false);
@@ -89,48 +90,67 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
   const [actual, setActual] = useState(""), [location, setLocation] = useState(""), [notes, setNotes] = useState(""), [lotEvidence, setLotEvidence] = useState("");
   const [batchLabel, setBatchLabel] = useState(""), [preparedAt, setPreparedAt] = useState("");
   const [pending, setPending] = useState<object | null>(null);
-  const [yieldOverride, setYieldOverride] = useState("");
+  const [mode, setMode] = useState("Multiplier");
+  const [size, setSize] = useState("1");
+  const [linked, setLinked] = useState(true);
+  const [invalid, setInvalid] = useState(false);
+  const [extras, setExtras] = useState<Row[]>([]);
+  function resetScale() {
+    setMode("Multiplier"); setSize("1"); setAnchor(0); setUnit(""); setAmount("");
+  }
   const [batchEstimate, setBatchEstimate] = useState<number | null>(null);
   const source = pack.recipe.cook_view;
   const isCarbonara = pack.recipe.code === "A39";
-  const starters = isCarbonara ? [carbonaraControl] : (source?.ingredients ?? []).flatMap(([label, lines], index) => {
+  const flour = source && !source.portion_bases?.some(n => n != null) && flourBatchBasis(source.intro, source.ingredients);
+  const starters = flour ? [] : isCarbonara ? [carbonaraControl] : (source?.ingredients ?? []).flatMap(([label, lines], index) => {
     const mapped = lines.map(([ingredient, qty]) => exactIngredient(ingredient, qty));
     // Never quietly omit a source row or combine separate test batches. Any
     // ambiguous group can still be entered manually by the owner.
     return !mapped.length || mapped.length > 40 || mapped.some(row => row === null) ? [] :
       [{ name: label, ingredients: mapped as PrepIngredient[], servings: source?.portion_bases?.[index] ?? null }];
   });
-  const baseline = workspace?.baseline ?? starters[groups] ?? null;
+  const activeVersion = workspace?.edition === pack.recipe.version;
+  const savedBase = activeVersion ? workspace?.baseline : null;
+  const options = savedBase ? [savedBase, ...starters.filter(item => item.name !== savedBase.name)] : starters;
+  const manual = groups === -1;
+  const baseline = options[groups] ?? null;
   const selected = baseline?.ingredients[anchor];
   const availableUnits = selected ? anchorUnits(selected.unit) : [];
   const anchorUnit = unit || availableUnits[0] || "";
-  const plannedBase = baseline ? { ...baseline, servings: yieldOverride === "" ? baseline.servings :
-    Number(yieldOverride) > 0 && Number(yieldOverride) <= 1_000_000 ? Number(yieldOverride) : null } : null;
-  const plan = plannedBase && amount ? planPrep(plannedBase, anchor, Number(amount), anchorUnit) : null;
-  const activeVersion = workspace?.edition === pack.recipe.version;
+  const plan = !baseline ? null : mode === "Ingredient" ? planPrep(baseline, anchor, Number(amount), anchorUnit)
+    : planFactor(baseline, mode === "Servings" ? Number(size) / (baseline.servings || 0) : Number(size));
+
+  function editAmount(index: number, value: string) {
+    if (!baseline) return;
+    const next = linked ? planPrep(baseline, index, +value, baseline.ingredients[index].unit) : null;
+    setInvalid(linked && !next);
+    if (linked) setBatchEstimate(next?.servings ?? null);
+    setRows((next ? toRows(next.ingredients) : rows).map((row, i) => i === index ? { ...row, quantity: value } : row));
+  }
   useEffect(() => {
-    if (!opened) return;
     let ignore = false;
     offlineApi<Workspace>(path).then(result => {
       if (ignore) return;
       if (result.actor_id !== pack.actor.id) throw new Error("Your account changed. Reopen the recipe.");
-      setWorkspace(result);
+      setWorkspace(result); resetScale(); setGroups(0);
     }).catch((error: Error) => { if (!ignore) setFeedback(error.message); });
     return () => { ignore = true; };
-  }, [opened, path, pack.actor.id]);
+  }, [path, pack.actor.id]);
 
   function begin(edit: boolean, usePlan = false) {
+    if (usePlan && !plan) return;
+    setInvalid(false); setExtras([]); setLinked(usePlan);
     setFeedback(""); setPending(null); setEditing(edit); setRecording(!edit);
-    const ingredients = usePlan ? (plan?.ingredients ?? baseline?.ingredients) : edit ? baseline?.ingredients : null;
+    const ingredients = usePlan ? plan?.ingredients : edit ? baseline?.ingredients : null;
     setRows(ingredients?.length ? toRows(ingredients) : [empty]);
     setName(baseline?.name ?? String(pack.recipe.name).slice(0, 100));
     setServings(edit && baseline?.servings != null ? String(baseline.servings) : "");
-    setActual(""); setNotes(""); setLotEvidence(""); setBatchLabel(""); setPreparedAt(manilaNow()); setBatchEstimate(!edit && usePlan ? (plan?.servings ?? (plan ? null : plannedBase?.servings ?? null)) : null);
+    setActual(""); setNotes(""); setLotEvidence(""); setBatchLabel(""); setPreparedAt(manilaNow()); setBatchEstimate(!edit && usePlan ? (plan?.servings ?? null) : null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!workspace || !activeVersion || busy) return;
+    if (!workspace || !activeVersion || busy || invalid) return;
     setBusy(true); setFeedback("");
     const edition = "?edition=" + encodeURIComponent(workspace.edition);
     const headers = { "X-Prep-Actor": workspace.actor_id };
@@ -138,11 +158,11 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
       if (editing) {
         const payload = { name: name.trim(), ingredients: fromRows(rows), servings: servings === "" ? null : +servings };
         const saved = await offlineApi<PrepBaseline>(path + "/baseline" + edition, { method: "PUT", headers, body: JSON.stringify(payload) });
-        setWorkspace({ ...workspace, baseline: saved }); setAnchor(0); setUnit(""); setAmount(""); setYieldOverride("");
+        setWorkspace({ ...workspace, baseline: saved }); resetScale(); setGroups(0);
         setEditing(false); setFeedback("Baseline saved for the current playbook.");
       } else {
         const payload = pending ?? { id: crypto.randomUUID(), location_id: location || (workspace.locations.length === 1 ? workspace.locations[0].id : ""),
-          name: name.trim(), batch_label: batchLabel.trim(), prepared_at: preparedAt + ":00+08:00", ingredients: fromRows(rows), expected_servings: batchEstimate == null ? null : Number(rounded(batchEstimate)), actual_servings: +actual, notes: notes.trim(), lot_evidence: lotEvidence.trim() };
+          name: name.trim(), batch_label: batchLabel.trim(), prepared_at: preparedAt + ":00+08:00", ingredients: fromRows([...rows, ...extras]), expected_servings: batchEstimate == null ? null : Number(rounded(batchEstimate)), actual_servings: +actual, notes: notes.trim(), lot_evidence: lotEvidence.trim() };
         setPending(payload);
         const saved = await offlineApi<Entry>(path + "/observations" + edition, { method: "POST", headers, body: JSON.stringify(payload) });
         setWorkspace({ ...workspace, entries: [saved, ...workspace.entries.filter(row => row.id !== saved.id)].slice(0, 50) });
@@ -154,41 +174,53 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
     } finally { setBusy(false); }
   }
 
-  return <details id="cook-prep-planning" className={styles.prepPlanner} onToggle={e => setOpened(e.currentTarget.open)}>
-    <summary>Scale &amp; record a prep batch</summary>
-    <p>Scale a prep component, then log the actual batch once. Prep records are not inventory stock or POS deductions.</p>
-    {opened ? <>
-      {!workspace || !activeVersion ? <p>{workspace ? "Reopen the current online recipe to save or view records." : "Connect to Inventory to load shared baselines and save records. You can still calculate below."}</p> : null}
-      {workspace?.baseline ? <p><strong>Saved baseline:</strong> {workspace.baseline.name}</p> : starters.length ? <label>Recipe reference
-        <select value={groups} onChange={e => { setGroups(+e.target.value); setAnchor(0); setUnit(""); setAmount(""); setYieldOverride(""); }}>
-          {starters.map((item, index) => <option key={index} value={index}>{item.name}</option>)}
-        </select>Check this is the version and component the kitchen actually prepares.
-      </label> : <p>No unambiguous baseline from the card. You can still log the amounts you used.</p>}
-      {baseline && !editing && !recording ? <div className={styles.prepScale}>
-        <h4>1. Scale the batch</h4>
-        <label>Scale by this ingredient<select value={anchor} onChange={e => { setAnchor(+e.target.value); setUnit(""); setAmount(""); }}>
-          {baseline.ingredients.map((row, index) => <option value={index} key={index} disabled={row.quantity <= 0}>{row.name} · {display(row.quantity)} {row.unit} in base batch</option>)}
-        </select></label>
-        <label>Amount on hand<input type="number" inputMode="decimal" step="any" min="0" max="1000000" value={amount} placeholder={String(selected?.quantity ?? "")} onChange={e => setAmount(e.target.value)} /></label>
-        <label>Unit<select value={anchorUnit} onChange={e => setUnit(e.target.value)}>{availableUnits.map(u => <option key={u}>{u}</option>)}</select></label>
-        <label>Base batch servings (optional)<input type="number" inputMode="decimal" step="any" min="0.000001" max="1000000" value={yieldOverride}
-          placeholder={baseline.servings == null ? "Enter measured or estimated yield" : String(baseline.servings)} onChange={e => setYieldOverride(e.target.value)} /></label>
-        <p role="status">{amount && !plan ? "Enter a usable positive amount." : plan?.servings != null ? `Estimated yield: ${display(plan.servings)} portions.` : "Enter how many portions a base batch usually yields to estimate servings."}</p>
-        {plan ? <dl className={styles.measurements}>{plan.ingredients.map((row, index) => <div key={index}><dt>{row.name}</dt><dd>{display(row.quantity)} {row.unit}</dd></div>)}</dl> : null}
-        {isCarbonara && !workspace?.baseline ? <p>Uses Parmesan as written on the yolk recipe. Confirm substitutions and enter the yield from the kitchen batch.</p> : null}
-        {plan ? <p>Use normal batch sizes and times. For fractional whole items, adjust and log what you actually used.</p> : null}
-      </div> : null}
-      {activeVersion && !editing && !recording ? <div className={styles.prepActions}>
-        {workspace?.can_edit ? <button type="button" onClick={() => begin(true)}>{baseline ? "Edit shared baseline" : "Set shared baseline"}</button> : null}
-        {workspace?.can_log ? <>
-          {baseline ? <button type="button" onClick={() => begin(false, true)}>{plan ? "Log from scaled plan" : "Log from base amounts"}</button> : null}
-          <button type="button" onClick={() => begin(false)}>Log actual prep manually</button>
-        </> : null}
-      </div> : null}
+  return <section id="cook-prep-planning" className={styles.prepPlanner}>
+    <h3>Batch Prep</h3>
+    <p>{pack.recipe.version} · Preview only. Stock stays the same.</p>
+    {!activeVersion && <p>Open the current recipe online to save a batch.</p>}
+    {!editing && !recording && <>
+      {options.length > 0 && <label>Recipe part
+        <select value={groups} onChange={e => { setGroups(+e.target.value); resetScale(); }}>
+          {options.map((item, i) => <option key={i} value={i}>{item.name}{item === savedBase ? " · saved" : ""}</option>)}
+          <option value={-1}>Other part · enter by hand</option>
+        </select>
+      </label>}
+      {baseline ? <div className={styles.prepScale}>
+        <div className={styles.prepActions}>{["Multiplier", ...(baseline.servings ? ["Servings"] : []), "Ingredient"].map(label =>
+          <button type="button" key={label} aria-pressed={mode === label} onClick={() => {
+            setMode(label); setSize(label === "Servings" ? String(baseline.servings) : "1"); setAmount(""); setUnit("");
+          }}>{label}</button>)}</div>
+        {mode === "Ingredient" ? <>
+          <label>Scale by ingredient<select value={anchor} onChange={e => { setAnchor(+e.target.value); setUnit(""); setAmount(""); }}>
+            {baseline.ingredients.map((row, i) => <option key={i} value={i}>{row.name}</option>)}
+          </select></label>
+          <div className={styles.batchGrid}>
+            <label>Amount on hand<input type="number" inputMode="decimal" step="any" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+            <label>Unit<select value={anchorUnit} onChange={e => setUnit(e.target.value)}>{availableUnits.map(u => <option key={u}>{u}</option>)}</select></label>
+          </div>
+        </> : <>
+          {mode === "Multiplier" && <div className={styles.prepActions}>{[0.5,1,2,3].map(n =>
+            <button key={n} type="button" aria-pressed={+size === n} onClick={() => setSize(String(n))}>{n}×</button>)}</div>}
+          <label>{mode === "Multiplier" ? "Batch size (×)" : "How many servings?"}
+            <input type="number" step="any" inputMode="decimal" value={size} onChange={e => setSize(e.target.value)} /></label>
+        </>}
+        <p role="status">{!plan ? "Enter a valid amount above zero." : display(plan.factor) + "×" +
+          (plan.servings != null ? " · Estimated servings: " + display(plan.servings) : " · No serving count on file")}</p>
+        <dl className={styles.measurements}>{baseline.ingredients.map((row, i) =>
+          <div key={i}><dt>{row.name} <small>· 1× {display(row.quantity)} {row.unit}</small></dt>
+          <dd>{plan ? display(plan.ingredients[i].quantity) + " " + row.unit : "—"}</dd></div>)}</dl>
+        {isCarbonara && !savedBase && <p>Check the yolk recipe. It lists Parmesan. Confirm any changes.</p>}
+        <small>Keep cooking times the same. Check whole items before saving.</small>
+      </div> : <p>{manual ? "Enter one part only." : "Check the original recipe below. Enter actual amounts by hand."}</p>}
+      {activeVersion && <div className={styles.prepActions}>
+        {workspace?.can_log && <button type="button" disabled={!!baseline && !plan} onClick={() => begin(false, !!baseline)}>Record Batch Prep</button>}
+        {workspace?.can_edit && <button type="button" onClick={() => begin(true)}>{savedBase ? "Replace shared amounts" : "Set shared amounts"}</button>}
+      </div>}
+    </>}
       {activeVersion && (editing || recording) ? <form onSubmit={submit} className={styles.prepForm}>
         <fieldset disabled={busy || !!pending}>
           <legend>{editing ? "Shared baseline" : "2. Record actual prep"}</legend>
-          <label>Prep component name<input value={name} maxLength={100} required onChange={e => setName(e.target.value)} /></label>
+          <label>Recipe part<input readOnly={recording && !!baseline} value={name} maxLength={100} required onChange={e => setName(e.target.value)} /></label>
           {recording ? <>
             <div className={styles.prepBatchIdentity}>
               <label>Batch label on the packs<input value={batchLabel} onChange={e => setBatchLabel(e.target.value)}
@@ -197,7 +229,21 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
             </div>
             <p>Use one label for a physical batch. Don’t create a new label if the batch was already saved.</p>
           </> : null}
-          <IngredientRows rows={rows} change={setRows} />
+          {recording && baseline ? <>
+            <label className={styles.linkScale}><input type="checkbox" checked={linked} disabled={invalid || extras.length > 0}
+              onChange={e => { setLinked(e.target.checked); if (e.target.checked && plan) {
+                setRows(toRows(plan.ingredients)); setBatchEstimate(plan.servings);
+              } }} />Keep proportions</label>
+            <small>{linked ? "Change one amount to update all. Turn off to change just one." : "Edit each amount. Turn on to restore the plan."}</small>
+            <div className={styles.batchGrid}>{rows.map((row, i) =>
+              <label key={i}>{row.name} ({row.unit})<input type="number" min={linked ? "0.000001" : "0"} step="any" required
+                max="1000000" inputMode="decimal" value={row.quantity} onChange={e => editAmount(i, e.target.value)} /></label>)}</div>
+            {invalid && <p role="alert">Check the amount before saving.</p>}
+            {!linked && (extras.length ? <>
+              <IngredientRows rows={extras} change={setExtras} />
+              <button type="button" onClick={() => setExtras([])}>Remove extras</button>
+            </> : rows.length < 40 && <button type="button" onClick={() => setExtras([empty])}>Add an extra ingredient</button>)}
+          </> : <IngredientRows rows={rows} change={setRows} />}
           {editing ? <label>Approximate servings from these base amounts (optional)
             <input type="number" step="any" inputMode="decimal" min="0.000001" max="1000000" value={servings} onChange={e => setServings(e.target.value)} /></label> : <>
             <label>Where did you prep?<select value={location || (workspace?.locations.length === 1 ? workspace.locations[0].id : "")} required onChange={e => setLocation(e.target.value)}>
@@ -209,7 +255,7 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
           </>}
         </fieldset>
         <div className={styles.prepActions}>
-          <button type="submit" disabled={busy}>{busy ? "Saving…" : pending ? "Retry same record" : editing ? "Save baseline" : "Save actual prep"}</button>
+          <button type="submit" disabled={busy || invalid || rows.length + extras.length > 40}>{busy ? "Saving…" : pending ? "Retry same record" : editing ? "Save baseline" : "Save actual prep"}</button>
           {!pending ? <button type="button" onClick={() => {setEditing(false); setRecording(false);}} disabled={busy}>Cancel</button> : null}
         </div>
       </form> : null}
@@ -234,6 +280,5 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
             }} /> : null}
         </div> : null}
       </details>)}</div> : null}
-    </> : null}
-  </details>;
+  </section>;
 }

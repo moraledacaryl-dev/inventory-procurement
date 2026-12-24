@@ -20,6 +20,7 @@ export default function RecipeLibrary() {
   const [selected, setSelected] = useState("");
   const [pack, setPack] = useState<RecipePack | null>(null);
   const [query, setQuery] = useState("");
+  const [batch, setBatch] = useState(false);
   const [mode, setMode] = useState("default");
   const [station, setStation] = useState("");
   const [canPublish, setCanPublish] = useState(false);
@@ -64,6 +65,7 @@ export default function RecipeLibrary() {
     } finally { setLoading(false); }
   }, [local]);
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("batch") === "1") { setBatch(true); setMode("playbook"); }
     const key = new URLSearchParams(window.location.search).get("recipe") || "";
     setSelected(key); if (key.startsWith("source:")) setMode("review"); else if (key.startsWith("live:")) setMode("approved"); else if (key.startsWith("playbook:")) setMode("playbook");
     setOnline(navigator.onLine);
@@ -116,7 +118,7 @@ export default function RecipeLibrary() {
 
   function choose(key: string) {
     setError(""); setSelected(key); if (key) setShowTools(false);
-    window.history.pushState(null, "", key ? "/recipes?recipe=" + encodeURIComponent(key) : "/recipes");
+    window.history.pushState(null, "", (batch ? "/recipes?batch=1" : "/recipes") + (key ? (batch ? "&" : "?") + "recipe=" + encodeURIComponent(key) : ""));
     if (!key) requestAnimationFrame(() => { search.current?.focus({ preventScroll: true }); search.current?.scrollIntoView({ block: "center", behavior: "instant" }); });
   }
   const ownCopies = copies.filter(copy => copy.actor.id === actor?.id);
@@ -177,7 +179,7 @@ export default function RecipeLibrary() {
     <header className={styles.header + (detail?.recipe.cook_view ? " " + styles.compactHeader : "")}>
       <div><Link href="/counts" prefetch={false}>← Inventory &amp; counts</Link>
         <p className={styles.eyebrow}>Hidden Oasis · Kitchen field guide</p>
-        <h1>Recipe library</h1>
+        <h1>{batch ? "Batch Prep" : "Recipe library"}</h1>{batch && <p>Choose a recipe. Check the part you want to make.</p>}
       </div>
       <div className={styles.connection}>
         <strong role="status" data-online={online}>{online ? "Connected" : "Offline · saved copies"}</strong>

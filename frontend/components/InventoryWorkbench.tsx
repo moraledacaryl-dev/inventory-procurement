@@ -9,7 +9,7 @@ import styles from "./InventoryWorkbench.module.css";
 const tasks = [
   {id:"count", label:"Count stock", icon:"M5 5h14v14H5zM8 9h8M8 13h4M8 16h7"},
   {id:"receive", label:"Receive a delivery", icon:"M3 7h11v10H3zM14 11h4l3 3v4h-7M6 18v2m12-2v2"},
-  {id:"prep", label:"Kitchen prep", icon:"M8 4h8v4H8zM5 6h3m8 0h3v14H5V6m3 6h8m-8 4h8"},
+  {id:"prep", label:"Batch Prep", icon:"M8 4h8v4H8zM5 6h3m8 0h3v14H5V6m3 6h8m-8 4h8"},
   {id:"waste", label:"Record waste", icon:"M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"},
   {id:"purchase", label:"Plan a purchase", icon:"m3 4 2 0 3 11h11l2-7H7m2 11h1m7 0h1"},
 ] as const;
@@ -78,9 +78,9 @@ function ReceiveAction({access}:{access:DeliveryAccess}){
 
 function PrepAction({access}:{access:PrepAccess}){
   return <>
-    <div className={styles.panelHead}><h3>Kitchen prep</h3></div>
+    <div className={styles.panelHead}><h3>Batch Prep</h3></div>
     <div className={styles.choices}>
-      {access.log ? <Link className={styles.choice} href="/recipes"><span><b>Log what you made</b><small>Choose a recipe and record the actual yield. Stock stays the same.</small></span><strong aria-hidden="true">→</strong></Link> : null}
+      {access.log ? <Link className={styles.choice} href="/recipes?batch=1"><span><b>Choose a recipe</b><small>Scale first. Save what you made. Stock stays the same.</small></span><strong aria-hidden="true">→</strong></Link> : null}
       {access.post ? <Link className={styles.choice} href="/production/prep-review"><span><b>Review logged prep</b><small>See the exact amounts and yield. Review does not change stock.</small></span><strong aria-hidden="true">→</strong></Link> : null}
     </div>
   </>;

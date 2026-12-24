@@ -1,4 +1,5 @@
 """Kitchen planning and observations, intentionally isolated from stock and POS."""
+import re
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -58,11 +59,16 @@ class Observation(BaseModel):
         return value.astimezone(timezone.utc)
 
 
-def current_card(db, code):
+def current_card(db, code, *, for_write=False):
     playbook = db.get(KitchenPlaybook, 1)
     row = next((r for r in playbook.payload["cards"] if r["code"] == code), None) if playbook else None
     if not row:
         raise HTTPException(404, "This recipe isn't in the current kitchen playbook.")
+    if for_write and (not row["ingredients"] or re.search(
+        r"\b(hold|held|archived?|unverified|not verified|do not use|withdrawn|obsolete|superseded)\b",
+        row["label"], re.IGNORECASE,
+    )):
+        raise HTTPException(409, "This card is for reference only. Check the current recipe.")
     return playbook.edition
 
 
@@ -266,6 +272,8 @@ def open_production_draft(observation_id: UUID, actor: Annotated[str, Header(ali
         raise HTTPException(409, "Review the latest submitted actuals before opening a Production draft.")
     draft = db.get(PrepProductionDraft, row.id)
     if draft is None:
+        if current_card(db, row.code, for_write=True) != row.edition:
+            raise HTTPException(409, "Check the current edition before creating a draft.")
         draft = PrepProductionDraft(observation_id=row.id, created_by=user.id, creator=user.full_name,
                                     created_at=datetime.now(timezone.utc))
         db.add(draft)
@@ -318,7 +326,7 @@ def put_baseline(code: Code, payload: Baseline, edition: Annotated[str, Query(ma
                  user: User = Depends(require_permission("prep.manage"))):
     if actor != user.id:
         raise HTTPException(409, "The signed-in account changed. Reopen the recipe.")
-    if current_card(db, code) != edition:
+    if current_card(db, code, for_write=True) != edition:
         raise HTTPException(409, "The playbook changed. Reopen this recipe before saving.")
     if visible_location_ids(db, user) is not None:
         raise HTTPException(403, "A shared baseline needs unrestricted access.")
@@ -344,7 +352,7 @@ def record_prep(code: Code, payload: Observation, edition: Annotated[str, Query(
             raise HTTPException(409, "This batch reference is already in use.")
         require_scoped_locations(db, user, {prior.location_id})
         return view(prior)
-    if current_card(db, code) != edition:
+    if current_card(db, code, for_write=True) != edition:
         raise HTTPException(409, "The playbook changed. Reopen this recipe before recording.")
     require_scoped_locations(db, user, {payload.location_id})
     location = db.get(Location, payload.location_id)

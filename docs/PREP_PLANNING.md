@@ -1,11 +1,12 @@
-# Scale and record kitchen prep
+# Batch Prep
 
-Inventory → Recipes → Playbook → open a recipe → **Scale & record a prep batch**.
+Open **Kitchen reference** and choose the recipe. From Operations Desk, choose **Batch Prep → Choose a recipe**. Both open the same card. Check its status, version and part first. If it is on hold, open the batch reference for history only. Ask the lead for the current recipe.
 
-1. Pick the ingredient you already have and enter its amount. Use g/kg or mL/L if shown; weight is never converted to volume. Scale one prep component at a time, not the whole menu plate.
-2. Read the scaled quantities and the estimated servings. The estimate uses the serving yield for the base batch. Leave that blank if nobody has measured or estimated it. Owners can save or edit a shared baseline. Staff can use a temporary serving assumption without changing the baseline.
-3. Pick **Log from scaled plan**, adjust everything to what you actually used, enter the physical batch label, where and when you prepped, and usable portions packed. The location and label identify the batch across devices and staff. Record a physical batch once; reopen its existing record rather than changing the label. **Log actual prep manually** works without a baseline. Save online.
-4. The owner can open the same card to see who recorded the batch and the Manila timestamp. Counters see their own observations at authorized locations. The last 50 records are shown per recipe.
+1. Start at 1×. Pick a multiplier or enter a batch size. If the recipe gives a serving count, choose **Servings**. Or choose **Ingredient**, select an item, and enter the amount and unit. Use grams or kilograms for weight and milliliters or liters for volume. Previewing saves nothing.
+2. Check the amounts. Do one recipe part at a time. Use the flour guide for split dough and leave egg wash as written. If amounts are unclear, check the source and enter actual amounts by hand. Keep the same cooking times.
+3. Choose **Record Batch Prep**. With **Keep proportions** on, changing one amount changes all. Turn it off to change only one. Turning it back on restores the preview. Add extras only if used.
+4. Copy the label from the packs. Check the time in Manila and the kitchen. Enter the usable portions you packed, even if the estimate differs. Add lot codes or notes if known. Choose **Save actual prep** once. If the reply is lost, retry the same record with the same label.
+5. Managers check the label, kitchen, time, amounts and actual count. Ask for a correction on the same record. Owners can save shared amounts. Check these again when the edition changes. Staff see their own reports in allowed locations. Saving prep changes no stock, prices, approvals or sales.
 
 Carbonara starts with the March 25 yolk control (600 mL cream). A 1 L cream batch is 1.667× the baseline, not a different recipe. The source does not establish the actual number of usable servings or the amount of a Parmesan substitute. Check what the kitchen actually used.
 

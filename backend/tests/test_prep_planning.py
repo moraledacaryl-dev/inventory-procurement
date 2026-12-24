@@ -25,6 +25,7 @@ def test_baseline_and_observations_do_not_post_stock_or_pos(client):
     assert client.get(PATH).status_code == 401
     owner = enter(client, "owner@example.com")
     data = fixture()
+    data["cards"][0]["label"] = "Practice"
     assert client.put(LIBRARY + "/playbook", json=data, headers=owner).status_code == 200
     with SessionLocal() as db:
         area = Location(code="PREP-TEST", name="Synthetic Kitchen")
@@ -157,3 +158,15 @@ def test_baseline_and_observations_do_not_post_stock_or_pos(client):
         assert db.scalar(select(func.count()).select_from(PrepObservation)) == 2
         for model in (PosProductMapping, StockMovement, ProductionBatch):
             assert db.scalar(select(func.count()).select_from(model)) == 0
+
+def test_held_or_empty_cards_are_reference_only(client):
+    owner = enter(client, "owner@example.com")
+    data = fixture()
+    data["cards"][1].update(label="Reference", ingredients=[])
+    assert client.put(LIBRARY + "/playbook", json=data, headers=owner).status_code == 200
+    for code in ("X01", "X02"):
+        path = "/api/v1/prep-planning/" + code
+        response = client.put(path + "/baseline", json={"name": "Sample", "ingredients": INGREDIENTS, "servings": 6},
+                              params={"edition": data["edition"]}, headers=owner)
+        assert response.status_code == 409
+        assert "reference only" in response.text

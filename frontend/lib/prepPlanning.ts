@@ -13,8 +13,8 @@ export const carbonaraControl: PrepBaseline = {
 };
 
 export function exactIngredient(name: string, amount: string): PrepIngredient | null {
-  const match = amount.trim().match(/^(\d+(?:\.\d+)?)\s+(kg|g|mL|ml|L|l|tbsp|tsp|cups?|pcs?|cloves?|yolks?|eggs?|scoops?|slices?)$/);
-  return match && Number(match[1]) > 0 ? { name, quantity: Number(match[1]), unit: match[2] } : null;
+  const match = amount.trim().match(/^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s+(kg|g|mL|ml|L|l|tbsp|tsp|cups?|pcs?|cloves?|yolks?|eggs?|scoops?|slices?)$/);
+  return match && Number(match[1].replaceAll(",", "")) > 0 ? { name, quantity: Number(match[1].replaceAll(",", "")), unit: match[2] } : null;
 }
 
 const units: Record<string, [string, number]> = { kg: ["mass", 1000], g: ["mass", 1], l: ["volume", 1000], ml: ["volume", 1] };
@@ -29,9 +29,14 @@ export function planPrep(baseline: PrepBaseline, index: number, amount: number, 
       !anchorUnits(item.unit).some(value => value.toLowerCase() === unit.toLowerCase())) return null;
   const factor = amount * (units[unit.toLowerCase()]?.[1] ?? 1) /
     (item.quantity * (units[item.unit.toLowerCase()]?.[1] ?? 1));
+  return planFactor(baseline, factor);
+}
+
+export function planFactor(baseline: PrepBaseline, factor: number) {
+  if (!Number.isFinite(factor) || factor <= 0 || !baseline.ingredients.length) return null;
   const ingredients = baseline.ingredients.map(row => ({ ...row, quantity: row.quantity * factor }));
   const servings = baseline.servings !== null ? baseline.servings * factor : null;
   if (ingredients.some(row => !Number.isFinite(row.quantity) || row.quantity > 1_000_000 ||
-    (row.quantity > 0 && row.quantity < 0.000001)) || (servings !== null && (!Number.isFinite(servings) || servings > 1_000_000))) return null;
+    row.quantity < 0.000001) || (servings !== null && (!Number.isFinite(servings) || servings < 0.000001 || servings > 1_000_000))) return null;
   return { factor, ingredients, servings };
 }

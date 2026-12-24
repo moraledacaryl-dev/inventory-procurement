@@ -160,7 +160,7 @@ def create_reorder_requisition(p:ReorderRequisitionCreate,db:Session=Depends(get
 
 # Staff can report demand without access to purchasing, cost entry or approval.
 from pydantic import BaseModel, ConfigDict, Field
-from app.services.staff_stock_requests import staff_locations, staff_departments, item_memberships, request_catalog, request_id, request_view, validate_replay
+from app.services.staff_stock_requests import staff_locations, staff_history_locations, staff_departments, item_memberships, request_catalog, request_id, request_view, validate_replay
 from uuid import UUID
 
 class StaffStockRequest(BaseModel):
@@ -175,7 +175,7 @@ class StaffStockRequest(BaseModel):
 def staff_stock_catalog(location_id: str | None = None, db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request'))):
     locations = staff_locations(db, user)
     if location_id and location_id not in {loc.id for loc in locations}:
-        fail(403, 'Ask a manager to assign this store to you.')
+        fail(403, 'Ask your manager to assign your team and store.')
     selected = location_id or (locations[0].id if locations else None)
     entries = request_catalog(db, selected, staff_departments(db, user, selected)) if selected else []
     return {'locations': [{'id': loc.id, 'name': loc.name} for loc in locations], 'location_id': selected,
@@ -183,20 +183,20 @@ def staff_stock_catalog(location_id: str | None = None, db: Session = Depends(ge
 
 @router.get('/staff-stock-requests')
 def list_staff_stock_requests(db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request'))):
-    locations = {loc.id for loc in staff_locations(db, user)}
+    locations = {loc.id for loc in staff_history_locations(db, user)}
     rows = db.scalars(select(PurchaseRequisition).options(selectinload(PurchaseRequisition.lines)).where(
         PurchaseRequisition.requested_by_user_id == user.id,
         PurchaseRequisition.location_id.in_(locations), PurchaseRequisition.requisition_number.like('PR-SR-%')
     ).order_by(PurchaseRequisition.created_at.desc())).all()
-    return [request_view(row) for row in rows]
+    return [request_view(db,row) for row in rows]
 
 @router.post('/staff-stock-requests', status_code=201)
 def submit_staff_stock_request(p: StaffStockRequest, db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request'))):
     location = next((loc for loc in staff_locations(db, user) if loc.id == p.location_id), None)
-    if not location: fail(403, 'Ask a manager to assign this store to you.')
+    if not location: fail(403, 'Ask your manager to assign your team and store.')
     identifier = request_id(user.id, p.client_reference)
     existing = load_pr(db, identifier)
-    if existing: return validate_replay(existing, user, p)
+    if existing: return validate_replay(db,existing, user, p)
     db.scalar(select(Item).where(Item.id == p.item_id).with_for_update())
     departments = staff_departments(db, user, location.id)
     selected = next(((item, unit) for item, unit in request_catalog(db, location.id, departments) if item.id == p.item_id), None)
@@ -219,9 +219,9 @@ def submit_staff_stock_request(p: StaffStockRequest, db: Session = Depends(get_d
     except IntegrityError:
         db.rollback()
         existing = load_pr(db, identifier)
-        if existing: return validate_replay(existing, user, p)
+        if existing: return validate_replay(db,existing, user, p)
         fail(409, 'Request not confirmed. Retry the same request.')
-    return request_view(load_pr(db, identifier))
+    return request_view(db,load_pr(db, identifier))
 
 @router.get('/requisitions',response_model=list[PROut])
 def requisitions(status:str|None=None,db:Session=Depends(get_db),user:User=Depends(require_permission('procurement.read'))):

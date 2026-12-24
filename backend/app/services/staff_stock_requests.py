@@ -51,6 +51,24 @@ def staff_locations(db, user):
     return [loc for loc in locations if staff_departments(db, user, loc.id)]
 
 
+def staff_history_locations(db, user):
+    # Prior own request receipts remain readable with a still-active explicit
+    # location permission, even if an owner has not assigned a request team yet.
+    # Never reuse this history-only path for catalog or submit.
+    if user.role == 'owner':
+        return staff_locations(db, user)
+    allowed = {loc.id for loc in staff_locations(db, user)}
+    location_only = select(OperationalAccessScope.location_id).where(
+        OperationalAccessScope.user_id == user.id,
+        OperationalAccessScope.is_active.is_(True),
+        OperationalAccessScope.location_id.is_not(None),
+        OperationalAccessScope.department_id.is_(None),
+        OperationalAccessScope.workspace_id.is_(None),
+        OperationalAccessScope.record_class_id.is_(None),
+    )
+    return list(db.scalars(select(Location).where(Location.is_active.is_(True),or_(Location.id.in_(allowed),Location.id.in_(location_only)))))
+
+
 def request_catalog(db, location_id, departments):
     stocked = select(StockBalance.item_id).where(StockBalance.location_id == location_id)
     stmt = select(Item, UnitOfMeasure).join(UnitOfMeasure, Item.base_unit_id == UnitOfMeasure.id).where(
@@ -72,15 +90,15 @@ def request_id(actor_id, client_reference):
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f'hidden-oasis/staff-stock-request/{actor_id}/{client_reference}'))
 
 
-def request_view(row):
+def request_view(db, row):
     return {'id': row.id, 'reference': row.requisition_number, 'status': row.status,
             'location_id': row.location_id, 'note': row.justification,
-            'lines': [{'item_id': line.item_id, 'quantity': str(line.quantity)} for line in row.lines]}
+            'lines': [{'item_id': line.item_id, 'item_name': (db.get(Item,line.item_id).name if db.get(Item,line.item_id) else 'Requested item'), 'quantity': str(line.quantity)} for line in row.lines]}
 
 
-def validate_replay(row, user, p):
+def validate_replay(db, row, user, p):
     if (row.requested_by_user_id != user.id or row.location_id != p.location_id
         or row.justification != p.note or len(row.lines) != 1
         or row.lines[0].item_id != p.item_id or Decimal(row.lines[0].quantity) != p.quantity):
         raise HTTPException(409, 'Request changed. Check your existing request.')
-    return request_view(row)
+    return request_view(db,row)

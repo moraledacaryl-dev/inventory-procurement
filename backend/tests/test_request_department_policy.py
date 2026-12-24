@@ -32,6 +32,8 @@ def test_shared_store_department_privacy(client, monkeypatch):
         for oid in (101,102): db.add(OperationsStockRequestGrant(operations_user_id=oid,location_id=store.id,department_name='Front Desk',display_name=roster[oid]['display_name'],enabled=True,revision=1,updated_by_user_id=owner.id))
         old=PurchaseRequisition(id=old_id,requisition_number=f'PR-OP-{old_id}',department='Front Desk',location_id=store.id,status='submitted',justification='old request',operations_requester_id=101,operations_requester_name='Reception 1',operations_grant_revision=1)
         old.lines=[PurchaseRequisitionLine(item_id=items['unclassified'].id,quantity=1,estimated_unit_cost=15)];db.add(old)
+        legacy_id=str(uuid4());legacy=PurchaseRequisition(id=legacy_id,requisition_number='PR-SR-'+legacy_id,department='Shared synthetic store',location_id=store.id,status='submitted',justification='legacy personal',requested_by_user_id=people['unscoped'].id);legacy.lines=[PurchaseRequisitionLine(item_id=items['unclassified'].id,quantity=1,estimated_unit_cost=15)];db.add(legacy)
+        legacy_user_id=people['unscoped'].id
         locations=(store.id,elsewhere.id);ids={name:item.id for name,item in items.items()};db.commit()
     def login(email):
         r=client.post('/api/v1/auth/login',json={'email':email,'password':'password123'});assert r.status_code==200,r.text;client.cookies.clear();return {'Authorization':'Bearer '+r.json()['access_token']}
@@ -59,6 +61,11 @@ def test_shared_store_department_privacy(client, monkeypatch):
     submit(native,{**payload,'item_id':ids['bar']},staff['cafe'],422)
     submit(native,{**payload,'location_id':other},staff['kitchen'],403)
     submit(native,payload,staff['unscoped'],403)
+    legacy_history=client.get(native,headers=staff['unscoped']).json();assert len(legacy_history)==1 and legacy_history[0]['id']==legacy_id and legacy_history[0]['lines'][0]['item_name']=='unclassified supply' and 'cost' not in str(legacy_history).lower()
+    assert client.get(native,headers=staff['housekeeping']).json()==[]
+    with SessionLocal() as db:
+        scope=db.query(OperationalAccessScope).filter_by(user_id=legacy_user_id).one();scope.is_active=False;db.commit()
+    assert client.get(native,headers=staff['unscoped']).json()==[]
     first=submit(native,payload,staff['kitchen'],201);assert submit(native,payload,staff['kitchen'],201)==first
     second=submit(bridgepath+'/submit',hp,integ,201);assert submit(bridgepath+'/submit',hp,integ,201)==second
     assert 'cost' not in str(first).lower() and 'cost' not in str(second).lower()
@@ -70,6 +77,6 @@ def test_shared_store_department_privacy(client, monkeypatch):
         original=db.query(OperationsStockRequestGrant).filter(OperationsStockRequestGrant.operations_user_id.in_([101,102])).all();assert len(original)==2 and all(x.enabled and x.revision==1 and x.department_name=='Front Desk' for x in original)
         assert db.query(StockDocument).count()==db.query(StockMovement).count()==db.query(IntegrationEvent).count()==0
         assert db.query(StockBalance).one().quantity==Decimal(8)
-        assert db.query(PurchaseRequisition).count()==3
+        assert db.query(PurchaseRequisition).count()==4
     r=client.put(grants,json={'operations_user_id':103,'location_id':store,'department_name':'Housekeeping','enabled':False,'expected_revision':1},headers=owner);assert r.status_code==200,r.text
     submit(bridgepath+'/submit',hp,integ,403)

@@ -34,7 +34,7 @@ def test_room_usage(client, monkeypatch):
     assert client.post(base+"/catalog").status_code==401
     response=client.post(base+"/catalog",headers=key)
     assert response.status_code==200,response.text
-    assert response.json()=={"configuration_revision":1,"location":"HK","items":[{"id":itemid,"name":"Soap","unit":"PC","lot_required":False,"lots":[]}]}
+    assert response.json()=={"configuration_revision":1,"location":"HK","items":[{"id":itemid,"name":"Soap","unit":"PC","precision":0,"lot_required":False,"lots":[]}]}
     def issue(payload,status):
         response=client.post(base+"/issue",headers=key,json=payload)
         assert response.status_code==status,response.text
@@ -81,3 +81,17 @@ def test_room_usage(client, monkeypatch):
     with SessionLocal() as db:
         assert db.scalar(select(StockBalance.quantity).where(StockBalance.item_id==itemid,StockBalance.location_id==locid))==Decimal(4)
         assert db.scalar(select(LotBalance.quantity))==Decimal(4)
+
+    worker={**actual,"turnover_id":15,"approved_by_role":"housekeeper","approved_by_id":3,
+            "approved_by_name":"Room cleaner","lines":[{**actual["lines"][0],"unit":"PC"}]}
+    issue({**worker,"approved_by_id":4},403)
+    issue({**worker,"mode":"return"},403)
+    for qty,unit,status in [("5","PC",409),("1.5","PC",422),("1","KG",409)]:
+        issue({**worker,"lines":[{**worker["lines"][0],"quantity":qty,"unit":unit}]},status)
+    receipt=issue(worker,200)
+    assert issue(worker,200)==receipt
+    issue({**worker,"lines":[{**worker["lines"][0],"quantity":"1"}]},409)
+    with SessionLocal() as db:
+        assert db.scalar(select(StockBalance.quantity).where(StockBalance.item_id==itemid,StockBalance.location_id==locid))==2
+        assert db.scalar(select(LotBalance.quantity))==2
+        assert json.loads(db.get(StockDocument,receipt["record_id"]).notes)["approved_by_role"]=="housekeeper"

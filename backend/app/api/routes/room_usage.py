@@ -101,6 +101,7 @@ class Line(BaseModel):
     model_config=ConfigDict(extra="forbid")
     item_id:str
     lot_id:str|None=None
+    unit:str|None=None
     quantity:Annotated[Decimal,Field(gt=0,max_digits=18,decimal_places=4,allow_inf_nan=False)]
 class Usage(BaseModel):
     model_config=ConfigDict(extra="forbid")
@@ -112,7 +113,7 @@ class Usage(BaseModel):
     operations_user_name:Annotated[str,StringConstraints(min_length=1,max_length=180)]
     approved_by_id:Annotated[int,Field(gt=0)]
     approved_by_name:Annotated[str,StringConstraints(min_length=1,max_length=180)]
-    approved_by_role:Literal["owner","lead","manager","admin"]
+    approved_by_role:Literal["owner","lead","manager","admin","housekeeper"]
     configuration_revision:Annotated[int,Field(gt=0)]
     usage_revision:Annotated[int,Field(gt=0)]=1
     original_record_id:str|None=None
@@ -127,7 +128,7 @@ def catalog(db:Session=Depends(get_db),_=Depends(authorize)):
     for i,(item,unit) in items.items():
         lots=db.scalars(select(InventoryLot).join(LotBalance,LotBalance.lot_id==InventoryLot.id).where(InventoryLot.item_id==i,LotBalance.location_id==loc.id)).all()
         options=[{"id":lot.id,"number":lot.lot_number,"expiry":str(lot.expiry_date) if lot.expiry_date else None} for lot in lots if lot.status=="active" and (not lot.expiry_date or lot.expiry_date>=date.today())]
-        rows.append({"id":i,"name":item.name,"unit":unit.code,"lot_required":bool(lots),"lots":options})
+        rows.append({"id":i,"name":item.name,"unit":unit.code,"precision":min(4,unit.precision),"lot_required":bool(lots),"lots":options})
     return {"configuration_revision":c.revision,"location":loc.name,"items":rows}
 
 def principal(db):
@@ -164,7 +165,11 @@ def prior_movements(db,p,loc_id):
 @router.post("/integrations/room-usage/issue")
 def issue(p:Usage,db:Session=Depends(get_db),_=Depends(authorize)):
     if p.mode=="return" and p.approved_by_role!="owner":fail(403,"Owner must approve physical stock correction")
-    if p.operations_user_id==p.approved_by_id:fail(403,"A different lead must approve actual usage")
+    # Only the private Operations command can attest to a named worker confirmation.
+    if p.approved_by_role=="housekeeper":
+        if (p.operations_user_id,p.operations_user_name)!=(p.approved_by_id,p.approved_by_name):
+            fail(403,"The assigned worker must confirm their own report")
+    elif p.operations_user_id==p.approved_by_id:fail(403,"A different lead must approve actual usage")
     if len({line.item_id for line in p.lines})!=len(p.lines):fail(422,"Combine duplicate supply lines")
     try:
         # Serializes all revisions for one turnover; also keeps calibration immutable while posting.
@@ -175,6 +180,8 @@ def issue(p:Usage,db:Session=Depends(get_db),_=Depends(authorize)):
         # Explicit canonical request equality enables recovery even after calibration is disabled/changed.
         canonical=p.model_dump(mode="json")
         canonical["lines"]=[{"item_id":l.item_id,"quantity":str(l.quantity.normalize()),"lot_id":l.lot_id} for l in sorted(p.lines,key=lambda x:x.item_id)]
+        if p.approved_by_role=="housekeeper":
+            canonical["lines"]=[{**row,"unit":line.unit} for row,line in zip(canonical["lines"],sorted(p.lines,key=lambda x:x.item_id))]
         notes=json.dumps(canonical,sort_keys=True,separators=(",",":"))
         if existing:
             if existing.notes!=notes:fail(409,"Usage revision already posted with different quantities")
@@ -194,6 +201,8 @@ def issue(p:Usage,db:Session=Depends(get_db),_=Depends(authorize)):
         for line in sorted(p.lines,key=lambda x:x.item_id):
             if line.item_id not in items:fail(422,"Only approved room consumables may be recorded")
             item,unit=items[line.item_id]
+            if p.approved_by_role=="housekeeper" and line.unit!=unit.code:
+                fail(409,"Stock unit changed. Recheck actual quantities.")
             if line.quantity!=line.quantity.quantize(Decimal(1).scaleb(-min(4,unit.precision))):fail(422,"Quantity does not match stock unit")
             existing_lots=db.scalars(select(LotBalance).join(InventoryLot,InventoryLot.id==LotBalance.lot_id).where(InventoryLot.item_id==item.id,LotBalance.location_id==loc.id)).all()
             lot=None;balance=None

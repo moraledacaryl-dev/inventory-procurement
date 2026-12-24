@@ -96,6 +96,65 @@ def pos_kitchen_recipe(
     }
 
 
+def modifier_readiness_review(db: Session, mappings: list[PosProductMapping]) -> dict:
+    """Read-only owner review; POS currently does not persist selected modifiers.
+
+    Catalog IDs and labels are evidence, not approved inventory route keys.
+    Never infer a route from either. This report cannot enable stock posting.
+    """
+    items = db.scalars(select(MenuItem).options(selectinload(MenuItem.variants)).where(
+        MenuItem.is_active.is_(True), MenuItem.pos_visible.is_(True),
+    ).order_by(MenuItem.display_name)).unique().all()
+    templates = {x.id: x for x in db.scalars(select(PosModifierTemplate)).all()}
+    mapping_by_sku = {row.external_product_id: row for row in mappings if row.pos_system == 'hidden-oasis-pos'}
+    affected = []
+    for item in items:
+        groups = []
+        configuration_issue = False
+        try:
+            inline = json.loads(item.modifier_groups_json or '[]')
+            template_ids = json.loads(item.modifier_template_ids_json or '[]')
+            if not isinstance(inline, list) or not isinstance(template_ids, list):
+                raise ValueError('Invalid modifier configuration')
+            groups.extend(inline)
+            for template_id in template_ids:
+                template = templates.get(template_id)
+                if not template:
+                    configuration_issue = True
+                elif template.is_active:
+                    groups.append(json.loads(template.config_json))
+            if any(not isinstance(g, dict) or not isinstance(g.get('options'), list) or
+                   any(not isinstance(o, dict) for o in g['options']) for g in groups):
+                raise ValueError('Invalid modifier group')
+        except (TypeError, ValueError):
+            groups = []
+            configuration_issue = True
+        if not groups and not configuration_issue:
+            continue
+        for variant in item.variants:
+            if not variant.is_active:
+                continue
+            mapping = mapping_by_sku.get(variant.sku)
+            affected.append({
+                'sku': variant.sku,
+                'name': item.display_name or item.name,
+                'variant': variant.name,
+                'groups': [
+                    {'id': g.get('id'), 'label': g.get('label'), 'options': [
+                        {'id': o.get('id'), 'label': o.get('label')}
+                        for o in g['options'] if o.get('is_active', True)
+                    ]}
+                    for g in groups
+                ],
+                'mapping_present': bool(mapping),
+                'configured_route_count': len(mapping.modifier_recipe_ids or {}) if mapping else 0,
+                'configuration_issue': configuration_issue,
+                'ready_for_modifier_posting': False,
+            })
+    return {'affected_sku_count':len(affected), 'rows':affected,
+            'reason':'POS does not retain structured sold modifier choices or approved inventory keys. Review only.'}
+
+
 @router.get("/integrations/pos/workspace")
 def pos_workspace(db: Session = Depends(get_db), user: User = Depends(require_permission("integrations.read"))):
     allowed = visible_location_ids(db, user)
@@ -158,6 +217,7 @@ def pos_workspace(db: Session = Depends(get_db), user: User = Depends(require_pe
             "failed_event_count": counts.get("failed", 0),
         },
         "mappings": mapping_rows,
+        "modifier_review": modifier_readiness_review(db, mappings) if user.role == 'owner' else None,
         "events": [{
             "id": row.id,
             "external_event_id": row.external_event_id,

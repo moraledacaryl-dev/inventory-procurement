@@ -1,3 +1,4 @@
+import { exactIngredient } from "../../lib/prepPlanning";
 import { PrepPlanner } from "./prep-planner";
 import { useEffect, useId, useRef, useState } from "react";
 import type { RecipePack, CookView } from "../../lib/offlineRecipes";
@@ -68,17 +69,18 @@ function IngredientScale({ cook }: { cook: CookView }) {
   const [min, max] = flour ? [50, 10000] : [1, 120];
   const target = /^\d{1,5}$/.test(value) && Number(value) >= min && Number(value) <= max ? Number(value) : null;
   const bases = flour?.groups ?? cook.portion_bases ?? [];
-  const scalable = bases.some(base => base !== null);
+  const scalable = flour || (bases.some(base => base !== null) &&
+    cook.ingredients.some(([, lines]) => lines.some(([name, qty]) => !exactIngredient(name, qty))));
   const quantity = (n: number) => flour ? `${n.toLocaleString("en-PH")} g total flour` : `${n} ${n === 1 ? "portion" : "portions"}`;
   if (!cook.ingredients.length) return null;
   return <>
     {scalable ? <div className={styles.portionScale}>
-      <label htmlFor={id}>{flour ? "Target total flour (g)" : "Target portions"}</label>
+      <strong>Reference only · enter actual amounts by hand</strong><label htmlFor={id}>{flour ? "Target total flour (g)" : "Target portions"}</label>
       <div><input id={id} type="number" inputMode="numeric" min={min} max={max} step={1} value={value} placeholder={flour ? String(flour.grams) : "Original"} onChange={e => setValue(e.target.value)} aria-describedby={id + "-help"} aria-invalid={value !== "" && target === null} />
         <button type="button" onClick={() => setValue("")} disabled={!value}>Reset</button></div>
       <p id={id + "-help"}>{value !== "" && target === null ? `Enter a whole number from ${min.toLocaleString("en-PH")} to ${max.toLocaleString("en-PH")}.` : flour ? "Include flour in both tangzhong and main dough. Egg wash stays as written; mix more as needed. Timings and temperatures stay the same." : "Ingredient totals only. Cook in normal batches; timings and temperatures stay the same."}</p>
       <p role="status" className="sr-only">{target ? `Quantities calculated for ${quantity(target)} for marked sections.` : "Showing original quantities."}</p>
-    </div> : <p className={styles.scaleHint}>Original quantities only. This card has no confirmed portion count for its ingredient groups.</p>}
+    </div> : <p className={styles.scaleHint}>Original recipe</p>}
     {cook.ingredients.map(([group, rows], n) => {
       const base = bases[n];
       return <div key={n}><h4>{group}</h4>
@@ -107,6 +109,8 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
     lines.map((_, i) => ({ key: n * 100 + i, stage: stage.key }))));
   const done = stepIds.filter(({ key }) => checked.has(key)).length;
   const next = stepIds.find(({ key }) => !checked.has(key));
+  const held = /\b(hold|held|archived?|unverified|not verified|do not use|withdrawn|obsolete|superseded)\b/i.test(pack.recipe.source_status ?? "");
+  const blocked = held || !cook.ingredients.some(([, lines]) => lines.length);
   const hasPrep = groups.some(stage => stage.key === "prep");
   const proofInPrep = cook.visual === "proof" && hasPrep;
   const jumps = groups.filter(stage => stage.key === "prep" || stage.key === "service" || (!hasPrep && stage.key === "mixed"))
@@ -123,7 +127,7 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
   return <article className={styles.cook}>
     <nav ref={nav} className={styles.cookJump} aria-label="Jump within recipe">
       <button className={styles.allRecipes} onClick={() => choose("")}>← All recipes</button>
-      {[[ "ingredients", "Ingredients" ], ...(jumps.length ? jumps : [["method", "Method"]]), ["prep-planning", "Prep log"], ["checks", "Checks"],
+      {[[ "ingredients", "Ingredients" ], ...(jumps.length ? jumps : [["method", "Method"]]), ...(blocked ? [] : [["prep-planning", "Batch Prep"]]), ["checks", "Checks"],
         ].map(([id,label]) =>
         <button key={id} onClick={() => jump(id)}>{label}</button>)}
     </nav>
@@ -143,10 +147,17 @@ export function CookCard({ pack, choose }: { pack: RecipePack; choose: (key: str
     {cook.flow.length ? <ol className={styles.flow} aria-label="Cooking sequence">{cook.flow.map((step,index) => <li key={index}><b>{String(index+1).padStart(2,"0")}</b>{step}</li>)}</ol> : null}
     <div className={styles.cookGrid}>
       <section id="cook-ingredients" className={styles.cookPanel}><h3 tabIndex={-1}>Ingredients &amp; portions</h3>
-        <PrepPlanner key={pack.actor.id + pack.recipe.key + pack.sha256} pack={pack} />
+        {blocked ? <div className={styles.recipeNotice}>
+          <strong>{held ? "On hold or unverified" : "No ingredient list on this card"}</strong>
+          <p>Do not use this as a current recipe. Ask the kitchen lead for the approved recipe.</p>
+          {pack.recipe.source_evidence.length > 0 && <button type="button" onClick={() => {
+            const page = document.querySelector<HTMLDetailsElement>("#cook-reference details");
+            if (page) page.open = true;
+            jump("reference");
+          }}>See batch reference · {pack.recipe.source_evidence.map(page => page.label).join(" · ")}</button>}
+        </div> : <PrepPlanner key={pack.actor.id + pack.recipe.key + pack.sha256} pack={pack} />}
         <IngredientScale key={pack.recipe.key + pack.sha256} cook={cook} />
         {cook.setup.map(([label, rows], n) => <div key={n}><h4>{label}</h4><ul>{rows.map((line,i) => <li key={i}><Highlight text={line}/></li>)}</ul></div>)}
-        {!cook.ingredients.length && !cook.setup.length ? <p>Exact weights are not recorded on this card. Check the batch source or the listed hold before preparation.</p> : null}
         {cook.related ? <button onClick={() => choose("playbook:" + cook.related)}>Open shared prep · {cook.related}</button> : null}
       </section>
       <section id="cook-method" className={styles.cookPanel}><div className={styles.methodHead}><h3 tabIndex={-1}>Method</h3>{done ? <button onClick={() => setChecked(new Set())}>Reset steps</button> : null}</div>

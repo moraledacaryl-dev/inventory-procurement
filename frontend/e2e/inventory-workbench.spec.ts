@@ -83,9 +83,9 @@ test("kitchen prep opens the non-posting review queue", async ({ page }) => {
   });
   await page.goto("/dashboard");
   const desk = page.getByRole("region", { name: "Choose a task" });
-  await desk.getByRole("button", { name: "Kitchen prep", exact: true }).click();
-  await expect(desk.getByText("Choose a recipe and record the actual yield. Stock stays the same.")).toBeVisible();
-  await expect(desk.getByRole("link", { name: /^Log what you made/ })).toHaveAttribute("href", "/recipes");
+  await desk.getByRole("button", { name: "Batch Prep", exact: true }).click();
+  await expect(desk.getByText("Scale first. Save what you made. Stock stays the same.")).toBeVisible();
+  await expect(desk.getByRole("link", { name: /^Choose a recipe/ })).toHaveAttribute("href", "/recipes?batch=1");
   await desk.getByRole("link", { name: /^Review logged prep/ }).click();
   await expect(page.getByRole("region", { name: "Kitchen prep review" })).toBeVisible();
   await expect(page.getByText("Stock is unchanged.")).toBeVisible();

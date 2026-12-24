@@ -6,7 +6,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.deps import require_permission
+from app.api.deps import get_current_user, require_permission
 from app.core.roles import has_permission
 from app.db.session import get_db
 from app.models.classification import ItemWorkspaceAssignment, OperationalDimension
@@ -17,6 +17,10 @@ from app.services.controls import add_audit, next_document_number
 from app.services.inventory import InventoryError, assert_count_snapshot_current, count_requires_approval, issue_entries, post_document, receipt_entries, transfer_entries
 from app.services.operational_authorization import require_global_operational_access, require_scoped_locations, visible_location_ids
 from app.services.count_entry import checked_quantity, entered_by
+from app.services.ingredient_identity_import import (
+    MARKER, IdentityApply, IdentityBatch, apply_identity_batch, check_preview_token,
+    describe_plan, lock_catalogue, plan_identity_batch, preview_token,
+)
 
 router = APIRouter(tags=["inventory"])
 
@@ -221,6 +225,36 @@ def paged_item_catalogue(
     }
 
 
+def _identity_owner(user: User = Depends(get_current_user)):
+    if user.role != "owner":
+        raise HTTPException(403, "Owner access required")
+    return user
+
+
+@router.post("/items/identity-import/preview")
+def preview_ingredient_identity_import(p: IdentityBatch, db: Session = Depends(get_db), user: User = Depends(_identity_owner)):
+    require_global_operational_access(db, user)
+    result = describe_plan(plan_identity_batch(db, p.rows))
+    return {**result, "preview_token": preview_token(p.rows, user.id)}
+
+
+@router.post("/items/identity-import/apply")
+def apply_ingredient_identity_import(p: IdentityApply, db: Session = Depends(get_db), user: User = Depends(_identity_owner)):
+    require_global_operational_access(db, user)
+    check_preview_token(p.rows, user.id, p.preview_token)
+    try:
+        lock_catalogue(db)
+        result = apply_identity_batch(db, plan_identity_batch(db, p.rows), user.id)
+        db.commit()
+        return result
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "The catalogue changed. Preview again; no identities were created.") from None
+    except HTTPException:
+        db.rollback()
+        raise
+
+
 @router.get("/items/{item_id}", response_model=ItemDetail)
 def item_detail(item_id: str, db: Session = Depends(get_db), user: User = Depends(require_permission("items.read"))):
     item = db.get(Item, item_id)
@@ -258,6 +292,11 @@ def update_item(item_id: str, p: ItemUpdate, db: Session = Depends(get_db), user
     if not item:
         raise HTTPException(404, "Item not found")
     data = p.model_dump(exclude_unset=True)
+    if "description" in data and (item.description or "").startswith(MARKER):
+        provenance = "\n".join(item.description.splitlines()[:2])
+        note = (data["description"] or "").strip()
+        if note != provenance and not note.startswith(provenance + "\n"):
+            data["description"] = provenance + ("\n" + note if note else "")
     if data.get('base_unit_id') and data['base_unit_id']!=item.base_unit_id:
         from app.models.production import Recipe,RecipeLine
         used=db.scalar(select(StockMovement.id).where(StockMovement.item_id==item.id).limit(1)) or db.scalar(

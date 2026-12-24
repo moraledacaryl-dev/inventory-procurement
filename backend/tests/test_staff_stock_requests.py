@@ -5,6 +5,7 @@ from app.db.session import SessionLocal
 from app.models import User, Category, UnitOfMeasure, Location, Item, StockDocument, StockBalance
 from app.models.operations import IntegrationEvent
 from app.models.pass6 import OperationalAccessScope
+from app.models.classification import OperationalDimension
 from app.models.procurement import PurchaseRequisition
 
 def test_named_staff_price_free_stock_request(client):
@@ -16,12 +17,13 @@ def test_named_staff_price_free_stock_request(client):
         receiver=User(email='receiver@example.com',full_name='Named Receiver',role='receiver',password_hash=hash_password('password123'))
         viewer=User(email='viewer@example.com',full_name='Viewer',role='viewer',password_hash=hash_password('password123'))
         db.add_all([hk,kitchen,cat,unit,cleaner,another,receiver,viewer]);db.flush()
-        soap=Item(sku='SOAPX',name='Guest soap',category_id=cat.id,base_unit_id=unit.id,default_location_id=hk.id,standard_cost=20)
-        food=Item(sku='FOODX',name='Flour',category_id=cat.id,base_unit_id=unit.id,default_location_id=kitchen.id,standard_cost=10)
+        hk_dept=OperationalDimension(dimension_type='department',code='housekeeping',name='Housekeeping'); k_dept=OperationalDimension(dimension_type='outlet',code='kitchen',name='Kitchen');db.add_all([hk_dept,k_dept]);db.flush()
+        soap=Item(department_id=hk_dept.id,sku='SOAPX',name='Guest soap',category_id=cat.id,base_unit_id=unit.id,default_location_id=hk.id,standard_cost=20)
+        food=Item(department_id=k_dept.id,sku='FOODX',name='Flour',category_id=cat.id,base_unit_id=unit.id,default_location_id=kitchen.id,standard_cost=10)
         db.add_all([soap,food]);db.flush()
         db.add(StockBalance(item_id=soap.id,location_id=hk.id,quantity=2,average_cost=20))
-        scope=OperationalAccessScope(user_id=cleaner.id,location_id=hk.id,approval_limit=0)
-        db.add_all([scope,OperationalAccessScope(user_id=receiver.id,location_id=kitchen.id,approval_limit=0)]);db.commit()
+        scope=OperationalAccessScope(user_id=cleaner.id,location_id=hk.id,department_id=hk_dept.id,approval_limit=0)
+        db.add_all([scope,OperationalAccessScope(user_id=receiver.id,location_id=kitchen.id,department_id=k_dept.id,approval_limit=0),OperationalAccessScope(user_id=another.id,location_id=hk.id,approval_limit=0)]);db.commit()
         loc,other,item,foreign,scope_id=hk.id,kitchen.id,soap.id,food.id,scope.id
     def auth(email):
         r=client.post('/api/v1/auth/login',json={'email':email,'password':'password123'});assert r.status_code==200,r.text

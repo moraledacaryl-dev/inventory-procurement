@@ -79,3 +79,43 @@ def test_offline_sqlite_stock_request_migration_preserves_schema_and_records(tmp
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute("UPDATE purchase_requisitions SET requested_by_user_id=NULL WHERE requisition_number='MIG-SR-PR'")
     run('-c',VERIFY)
+
+
+SEED_ACTIVE_GRANTS=r"""
+from sqlalchemy import text
+from app.db.session import SessionLocal
+from app.models.ops_stock_request import OperationsStockRequestGrant
+from app.models import User,Location
+with SessionLocal() as d:
+ u=d.query(User).filter_by(email='migration-legacy@example.com').one();l=d.query(Location).filter_by(code='MIG-SR-L').one()
+ for oid in (101,102):d.add(OperationsStockRequestGrant(operations_user_id=oid,location_id=l.id,department_name='Front Desk',display_name='Reception '+str(oid),enabled=True,revision=1,updated_by_user_id=u.id))
+ d.commit()
+"""
+VERIFY_ACTIVE_GRANTS=r"""
+from app.db.session import SessionLocal
+from app.models.ops_stock_request import OperationsStockRequestGrant
+from app.models.request_department import RequestDepartmentAssignment
+from app.models.procurement import PurchaseRequisition
+from app.models.inventory import StockDocument
+with SessionLocal() as d:
+ rows=d.query(OperationsStockRequestGrant).all();assert len(rows)==2 and all(x.enabled and x.department_name=='Front Desk' and x.revision==1 for x in rows)
+ assert d.query(RequestDepartmentAssignment).count()==0 and d.query(PurchaseRequisition).count()==1 and d.query(StockDocument).count()==0
+"""
+
+
+def test_request_department_migration_preserves_active_grants(tmp_path):
+    env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'};schema=None;root=Path(__file__).resolve().parents[1]
+    if engine.dialect.name=='postgresql':
+        schema='request_department_migration_'+uuid.uuid4().hex
+        with engine.begin() as connection:connection.execute(text(f'CREATE SCHEMA {schema}'))
+        env['PGOPTIONS']='-c search_path='+schema
+    else:env['DATABASE_URL']='sqlite:///'+str(tmp_path/'department.sqlite')
+    def run(*args):
+        result=subprocess.run([sys.executable,*args],cwd=root,env=env,capture_output=True,text=True,timeout=150);assert result.returncode==0,result.stdout+'\n'+result.stderr
+    try:
+        run('-m','alembic','upgrade','0040_purchase_review_controls');run('-c',SEED)
+        run('-m','alembic','upgrade','0041_operations_stock_requests');run('-c',SEED_ACTIVE_GRANTS)
+        run('-m','alembic','upgrade','0042_request_departments');run('-c',VERIFY);run('-c',VERIFY_ACTIVE_GRANTS)
+    finally:
+        if schema:
+            with engine.begin() as connection:connection.execute(text(f'DROP SCHEMA {schema} CASCADE'))

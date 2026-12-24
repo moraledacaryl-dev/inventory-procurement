@@ -160,7 +160,7 @@ def create_reorder_requisition(p:ReorderRequisitionCreate,db:Session=Depends(get
 
 # Staff can report demand without access to purchasing, cost entry or approval.
 from pydantic import BaseModel, ConfigDict, Field
-from app.services.staff_stock_requests import staff_locations, request_catalog, request_id, request_view, validate_replay
+from app.services.staff_stock_requests import staff_locations, staff_departments, item_memberships, request_catalog, request_id, request_view, validate_replay
 from uuid import UUID
 
 class StaffStockRequest(BaseModel):
@@ -177,7 +177,7 @@ def staff_stock_catalog(location_id: str | None = None, db: Session = Depends(ge
     if location_id and location_id not in {loc.id for loc in locations}:
         fail(403, 'Ask a manager to assign this store to you.')
     selected = location_id or (locations[0].id if locations else None)
-    entries = request_catalog(db, selected) if selected else []
+    entries = request_catalog(db, selected, staff_departments(db, user, selected)) if selected else []
     return {'locations': [{'id': loc.id, 'name': loc.name} for loc in locations], 'location_id': selected,
             'items': [{'id': item.id, 'name': item.name, 'unit': unit.code, 'precision': min(unit.precision, 4)} for item, unit in entries]}
 
@@ -197,7 +197,9 @@ def submit_staff_stock_request(p: StaffStockRequest, db: Session = Depends(get_d
     identifier = request_id(user.id, p.client_reference)
     existing = load_pr(db, identifier)
     if existing: return validate_replay(existing, user, p)
-    selected = next(((item, unit) for item, unit in request_catalog(db, location.id) if item.id == p.item_id), None)
+    db.scalar(select(Item).where(Item.id == p.item_id).with_for_update())
+    departments = staff_departments(db, user, location.id)
+    selected = next(((item, unit) for item, unit in request_catalog(db, location.id, departments) if item.id == p.item_id), None)
     if not selected: fail(422, 'Choose an item from this store.')
     item, unit = selected
     if p.quantity.normalize().as_tuple().exponent < -min(unit.precision, 4):
@@ -205,7 +207,7 @@ def submit_staff_stock_request(p: StaffStockRequest, db: Session = Depends(get_d
     # The staff report enters the existing manager queue; server-only estimate is never returned.
     # Unique deterministic id and PR number safely bind identical retries without a migration.
     row = PurchaseRequisition(id=identifier, requisition_number=f'PR-SR-{identifier}',
-        department=location.name[:100], location_id=location.id, justification=p.note,
+        department=("Front Desk" if "Front Desk" in departments and user.role != "owner" else " / ".join(sorted(item_memberships(db, item) & departments)) or location.name)[:100], location_id=location.id, justification=p.note,
         status='submitted', requested_by_user_id=user.id)
     row.lines = [PurchaseRequisitionLine(item_id=item.id, quantity=p.quantity,
                  estimated_unit_cost=item.standard_cost, notes='Staff stock request')]

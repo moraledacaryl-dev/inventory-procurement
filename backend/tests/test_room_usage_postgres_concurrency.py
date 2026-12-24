@@ -37,7 +37,7 @@ def test_room_usage_serializes_competing_exact_lot_issues(client,monkeypatch,bou
         iid,lid,lotid=item.id,loc.id,lot.id;db.commit()
     key={"X-Integration-API-Key":"X"*32};path="/api/v1/integrations/room-usage/issue"
     def body(turn,qty):
-        return {"turnover_id":turn,"room_id":turn,"service_date":"2026-12-24","cycle":1,"operations_user_id":3,"operations_user_name":"Cleaner","approved_by_id":4,"approved_by_name":"Lead","approved_by_role":"lead","configuration_revision":1,"lines":[{"item_id":iid,"lot_id":lotid,"quantity":str(qty)}]}
+        return {"turnover_id":turn,"room_id":turn,"service_date":"2026-12-24","cycle":1,"operations_user_id":3,"operations_user_name":"Cleaner","approved_by_id":3,"approved_by_name":"Cleaner","approved_by_role":"housekeeper","configuration_revision":1,"lines":[{"item_id":iid,"lot_id":lotid,"quantity":str(qty),"unit":"HKUNIT"}]}
     def concurrent(first,second):
         barrier=threading.Barrier(2)
         def submit(payload):

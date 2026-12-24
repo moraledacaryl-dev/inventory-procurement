@@ -15,7 +15,10 @@ from app.models.user import User
 from app.models.inventory import Item,Location,UnitOfMeasure
 from app.models.ops_stock_request import OperationsStockRequestGrant as Grant
 from app.models.procurement import PurchaseRequisition as PR,PurchaseRequisitionLine
-from app.services.staff_stock_requests import request_catalog
+from app.services.staff_stock_requests import RESTRICTED_DEPARTMENTS, inherited_department, request_catalog
+from app.models.request_department import RequestDepartmentAssignment
+from sqlalchemy import delete, or_
+from typing import Literal
 from app.services.controls import add_audit
 router=APIRouter(tags=['operations-stock-requests'])
 KEYS=('INVENTORY_STOCK_REQUEST_ROSTER_KEY','OPERATIONS_STOCK_REQUEST_COMMAND_KEY','OPERATIONS_DELIVERY_COMMAND_KEY','INVENTORY_DELIVERY_ROSTER_KEY','INVENTORY_STAFF_PURCHASE_REVIEW_KEY','ROOM_USAGE_COMMAND_KEY','STAFF_INTEGRATION_TOKEN','ACCOUNTING_INTEGRATION_TOKEN','COMMAND_CENTER_INTEGRATION_TOKEN','JWT_SECRET')
@@ -116,7 +119,8 @@ def catalog(p:Catalog,db:Session=Depends(get_db),_=Depends(command_auth)):
     _,grants=active_grants(db,p.operations_user_id)
     location=str(p.location_id) if p.location_id else (grants[0][1].id if grants else None)
     if location and not any(x[1].id==location for x in grants):raise HTTPException(403,'Store not assigned')
-    return {'locations':[{'id':l.id,'name':l.name,'grant_revision':g.revision} for g,l in grants],'location_id':location,'items':[{'id':i.id,'name':i.name,'unit':u.code,'precision':min(u.precision,4)} for i,u in request_catalog(db,location)] if location else []}
+    selected = next((g for g,l in grants if l.id == location), None)
+    return {'locations':[{'id':l.id,'name':l.name,'grant_revision':g.revision} for g,l in grants],'location_id':location,'items':[{'id':i.id,'name':i.name,'unit':u.code,'precision':min(u.precision,4)} for i,u in request_catalog(db,location,{selected.department_name})] if selected else []}
 
 @router.post('/integrations/stock-requests/history')
 def history(p:Actor,db:Session=Depends(get_db),_=Depends(command_auth)):
@@ -137,7 +141,8 @@ def submit(p:Submit,db:Session=Depends(get_db),_=Depends(command_auth)):
         return public_view(db,row)
     existing=db.get(PR,ident)
     if existing:return replay(existing)
-    pair=next(((i,u) for i,u in request_catalog(db,loc.id) if i.id==str(p.item_id)),None)
+    db.scalar(select(Item).where(Item.id == str(p.item_id)).with_for_update())
+    pair=next(((i,u) for i,u in request_catalog(db,loc.id,{grant.department_name}) if i.id==str(p.item_id)),None)
     if not pair:raise HTTPException(422,'Choose an item from your assigned store')
     item,unit=pair
     if p.quantity.normalize().as_tuple().exponent < -min(unit.precision,4):raise HTTPException(422,'Check the stock unit and quantity')
@@ -154,3 +159,38 @@ def submit(p:Submit,db:Session=Depends(get_db),_=Depends(command_auth)):
             return replay(existing)
         raise HTTPException(409,'Request not confirmed; retry unchanged')
     return public_view(db,db.get(PR,ident))
+
+
+class SupplyDepartmentsInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    departments: list[Literal['Housekeeping','Kitchen','Cafe','Bar']] = Field(max_length=4)
+    expected_departments: list[Literal['Housekeeping','Kitchen','Cafe','Bar']] = Field(max_length=4)
+
+
+def supply_view(db, item):
+    current = sorted(db.scalars(select(RequestDepartmentAssignment.department).where(RequestDepartmentAssignment.item_id == item.id)))
+    inherited = inherited_department(db, item)
+    return {'id':item.id,'name':item.name,'sku':item.sku,'departments':current,'inherited_department':inherited if inherited in RESTRICTED_DEPARTMENTS else None}
+
+
+@router.get('/stock-request-item-departments')
+def supply_items(search: str = '', db: Session=Depends(get_db), user=Depends(owner)):
+    if len(search.strip()) < 2: return []
+    term = '%' + search.strip()[:100].replace('\\','\\\\').replace('%','\\%').replace('_','\\_') + '%'
+    stmt = select(Item).where(Item.is_active.is_(True),Item.track_stock.is_(True),or_(Item.name.ilike(term,escape='\\'),Item.sku.ilike(term,escape='\\'))).order_by(Item.name,Item.id).limit(50)
+    return [supply_view(db,item) for item in db.scalars(stmt)]
+
+
+@router.put('/stock-request-item-departments/{item_id}')
+def set_supply_departments(item_id: UUID, p: SupplyDepartmentsInput, db: Session=Depends(get_db), user=Depends(owner)):
+    item = db.scalar(select(Item).where(Item.id == str(item_id),Item.is_active.is_(True),Item.track_stock.is_(True)).with_for_update())
+    if not item: raise HTTPException(404,'Supply not found')
+    current = supply_view(db,item)
+    if set(current['departments']) != set(p.expected_departments): raise HTTPException(409,'Supply access changed. Search again.')
+    departments = sorted(set(p.departments))
+    if current['departments'] == departments: return current
+    db.execute(delete(RequestDepartmentAssignment).where(RequestDepartmentAssignment.item_id == item.id))
+    db.add_all([RequestDepartmentAssignment(item_id=item.id,department=d) for d in departments])
+    add_audit(db,actor_user_id=user.id,action='stock_request_item_departments.changed',entity_type='item',entity_id=item.id,details={'departments':departments})
+    db.commit()
+    return supply_view(db,item)

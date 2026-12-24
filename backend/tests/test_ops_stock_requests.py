@@ -13,6 +13,7 @@ from app.db.session import SessionLocal,engine
 from app.main import app
 from app.models import Category,Item,Location,UnitOfMeasure,StockBalance,StockDocument,StockMovement,User
 from app.models.procurement import PurchaseRequisition
+from app.models.classification import OperationalDimension
 from app.models.operations import IntegrationEvent
 
 @pytest.fixture
@@ -28,7 +29,8 @@ def scenario(client,monkeypatch):
     with SessionLocal() as db:
         db.add(User(email='buyer@example.com',full_name='Synthetic buyer',role='procurement_officer',password_hash=hash_password('password123')))
         cat=Category(name='Bridge supplies');unit=UnitOfMeasure(code='BR-PC',name='Piece',precision=0);h=Location(code='BR-HK',name='Housekeeping store');f=Location(code='BR-FD',name='Front store');db.add_all([cat,unit,h,f]);db.flush()
-        soap=Item(sku='BR-SOAP',name='Soap',category_id=cat.id,base_unit_id=unit.id,default_location_id=h.id,standard_cost=25);pen=Item(sku='BR-PEN',name='Pen',category_id=cat.id,base_unit_id=unit.id,default_location_id=f.id,standard_cost=12);db.add_all([soap,pen]);db.flush();db.add_all([StockBalance(item_id=soap.id,location_id=h.id,quantity=4,average_cost=25),StockBalance(item_id=pen.id,location_id=f.id,quantity=8,average_cost=12)]);ids=(h.id,f.id,soap.id,pen.id);db.commit()
+        hk_dept=OperationalDimension(dimension_type='department',code='housekeeping',name='Housekeeping');db.add(hk_dept);db.flush()
+        soap=Item(department_id=hk_dept.id,sku='BR-SOAP',name='Soap',category_id=cat.id,base_unit_id=unit.id,default_location_id=h.id,standard_cost=25);pen=Item(sku='BR-PEN',name='Pen',category_id=cat.id,base_unit_id=unit.id,default_location_id=f.id,standard_cost=12);db.add_all([soap,pen]);db.flush();db.add_all([StockBalance(item_id=soap.id,location_id=h.id,quantity=4,average_cost=25),StockBalance(item_id=pen.id,location_id=f.id,quantity=8,average_cost=12)]);ids=(h.id,f.id,soap.id,pen.id);db.commit()
     def login(email):
         r=client.post('/api/v1/auth/login',json={'email':email,'password':'password123'});assert r.status_code==200,r.text;return {'Authorization':'Bearer '+r.json()['access_token']}
     owner=login('owner@example.com');buyer=login('buyer@example.com');client.cookies.clear()

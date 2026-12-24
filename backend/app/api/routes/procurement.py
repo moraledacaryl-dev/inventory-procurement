@@ -246,6 +246,7 @@ def approve_requisition(requisition_id:str,db:Session=Depends(get_db),user:User=
     require_requisition_location(db,user,row.location_id)
     if row.status!='submitted': fail(409,'Only submitted requisitions can be approved')
     if row.requested_by_user_id==user.id: fail(409,'Requester cannot approve their own requisition')
+    if row.operations_requester_id is not None and user.role != 'owner': fail(403,'Owner must review Operations stock requests')
     total=sum((Decimal(line.quantity)*Decimal(line.estimated_unit_cost) for line in row.lines),Decimal('0'))
     if row.requisition_number.startswith('PR-SR-') and user.role != 'owner' and any(Decimal(line.estimated_unit_cost) <= 0 for line in row.lines):
         fail(403, 'An owner must review stock requests with no known estimated cost.')
@@ -254,6 +255,7 @@ def approve_requisition(requisition_id:str,db:Session=Depends(get_db),user:User=
 @router.post('/requisitions/{requisition_id}/reject',response_model=PROut)
 def reject_requisition(requisition_id:str,db:Session=Depends(get_db),user:User=Depends(require_permission('procurement.*'))):
     row=load_pr(db,requisition_id)
+    if row and row.operations_requester_id is not None and user.role != 'owner': fail(403,'Owner must review Operations stock requests')
     if not row: fail(404,'Requisition not found')
     require_requisition_location(db,user,row.location_id)
     if row.status not in {'submitted','approved'}: fail(409,'Requisition cannot be rejected')

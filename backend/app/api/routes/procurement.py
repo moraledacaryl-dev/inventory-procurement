@@ -157,6 +157,70 @@ def create_reorder_requisition(p:ReorderRequisitionCreate,db:Session=Depends(get
     row.lines=[PurchaseRequisitionLine(item_id=x.item_id,quantity=x.suggested_quantity,estimated_unit_cost=x.standard_cost,notes=f'Auto-reorder; stock {x.current_quantity}, minimum {x.minimum_stock}, on order {x.on_order_quantity}' + (f'; location:{p.location_id}' if p.location_id else '')) for x in suggestions]
     db.add(row); db.flush(); add_audit(db,actor_user_id=user.id,action='requisition.auto_created',entity_type='purchase_requisition',entity_id=row.id,details={'line_count':len(row.lines),'location_id':p.location_id}); add_notification(db,title='Reorder requisition submitted',message=f'{row.requisition_number} was generated with {len(row.lines)} low-stock items.',severity='info'); db.commit(); return load_pr(db,row.id)
 
+
+# Staff can report demand without access to purchasing, cost entry or approval.
+from pydantic import BaseModel, ConfigDict, Field
+from app.services.staff_stock_requests import staff_locations, request_catalog, request_id, request_view, validate_replay
+from uuid import UUID
+
+class StaffStockRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    location_id: str
+    item_id: str
+    quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4, allow_inf_nan=False)
+    note: str = Field(default='', max_length=300)
+    client_reference: UUID
+
+@router.get('/staff-stock-requests/catalog')
+def staff_stock_catalog(location_id: str | None = None, db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request'))):
+    locations = staff_locations(db, user)
+    if location_id and location_id not in {loc.id for loc in locations}:
+        fail(403, 'Ask a manager to assign this store to you.')
+    selected = location_id or (locations[0].id if locations else None)
+    entries = request_catalog(db, selected) if selected else []
+    return {'locations': [{'id': loc.id, 'name': loc.name} for loc in locations], 'location_id': selected,
+            'items': [{'id': item.id, 'name': item.name, 'unit': unit.code, 'precision': min(unit.precision, 4)} for item, unit in entries]}
+
+@router.get('/staff-stock-requests')
+def list_staff_stock_requests(db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request'))):
+    locations = {loc.id for loc in staff_locations(db, user)}
+    rows = db.scalars(select(PurchaseRequisition).options(selectinload(PurchaseRequisition.lines)).where(
+        PurchaseRequisition.requested_by_user_id == user.id,
+        PurchaseRequisition.location_id.in_(locations), PurchaseRequisition.requisition_number.like('PR-SR-%')
+    ).order_by(PurchaseRequisition.created_at.desc())).all()
+    return [request_view(row) for row in rows]
+
+@router.post('/staff-stock-requests', status_code=201)
+def submit_staff_stock_request(p: StaffStockRequest, db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request'))):
+    location = next((loc for loc in staff_locations(db, user) if loc.id == p.location_id), None)
+    if not location: fail(403, 'Ask a manager to assign this store to you.')
+    identifier = request_id(user.id, p.client_reference)
+    existing = load_pr(db, identifier)
+    if existing: return validate_replay(existing, user, p)
+    selected = next(((item, unit) for item, unit in request_catalog(db, location.id) if item.id == p.item_id), None)
+    if not selected: fail(422, 'Choose an item from this store.')
+    item, unit = selected
+    if p.quantity.normalize().as_tuple().exponent < -min(unit.precision, 4):
+        fail(422, 'Check the quantity and unit of this item.')
+    # The staff report enters the existing manager queue; server-only estimate is never returned.
+    # Unique deterministic id and PR number safely bind identical retries without a migration.
+    row = PurchaseRequisition(id=identifier, requisition_number=f'PR-SR-{identifier}',
+        department=location.name[:100], location_id=location.id, justification=p.note,
+        status='submitted', requested_by_user_id=user.id)
+    row.lines = [PurchaseRequisitionLine(item_id=item.id, quantity=p.quantity,
+                 estimated_unit_cost=item.standard_cost, notes='Staff stock request')]
+    db.add(row)
+    try:
+        db.flush()
+        add_audit(db, actor_user_id=user.id, action='requisition.submitted', entity_type='purchase_requisition', entity_id=row.id, details={'line_count': 1, 'source': 'staff_stock_request'})
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = load_pr(db, identifier)
+        if existing: return validate_replay(existing, user, p)
+        fail(409, 'Request not confirmed. Retry the same request.')
+    return request_view(load_pr(db, identifier))
+
 @router.get('/requisitions',response_model=list[PROut])
 def requisitions(status:str|None=None,db:Session=Depends(get_db),user:User=Depends(require_permission('procurement.read'))):
     stmt=select(PurchaseRequisition).options(selectinload(PurchaseRequisition.lines)).order_by(PurchaseRequisition.created_at.desc())
@@ -183,6 +247,8 @@ def approve_requisition(requisition_id:str,db:Session=Depends(get_db),user:User=
     if row.status!='submitted': fail(409,'Only submitted requisitions can be approved')
     if row.requested_by_user_id==user.id: fail(409,'Requester cannot approve their own requisition')
     total=sum((Decimal(line.quantity)*Decimal(line.estimated_unit_cost) for line in row.lines),Decimal('0'))
+    if row.requisition_number.startswith('PR-SR-') and user.role != 'owner' and any(Decimal(line.estimated_unit_cost) <= 0 for line in row.lines):
+        fail(403, 'An owner must review stock requests with no known estimated cost.')
     require_purchase_approval(db,user,total,location_id=row.location_id)
     row.status='approved'; row.approved_by_user_id=user.id; row.approved_at=now(); add_audit(db,actor_user_id=user.id,action='requisition.approved',entity_type='purchase_requisition',entity_id=row.id); enqueue_event(db,destination_system='command-center',event_type='procurement.requisition.approved',aggregate_type='purchase_requisition',aggregate_id=row.id,idempotency_key=f'requisition-approved:{row.id}',payload={'requisition_id':row.id,'requisition_number':row.requisition_number}); db.commit(); return load_pr(db,row.id)
 @router.post('/requisitions/{requisition_id}/reject',response_model=PROut)

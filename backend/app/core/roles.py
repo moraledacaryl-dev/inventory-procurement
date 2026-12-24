@@ -13,7 +13,7 @@ class Role(StrEnum):
 ROLE_PERMISSIONS = {
     Role.OWNER: {"*"},
     Role.INVENTORY_MANAGER: {
-        "recipes.read", "prep.record", "inventory.*", "items.*", "locations.*", "counts.*", "reports.read",
+        "stock.request", "recipes.read", "prep.record", "inventory.*", "items.*", "locations.*", "counts.*", "reports.read",
         "procurement.read", "suppliers.read", "receiving.read",
     },
     Role.PROCUREMENT_OFFICER: {
@@ -21,11 +21,11 @@ ROLE_PERMISSIONS = {
         "recipes.read", "inventory.read", "items.read", "locations.read",
     },
     Role.RECEIVER: {
-        "receiving.*", "recipes.read", "inventory.read", "procurement.read",
+        "stock.request", "receiving.*", "recipes.read", "inventory.read", "procurement.read",
         "items.read", "locations.read", "suppliers.read",
     },
     Role.COUNTER: {
-        "counts.create", "counts.submit", "counts.read", "recipes.read", "prep.record",
+        "stock.request", "counts.create", "counts.submit", "counts.read", "recipes.read", "prep.record",
     },
     Role.VIEWER: {"*.read"},
 }
@@ -49,6 +49,7 @@ def has_permission(role: str, permission: str) -> bool:
 def accessible_modules(role: str) -> list[str]:
     modules = {
         "dashboard": "inventory.read",
+        "stock-requests": "stock.request",
         "items": "items.read",
         "locations": "locations.read",
         "stock": "inventory.read",

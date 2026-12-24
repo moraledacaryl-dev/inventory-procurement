@@ -20,6 +20,7 @@ const groups:NavGroup[]=[
  {label:"Workspace",items:[
   {href:"/dashboard",label:"Home",icon:"home",module:"dashboard",scopes:["all","shared"]},
   {href:"/items",label:"Inventory",icon:"box",module:"items"},
+  {href:"/stock-requests",label:"Request stock",icon:"cart",module:"stock-requests"},
   {href:"/purchasing",label:"Purchasing",icon:"cart",module:"purchasing"},
   {href:"/fnb",label:"F&B",icon:"factory",module:"dashboard",scopes:["fnb","all"]},
   {href:"/hotel",label:"Property",icon:"hotel",module:"dashboard",scopes:["hotel","all"]},

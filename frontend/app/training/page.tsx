@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import IdentityDraft from "./IdentityDraft";
 import RestartTraining from "./RestartTraining";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, logout } from "../../lib/api";
@@ -75,6 +76,17 @@ export default function TrainingPage() {
     </section>}
     {catalogue && profile && <>
       <section className="training-overview"><div><p className="training-eyebrow">{activePath?.title||catalogue.roles[profile.learner.role]}</p><h1>Welcome back, {profile.learner.name}.</h1><p>Continue your next task below.</p></div><div className="training-progress"><strong>{completed} / {assigned.length}</strong><span>skills demonstrated independently</span><progress aria-label="Training progress" value={completed} max={Math.max(1,assigned.length)}/></div></section>
+      {process.env.NEXT_PUBLIC_INVENTORY_IDENTITY_DRAFT==="1" && (
+        role==="owner" ? <IdentityDraft key={profile.learner.id}/> :
+        <aside>{[
+          ["request-purchase","Check stock and incoming orders. Request only what is missing."],
+          ["quantity-discrepancy","Count what arrived. Record damaged items separately as rejected."],
+          ["issue-kitchen","Record the amount actually taken for use. Check the unit and location."]
+        ].map(([id,tip])=>{
+          const task=assigned.find(row=>row.id===id);
+          return task && <p key={id}>{tip} <button className="training-lesson-title" onClick={()=>setSelected(task)}>{task.title}</button></p>;
+        })}</aside>
+      )}
       <section className="training-next"><div><span>Your next step</span><h2>{profile.attempt?.status==="active"?profile.lesson?.title:next?.title||"Review your training"}</h2><p>{profile.attempt?.status==="active"?"Your saved practice is ready to continue.":"Read the task, then start practising."}</p></div>{profile.attempt?.status==="active"&&profile.lesson?<Link className="training-primary" href={profile.lesson.route}>Continue practice →</Link>:next?<button className="training-primary" onClick={()=>setSelected(next)}>Continue training →</button>:<Link className="training-primary" href="/training/assessments">Open final checks →</Link>}</section>
       <p className="training-final-link"><Link href="/training/assessments">Module and duty-course final checks →</Link></p>
       <nav className="training-tabs" aria-label="Training library"><button aria-current={tab==="course"?"page":undefined} onClick={()=>setTab("course")}>Your course</button><button aria-current={tab==="reference"?"page":undefined} onClick={()=>setTab("reference")}>Quick reference</button><button aria-current={tab==="simulations"?"page":undefined} onClick={()=>setTab("simulations")}>Resort simulations</button></nav>

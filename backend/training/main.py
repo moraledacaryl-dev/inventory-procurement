@@ -385,6 +385,10 @@ def create_training_app(root: Path, *, guard_network: bool = True):
         if not supplied or not secrets.compare_digest(supplied, manager_key):
             raise HTTPException(403, "Trainer access is required to view other employees' progress.")
 
+    if os.getenv("INVENTORY_IDENTITY_DRAFT") == "1":
+        from training.identity_draft import install
+        install(router, identity, require_manager)
+
     @router.get("/management")
     def management(request: Request):
         require_manager(request)

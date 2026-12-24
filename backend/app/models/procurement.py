@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from sqlalchemy import func, select, Boolean, Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import func, select, Boolean, Date, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint, CheckConstraint, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship, column_property
 from sqlalchemy.ext.hybrid import hybrid_property
 from app.db.base import Base
@@ -37,6 +37,7 @@ class SupplierItem(Base):
 
 class PurchaseRequisition(Base):
     __tablename__ = "purchase_requisitions"
+    __table_args__=(CheckConstraint("(requested_by_user_id IS NOT NULL AND operations_requester_id IS NULL AND operations_requester_name IS NULL AND operations_grant_revision IS NULL) OR (requested_by_user_id IS NULL AND operations_requester_id IS NOT NULL AND operations_requester_name IS NOT NULL AND operations_grant_revision IS NOT NULL)",name="ck_pr_named_requester"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     requisition_number: Mapped[str] = mapped_column(String(60), unique=True, index=True)
     department: Mapped[str] = mapped_column(String(100))
@@ -45,7 +46,10 @@ class PurchaseRequisition(Base):
     needed_by: Mapped[date | None] = mapped_column(Date, nullable=True)
     justification: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="draft", index=True)
-    requested_by_user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"))
+    requested_by_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True)
+    operations_requester_id: Mapped[int | None] = mapped_column(Integer, nullable=True,index=True)
+    operations_requester_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    operations_grant_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
     approved_by_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"), nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

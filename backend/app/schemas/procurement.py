@@ -25,7 +25,7 @@ class ReorderRequisitionCreate(BaseModel):
 class PRLineOut(ORMModel):
     id:str; item_id:str; quantity:Decimal; estimated_unit_cost:Decimal; notes:str|None
 class PROut(ORMModel):
-    id:str; requisition_number:str; department:str; location_id:str|None; needed_by:date|None; justification:str|None; status:str; requested_by_user_id:str; approved_by_user_id:str|None; approved_at:datetime|None; created_at:datetime; lines:list[PRLineOut]
+    id:str; requisition_number:str; department:str; location_id:str|None; needed_by:date|None; justification:str|None; status:str; requested_by_user_id:str|None; operations_requester_id:int|None=None; operations_requester_name:str|None=None; approved_by_user_id:str|None; approved_at:datetime|None; created_at:datetime; lines:list[PRLineOut]
 class ReorderSuggestion(BaseModel):
     item_id:str; sku:str; item_name:str; location_id:str|None; location_name:str|None; current_quantity:Decimal; minimum_stock:Decimal; on_order_quantity:Decimal; suggested_quantity:Decimal; standard_cost:Decimal; preferred_supplier_id:str|None; preferred_supplier_name:str|None; lead_time_days:int|None
 class QuoteLineIn(BaseModel):

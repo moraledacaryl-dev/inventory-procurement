@@ -55,6 +55,7 @@ const groups:NavGroup[]=[
  {label:"Admin",items:[
   {href:"/users",label:"Count staff",icon:"users",module:"users"},
   {href:"/settings/classification",label:"Settings",icon:"settings",module:"items",scopes:["all","shared","assets"]},
+  {href:"/settings/operations-stock-requests",label:"Staff stock requests",icon:"cart",module:"users",scopes:["all","shared","assets"]},
   {href:"/settings/access-scopes",label:"Access",icon:"users",module:"users",scopes:["all","shared","assets"]},
   {href:"/integrations",label:"Integrations",icon:"plug",module:"integrations",scopes:["all","shared","assets"]},
   {href:"/readiness",label:"System health",icon:"shield",module:"readiness",scopes:["all","shared","assets"]}

@@ -40,3 +40,5 @@ from app.models.tutorial import KitchenTutorial, TutorialAssignment
 from app.models.expected_delivery import ExpectedDelivery, ExpectedDeliveryLine, ExpectedDeliveryReceipt, ExpectedDeliveryReceiptLine, ExpectedDeliveryCODPayment
 from app.models.room_usage import RoomUsageConfiguration
 from app.models.expected_delivery import SupplierSourceReference, StaffPurchaseStockPosting, StaffPurchaseStockLine, ExpectedDeliveryDiscrepancyReview
+
+from app.models.ops_stock_request import OperationsStockRequestGrant

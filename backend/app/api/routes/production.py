@@ -21,6 +21,7 @@ from app.services.batch_execution import validate_co_products
 from app.services.pos_lots import allocate_sale_lots
 from app.services.inventory import _balance
 from app.services.recipe_dependencies import dependency_review
+from app.services.ingredient_identity_import import is_identity_only_item
 from app.services.operational_authorization import visible_location_ids, require_scoped_locations, require_global_operational_access
 
 router=APIRouter(tags=['production'])
@@ -94,7 +95,12 @@ def require_recipe_item(db:Session,item_id:str,allowed:set[str],label:str)->Item
 def recipe_entries(db,recipe:Recipe,location_id:str,output_quantity:Decimal,consume_only:bool=False):
     entries=[]; total_cost=Decimal('0')
     for item_id,qty in physical_requirements(db,recipe,output_quantity).items():
-        cost=avg_cost(db,item_id,location_id); total_cost+=qty*cost
+        cost=avg_cost(db,item_id,location_id)
+        if is_identity_only_item(db.get(Item,item_id)):
+            stock=db.scalar(select(StockBalance).where(StockBalance.item_id==item_id,StockBalance.location_id==location_id))
+            if not stock or Decimal(stock.average_cost)<=0:
+                raise InventoryError('Ingredient cost not verified; record a positive verified stock receipt before consumption.')
+        total_cost+=qty*cost
         entries.append({'item_id':item_id,'location_id':location_id,'quantity':-qty,'unit_cost':cost,'reason':'recipe consumption'})
     if not consume_only: entries.append({'item_id':recipe.output_item_id,'location_id':location_id,'quantity':output_quantity,'unit_cost':total_cost/output_quantity,'reason':'production output'})
     return entries,total_cost
@@ -156,6 +162,8 @@ def recipe_cost(recipe_id:str,location_id:str,db:Session=Depends(get_db),user:Us
         review=dependency_review(db,recipe,location_id)
         required=physical_requirements(db,recipe,recipe.yield_quantity)
     except InventoryError as exc:fail(409,str(exc))
+    if review.get('unverified_identity_cost_lines'):
+        fail(409,'Ingredient cost not verified; review material valuation before estimating recipe cost.')
     possible=[balance(db,item_id,location_id)/quantity*Decimal(recipe.yield_quantity) for item_id,quantity in required.items() if quantity>0]
     return RecipeCostOut(recipe_id=recipe.id,yield_quantity=recipe.yield_quantity,total_cost=Decimal(review['total_batch_cost']),
         cost_per_output_unit=Decimal(review['cost_per_output_unit']),available_output_quantity=min(possible) if possible else Decimal('0'))
@@ -185,8 +193,8 @@ def complete_batch(batch_id:str,p:ProductionComplete,db:Session=Depends(get_db),
     recipe=load_recipe(db,batch.recipe_id)
     if not recipe or recipe.status!='approved' or recipe.release_blockers:fail(409,'The resolved approved recipe version is required')
     if db.get(Item,recipe.output_item_id).material_kind=='semi_finished':fail(422,'Prepared stock requires actual batch execution with its production lot label')
-    entries,total=recipe_entries(db,recipe,batch.location_id,p.actual_quantity)
     try:
+        entries,total=recipe_entries(db,recipe,batch.location_id,p.actual_quantity)
         doc=post_document(db,kind='production',actor_id=user.id,entries=entries,reference=batch.batch_number,notes=batch.notes,commit=False)
         batch.actual_quantity=p.actual_quantity; batch.status='completed'; batch.completed_by_user_id=user.id; batch.completed_at=now(); batch.stock_document_id=doc.id
         add_audit(db,actor_user_id=user.id,action='production.completed',entity_type='production_batch',entity_id=batch.id,details={'actual_quantity':str(p.actual_quantity),'total_cost':str(total)})

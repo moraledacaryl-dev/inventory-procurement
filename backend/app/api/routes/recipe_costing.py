@@ -93,6 +93,7 @@ def costing_payload(db: Session, recipe: Recipe, location_id: str):
             "optional": line.optional,
             "available_quantity": str(available),
             "unit_cost": str(unit_cost),
+            "identity_cost_unverified": dependency_lines[line.ingredient_item_id]["identity_cost_unverified"],
             "line_cost": str(line_cost),
             "cost_share_percent": "0",
         })
@@ -137,6 +138,7 @@ def costing_payload(db: Session, recipe: Recipe, location_id: str):
             "cost_per_output_unit": str(unit_cost),
             "available_output_quantity": str(min(possible) if possible else Decimal("0")),
             "missing_cost_lines": dependency['missing_cost_lines'],
+            "unverified_identity_cost_lines": dependency["unverified_identity_cost_lines"],
             "constrained_lines": sum(1 for line in lines if not line["optional"] and Decimal(line["available_quantity"]) < Decimal(line["effective_quantity"])),
         },
         "lines": lines,

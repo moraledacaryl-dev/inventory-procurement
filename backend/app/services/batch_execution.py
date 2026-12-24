@@ -11,6 +11,7 @@ from app.models.production import ProductionLotMovement
 from app.services.count_entry import checked_quantity, count_unit_choices
 from app.services.inventory import InventoryError, _balance, post_document
 from app.services.material_bom import physical_requirements
+from app.services.ingredient_identity_import import is_identity_only_item
 
 
 def fingerprint(payload):
@@ -113,6 +114,8 @@ def execute_actual(db,batch,recipe,payload,actor_id,main_output):
         if quantity>Decimal(balances[item_id,batch.location_id].quantity):
             raise InventoryError('Insufficient physical material stock; reconcile through an authorized adjustment first')
         cost=Decimal(balances[item_id,batch.location_id].average_cost)
+        if is_identity_only_item(item) and cost<=0:
+            raise InventoryError('Ingredient cost not verified; record a positive verified stock receipt before consumption.')
         if cost==0 and not material.zero_cost_evidence:
             raise InventoryError('Material valuation is unknown; verify its receipt cost or document an actual zero-cost reason')
         lots=consume_lots(db,batch,item,quantity,material.lots)

@@ -17,6 +17,7 @@ from app.services.controls import add_audit, add_notification, enqueue_event
 from app.services.inventory import InventoryError, post_document
 from app.services.operational_authorization import require_scoped_locations
 from app.services.material_bom import physical_requirements
+from app.services.ingredient_identity_import import is_identity_only_item
 from app.services.batch_execution import execute_actual, fingerprint
 from app.services.inventory import _balance
 
@@ -108,7 +109,7 @@ def execution_snapshot(db: Session, batch: ProductionBatch) -> dict:
         materials.append({'item_id':item_id,'item_name':item.name,'base_unit_id':item.base_unit_id,
             'base_unit_code':db.get(UnitOfMeasure,item.base_unit_id).code,
             'lots':[{'lot_id':lot.id,'lot_number':lot.lot_number,'quantity':balance.quantity,'expiry_date':lot.expiry_date,'status':lot.status} for balance,lot in lots],
-            'planned_quantity':planned,'unit_cost':cost,'planned_cost':planned*cost,'optional':False})
+            'planned_quantity':planned,'unit_cost':cost,'planned_cost':planned*cost,'identity_cost_unverified':is_identity_only_item(item) and cost<=0,'optional':False})
     return {
         "batch": {
             "id": batch.id,
@@ -139,6 +140,7 @@ def execution_snapshot(db: Session, batch: ProductionBatch) -> dict:
         },
         "materials": materials,
         "planned_total_cost": total_planned_cost,
+        "unverified_identity_cost_lines":sum(1 for line in materials if line["identity_cost_unverified"]),
         "planned_cost_per_output_unit": total_planned_cost / Decimal(batch.planned_quantity),
     }
 

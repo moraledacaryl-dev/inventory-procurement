@@ -11,6 +11,7 @@ from app.models.inventory_operations import InventoryLot, LotBalance, StockReser
 from app.models.user import User
 from app.services.operational_authorization import require_scoped_locations
 from app.services.controls import add_audit, enqueue_event, next_document_number
+from app.services.ingredient_identity_import import is_identity_only_item
 
 class InventoryError(ValueError): pass
 
@@ -216,6 +217,18 @@ def post_document(db: Session, *, kind: str, actor_id: str, entries: list[dict],
         _get_item(db, item_id)
         _get_location(db, location_id)
         locked_balances[(item_id, location_id)] = _balance(db, item_id, location_id)
+
+    # Identity-only ingredient creation deliberately never establishes valuation.
+    # Operational consumption must use actual positive book cost, not a submitted
+    # or estimated standard price. Counts, waste and corrections retain their
+    # existing independent workflows.
+    if kind in {"issue", "staff_meal", "production", "pos_sale_consumption"}:
+        for entry in entries:
+            if Decimal(entry["quantity"]) < 0:
+                item = _get_item(db, entry["item_id"])
+                locked = locked_balances[(item.id, entry["location_id"])]
+                if is_identity_only_item(item) and Decimal(locked.average_cost) <= 0:
+                    raise InventoryError("Ingredient cost not verified; record a positive verified stock receipt before consumption.")
 
     # PostgreSQL document_sequences.prefix is VARCHAR(20). Keep stable, unique
     # abbreviated series for new stock document kinds; ledger kind itself stays exact.

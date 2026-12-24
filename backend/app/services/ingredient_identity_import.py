@@ -20,6 +20,10 @@ from app.services.controls import add_audit
 from app.services.item_import import normalized_name
 
 MARKER = "Identity-only import: initial cost unverified; no opening stock."
+def is_identity_only_item(item: Item | None) -> bool:
+    return bool(item and (item.description or "").startswith(MARKER))
+
+
 SOURCE_SKU = re.compile(r"HO-ING-[A-Z0-9]+(?:-[A-Z0-9]+)*-(?:G|ML)-[A-F0-9]{6}")
 
 

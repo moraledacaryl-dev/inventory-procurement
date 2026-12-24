@@ -9,6 +9,7 @@ from app.models.inventory import Item, Location, StockBalance, StockDocument, St
 from app.models.staff_meals import StaffMeal, StaffMealLine
 from app.services.controls import add_audit
 from app.services.inventory import InventoryError, active_reserved_quantity, post_document
+from app.services.ingredient_identity_import import is_identity_only_item
 
 
 class StaffMealError(ValueError):
@@ -45,6 +46,8 @@ def _validate_lines(db: Session, location_id: str, lines, *, check_availability:
         reserved = active_reserved_quantity(db, item.id, location_id)
         available = physical - reserved
         unit_cost = Decimal(balance.average_cost) if balance else Decimal(item.standard_cost or 0)
+        if check_availability and is_identity_only_item(item) and (not balance or Decimal(balance.average_cost)<=0):
+            raise StaffMealError("Ingredient cost not verified; record a positive verified stock receipt before consumption.")
         if check_availability and available < quantity and (reserved > 0 or not item.allow_negative_stock):
             raise StaffMealError(f"Insufficient unreserved stock for {item.sku} at location")
         line_cost = quantity * unit_cost

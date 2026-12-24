@@ -4,6 +4,7 @@ from sqlalchemy import select
 from app.models.inventory import Item, StockBalance
 from app.models.production import Recipe, RecipeLine
 from app.services.inventory import InventoryError
+from app.services.ingredient_identity_import import is_identity_only_item
 from app.services.material_bom import selected_recipe
 
 
@@ -37,10 +38,11 @@ def dependency_review(db,recipe,location_id,stack=()):
             if child:
                 contains.update(child['allergens']['contains']);may.update(child['allergens']['may_contain'])
                 unknown.update(child['allergens']['unverified_item_ids'])
+        unverified_identity_cost = (is_identity_only_item(item) and cost <= 0) or bool(source=='selected_recipe_estimate' and child and child.get('unverified_identity_cost_lines'))
         line_cost=quantity*cost;total+=line_cost
         lines.append({'item_id':item.id,'name':item.name,'material_kind':item.material_kind,'track_stock':item.track_stock,
             'base_unit_id':item.base_unit_id,'quantity':str(quantity),'cost_source':source,'unit_cost':str(cost),
-            'line_cost':str(line_cost),'selected_component_recipe_id':line.component_recipe_id,'upstream':child})
+            'line_cost':str(line_cost),'identity_cost_unverified':unverified_identity_cost,'selected_component_recipe_id':line.component_recipe_id,'upstream':child})
     primary_share=1-sum((Decimal(p['cost_share']) for p in recipe.co_products or []),Decimal(0))
     uses=db.execute(select(Recipe.id,Recipe.code,Recipe.version,Recipe.status).join(RecipeLine,RecipeLine.recipe_id==Recipe.id).where(
         RecipeLine.ingredient_item_id==recipe.output_item_id)).all()
@@ -49,6 +51,6 @@ def dependency_review(db,recipe,location_id,stack=()):
         'formulation_role':recipe.formulation_role,'source_reference':recipe.source_reference,'release_blockers':recipe.release_blockers,
         'output_item_id':recipe.output_item_id,'yield_quantity':str(recipe.yield_quantity),'total_batch_cost':str(total),
         'primary_output_cost_share':str(primary_share),'cost_per_output_unit':str(total*primary_share/Decimal(recipe.yield_quantity)),
-        'missing_cost_lines':missing,'allergens':{'contains':sorted(contains),'may_contain':sorted(may),
+        'missing_cost_lines':missing,'unverified_identity_cost_lines':sum(1 for row in lines if row['identity_cost_unverified']),'allergens':{'contains':sorted(contains),'may_contain':sorted(may),
             'unverified_item_ids':sorted(unknown),'verified_complete':not unknown},'inputs':lines,
         'where_used':[{'recipe_id':i,'code':c,'version':v,'status':s} for i,c,v,s in uses]}

@@ -29,6 +29,7 @@ with sync_playwright() as pw:
             expect(box.get_by_text("The cost is unknown")).to_have_count(0)
             expect(box.get_by_text("The item is free")).to_be_visible(timeout=32000)
             box.get_by_text("The item is free").click()
+            expect(box.get_by_text("Not verified means the cost is unknown, not free. Choose the other answer.", exact=True)).to_be_visible()
             expect(box.get_by_label("Trainer key")).to_have_count(0)
             box.get_by_text("The cost is unknown").click()
             box.get_by_label("Trainer key").fill(key)

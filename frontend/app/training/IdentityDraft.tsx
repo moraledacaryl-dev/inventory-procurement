@@ -45,7 +45,7 @@ export default function IdentityDraft({role}:{role:string}) {
       : frame<captions.length ? <p aria-live="polite">{frame+1} / 4 · {captions[frame]}</p>
       : <>
         <p>What does Not verified mean?</p>
-        <button onClick={()=>setMessage("Zero means free. Check the cost separately.")}>The item is free</button>{" "}
+        <button onClick={()=>setMessage("Not verified means the cost is unknown, not free. Choose the other answer.")}>The item is free</button>{" "}
         <button onClick={()=>{setMessage("");setPassed(true)}}>The cost is unknown</button>{" "}
         <button onClick={()=>{setMessage("");setFrame(0)}}>Replay</button>
       </>}

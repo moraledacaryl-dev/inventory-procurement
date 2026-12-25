@@ -6,25 +6,32 @@ that none is there. Items tracked in pieces do not need a scale.
 
 ## Sealed and opened packs
 
-Use **Weigh opened packs or containers** on the verified stock item. Choose the
-matching setup. When there is none, select **Set up a package** and follow the
-steps on that item:
+For liquid measured in mL or L, enter the amount you measured in the main
+count field. Or select **Count sealed liquid packs**:
 
-1. Name the exact brand and package size. Copy the net quantity from the
-   printed label, including its unit.
-2. Weigh one full, unopened package. Enter the scale reading in grams. No need
-   to empty a pack. For mL calculations, use both net quantities if printed;
-   otherwise use a known or estimated density for that exact product. If
-   those measurements are unavailable, keep counting in the regular field or
-   document the actual observation for review rather than assuming a density.
-3. Save the setup. Enter the number of matching sealed packs and each opened
-   pack's gross weight. **Use this total** replaces the worksheet quantity;
-   then select **Save my counts**. The displayed estimate is not a second entry.
+1. Enter the number of sealed packs and the mL printed on one pack.
+2. Enter the measured mL left in the opened packs.
+3. Select **Use liquid total**, then **Save my counts**.
 
-For example: a synthetic 200 mL product with a 220 g full gross weight and
-an estimated density of 1.05 g/mL has an implied 10 g carton tare. An
-opened pack weighing 115 g has approximately 100 mL left. Together with five
-sealed packs this gives an estimated total of 1,100 mL.
+If you weigh opened packs, choose **Weigh opened packs or containers** and
+select the saved setup for the same brand and size. If there is no setup,
+select **Set up a package**:
+
+1. Enter the exact brand and size and copy the net amount and unit on the label.
+2. Weigh one matching full unopened pack. If both mL and grams are printed,
+   copy both. Otherwise weigh an empty pack of the same brand and size.
+3. Save the setup. Enter the number of sealed packs and the actual scale
+   reading for each opened pack. Select **Use this total**, then
+   **Save my counts**.
+
+For example, five sealed 200 mL cartons and 100 mL measured from an opened
+carton total 1,100 mL. For a matching carton setup, 220 g full and 10 g
+empty with 200 mL printed on the label lets the app work out that an
+opened carton weighing 115 g holds approximately 100 mL.
+
+If you cannot measure mL and do not have a matching verified setup, report
+the actual grams for supervisor review. Leave the unknown count blank;
+never guess or enter zero just because it is unknown.
 
 ## Stock in a reusable container
 
@@ -41,6 +48,10 @@ The calculator cannot change a stock unit or post an adjustment. Package
 measurements and applied conversions are retained in the audit log; regular
 count approval still applies. Ingredient discoveries not mapped to a verified
 item, and offline counts, use their existing observation workflow.
+
+### Supervisor setup only
+
+Only a user with count approval permission can enter and explicitly confirm a verified product density when needed. Older manually entered values remain unverified until a supervisor confirms the exact value for the same item and location. Do not use guessed values. Unresolved observations must be reviewed and recounted before stock can be posted.
 
 ### Count times and deliveries
 

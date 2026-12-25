@@ -18,7 +18,7 @@ from app.models.count_packages import CountPackageProfile
 from app.services.controls import add_audit, add_notification
 from app.services.inventory import InventoryError, assert_count_snapshot_current, count_requires_approval, post_document
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids
-from app.services.count_entry import checked_quantity, count_unit_choices, entered_by
+from app.services.count_entry import checked_quantity, count_unit_choices, entered_by, has_pending_observations
 from app.services.count_checklist import ingredient_checklist, verify_checklist_reference
 from app.services.count_packages import (
     PackageInputs, PackagePreview, PackageProfileCreate, package_total, profile_payload, valid_package_base,
@@ -170,7 +170,13 @@ def serialize_session(db: Session, session: CountSession, viewer: User) -> dict:
     }
 
 
+def require_resolved_observations(db: Session, count_id: str):
+    if has_pending_observations(db, count_id):
+        fail(409, "Pending observations need supervisor review before stock can be posted.")
+
+
 def finalize_count(db: Session, session: CountSession, user: User):
+    require_resolved_observations(db, session.id)
     assert_count_snapshot_current(db, session)
     current = live_balances(db, session.location_id)
     entries = []
@@ -367,16 +373,27 @@ def get_count_package_profiles(count_id: str, item_id: str, db: Session = Depend
 def create_count_package_profile(count_id: str, item_id: str, payload: PackageProfileCreate,
                                  db: Session = Depends(get_db), user: User = Depends(require_permission("counts.create"))):
     session, _ = package_context(db, count_id, item_id, user, lock=True)
+    if payload.density_g_per_ml is not None and not has_permission(user.role, "counts.approve"):
+        fail(403, "Use a matching supervisor-verified setup or measure the actual liquid in mL.")
+    if payload.density_g_per_ml is not None and not payload.density_confirmed:
+        fail(422, "Confirm the exact verified density for this product before saving.")
     label_key = payload.package_label.casefold()
     query = select(CountPackageProfile).where(
         CountPackageProfile.item_id == item_id, CountPackageProfile.location_id == session.location_id,
         CountPackageProfile.label_key == label_key,
     )
-    values = payload.model_dump(exclude={"package_label"})
+    values = payload.model_dump(exclude={"package_label", "density_confirmed"})
 
     def verify_existing(row):
         if any(getattr(row, name) != value for name, value in values.items()):
             fail(409, "This package label already has different measurements. Use the saved profile or contact a supervisor.")
+        if payload.density_confirmed and (not row.density_verified_at or not row.density_verified_by_user_id):
+            row.density_verified_at = datetime.now(timezone.utc)
+            row.density_verified_by_user_id = user.id
+            add_audit(db, actor_user_id=user.id, action="count.package_density_verified", entity_type="count_session",
+                      entity_id=session.id, details={"profile": profile_payload(row), "item_id": item_id,
+                                                     "location_id": session.location_id})
+            db.commit()
         return profile_payload(row)
 
     existing = db.scalar(query)
@@ -385,7 +402,9 @@ def create_count_package_profile(count_id: str, item_id: str, payload: PackagePr
 
     row = CountPackageProfile(
         item_id=item_id, location_id=session.location_id, package_label=payload.package_label, label_key=label_key,
-        source_count_id=session.id, created_by_user_id=user.id, **values,
+        source_count_id=session.id, created_by_user_id=user.id,
+        density_verified_at=datetime.now(timezone.utc) if payload.density_confirmed else None,
+        density_verified_by_user_id=user.id if payload.density_confirmed else None, **values,
     )
     try:
         db.add(row)
@@ -486,6 +505,7 @@ def submit_count(count_id: str, db: Session = Depends(get_db), user: User = Depe
         return serialize_session(db, session, user)
     if session.status != "open":
         fail(409, "Only open count sessions can be submitted")
+    require_resolved_observations(db, session.id)
     if not session.lines:
         fail(422, "No catalogue lines yet. Save physical observations for supervisor item mapping first.")
     missing = [line.item_id for line in session.lines if line.counted_quantity is None]

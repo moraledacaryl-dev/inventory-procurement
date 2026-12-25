@@ -2,12 +2,17 @@
 from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.models.inventory import Item, UnitOfMeasure
+from app.models.inventory import CountException, Item, UnitOfMeasure
 from app.models.inventory_operations import UnitConversion
 from app.models.audit_log import AuditLog
 
 METRIC = {"G": ("mass", Decimal("1")), "KG": ("mass", Decimal("1000")),
           "ML": ("volume", Decimal("1")), "L": ("volume", Decimal("1000"))}
+
+
+def has_pending_observations(db: Session, count_id: str) -> bool:
+    return db.scalar(select(CountException.id).where(CountException.count_session_id == count_id,
+                                                      CountException.status == "pending").limit(1)) is not None
 
 
 def entered_by(db:Session,count_id:str,user_id:str)->bool:

@@ -24,6 +24,8 @@ class CountPackageProfile(Base):
     label_net_weight_g: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     empty_tare_g: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     density_g_per_ml: Mapped[Decimal | None] = mapped_column(Numeric(10, 6))
+    density_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    density_verified_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
     created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     source_count_id: Mapped[str] = mapped_column(ForeignKey("count_sessions.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

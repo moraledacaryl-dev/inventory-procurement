@@ -24,6 +24,7 @@ class PackageProfileCreate(BaseModel):
     label_net_weight_g: PositiveQuantity | None = None
     empty_tare_g: PositiveQuantity | None = None
     density_g_per_ml: Density | None = None
+    density_confirmed: bool = False
 
     @model_validator(mode="after")
     def validate_evidence(self):
@@ -34,6 +35,8 @@ class PackageProfileCreate(BaseModel):
             raise ValueError("Provide both the printed net amount and its unit")
         if self.label_net_weight_g is not None and self.label_net_unit != "ml":
             raise ValueError("Extra printed grams apply to a label with net mL")
+        if self.density_confirmed and self.density_g_per_ml is None:
+            raise ValueError("Enter a verified density before confirming it")
         if self.label_net_weight_g is not None and self.density_g_per_ml is not None:
             raise ValueError("Use either printed grams or measured product density, not both")
         if self.full_gross_g is not None and self.label_net_quantity is None:
@@ -95,6 +98,7 @@ def profile_payload(profile: CountPackageProfile) -> dict:
         "package_label": profile.package_label,
         "label_net_unit": profile.label_net_unit,
         "created_at": profile.created_at.isoformat(),
+        "density_verified": bool(profile.density_verified_at and profile.density_verified_by_user_id),
         **{field: str(value) if (value := getattr(profile, field)) is not None else None
            for field in ("full_gross_g", "label_net_quantity", "label_net_weight_g", "empty_tare_g", "density_g_per_ml")},
     }
@@ -110,6 +114,13 @@ def valid_package_base(unit: UnitOfMeasure) -> tuple[str, Decimal]:
 def product_density(profile):
     if profile.label_net_weight_g is not None:
         return profile.label_net_weight_g / profile.label_net_quantity
+    # Full and genuinely matching empty pack weights plus its printed volume
+    # establish an item-specific measured conversion without staff entering it.
+    if (profile.label_net_unit == "ml" and profile.full_gross_g is not None
+            and profile.empty_tare_g is not None and profile.full_gross_g > profile.empty_tare_g):
+        return (profile.full_gross_g - profile.empty_tare_g) / profile.label_net_quantity
+    if isinstance(profile, CountPackageProfile) and not (profile.density_verified_at and profile.density_verified_by_user_id):
+        return None  # Legacy estimates are retained but never converted without confirmation.
     return profile.density_g_per_ml
 
 
@@ -119,6 +130,8 @@ def label_weight_g(profile):
     density = product_density(profile)
     if profile.label_net_unit == "ml" and density is not None:
         return (profile.label_net_weight_g if profile.label_net_weight_g is not None
+                else profile.full_gross_g - profile.empty_tare_g
+                if profile.full_gross_g is not None and profile.empty_tare_g is not None
                 else profile.label_net_quantity * density)
     return None
 
@@ -128,7 +141,7 @@ def measured_content_g(profile: CountPackageProfile, gross_g: Decimal) -> Decima
     if tare is None:
         label_weight = label_weight_g(profile)
         if profile.full_gross_g is None or label_weight is None:
-            raise ValueError("This package needs a measured tare or verified full-package weight")
+            raise ValueError("This package needs a measured tare or a verified saved setup. Measure mL directly or report the actual grams for review.")
         tare = profile.full_gross_g - label_weight
     if gross_g < tare:
         raise ValueError("Measured weight is below the container tare; check the package and scale")
@@ -161,7 +174,7 @@ def package_total(db: Session, inputs: PackageInputs, *, item_id: str, location_
         if dimension == "volume":
             density = product_density(profile)
             if density is None:
-                raise ValueError("Grams cannot be converted to the stock unit mL/L without this product's verified density")
+                raise ValueError("Measure the actual liquid in mL/L or use a matching supervisor-verified setup. Report the actual grams for review if needed.")
             available /= density
         total += available / factor
         evidence.append({"profile": profile_payload(profile), "gross_g": str(measurement.gross_g), "net_weight_g": str(net_g)})
@@ -178,7 +191,7 @@ def package_total(db: Session, inputs: PackageInputs, *, item_id: str, location_
             density = product_density(profile)
             available = available / density if density is not None else None
         if available is None:
-            raise ValueError("The printed net label cannot convert to the stock unit without verified product density")
+            raise ValueError("Measure in the stock unit or use a matching supervisor-verified setup. Report the actual measurement for review if needed.")
         total += available * package.quantity / factor
         evidence.append({"profile": profile_payload(profile), "sealed_quantity": package.quantity})
     rounded = total.quantize(Decimal(1).scaleb(-min(unit.precision, 4)), rounding=ROUND_HALF_UP)

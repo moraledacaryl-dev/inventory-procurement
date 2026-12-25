@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from app.db.session import SessionLocal
 from app.models.audit_log import AuditLog
+from app.models.count_packages import CountPackageProfile
+from app.models.inventory import CountSession
 from app.models.pass6 import OperationalAccessScope
 from app.models.user import User
 from test_guided_counts import auth_headers, counter_headers
@@ -110,7 +112,7 @@ def test_tare_open_only_milliliters_require_product_evidence(client):
     profile({"package_label": "False weight", "full_gross_g": 100, "label_net_quantity": 500, "label_net_unit": "g"}, 422)
     tare = profile({"package_label": "Empty tub", "empty_tare_g": 100})
     preview(tare, 350, 422)
-    measured = profile({"package_label": "Empty tub with verified density", "empty_tare_g": 100, "density_g_per_ml": "1.25"})
+    measured = profile({"package_label": "Empty tub with verified density", "empty_tare_g": 100, "density_g_per_ml": "1.25", "density_confirmed": True})
     assert Decimal(preview(measured, 350)["counted_quantity"]) == 200
     assert Decimal(preview(measured, 100)["counted_quantity"]) == 0
     preview(measured, 99, 422)
@@ -147,3 +149,110 @@ def test_profile_and_audit_are_atomic(client, monkeypatch):
                          json={"package_label": "Test-only empty tub", "empty_tare_g": 100})
     assert result.status_code == 500
     assert client.get(f"{url}/package-profiles", headers=owner).json() == []
+
+def test_density_requires_supervisor_and_explicit_verification(client):
+    owner,counter,first,count,other,item,_=setup(client,"ML")
+    assign(first)
+    url=item_url(count,item)
+    body={"package_label":"Synthetic 200 mL carton","full_gross_g":220,"label_net_quantity":200,
+          "label_net_unit":"ml","density_g_per_ml":"1.05"}
+    def post(payload,headers):
+        return client.post(f"{url}/package-profiles",json=payload,headers=headers)
+    assert post({**body,"density_confirmed":True},counter).status_code==403
+    assert post(body,owner).status_code==422
+    assert client.get(f"{url}/package-profiles",headers=counter).json()==[]
+    saved=post({**body,"density_confirmed":True},owner)
+    assert saved.status_code==200,saved.text
+    assert saved.json()["density_verified"] is True
+    profile_id=saved.json()["id"]
+    data={"profile_id":profile_id,"gross_g":115}
+    assert Decimal(client.post(f"{url}/package-preview",json=data,headers=counter).json()["counted_quantity"])==100
+    assert client.post(f"{item_url(other,item)}/package-preview",json=data,headers=owner).status_code==422
+    assert client.post(f"{url}/package-preview",json=data,headers=counter).status_code==200
+    assert post({**body,"density_confirmed":True},counter).status_code==403
+    direct=client.put(f"/api/v1/counts/{count}/entries",headers=counter,json={"lines":[{"item_id":item,"counted_quantity":"1100"}]})
+    assert direct.status_code==200,direct.text
+    assert direct.json()["posted_document_id"] is None
+    assert Decimal(direct.json()["lines"][0]["counted_quantity"])==1100
+    with SessionLocal() as db:
+        row=db.get(CountPackageProfile,profile_id)
+        assert row.density_verified_at and row.density_verified_by_user_id==row.created_by_user_id
+
+
+def test_old_density_is_not_silently_verified_and_sealed_ml_stays_valid(client):
+    owner,counter,first,count,other,item,_=setup(client,"ML")
+    assign(first)
+    url=item_url(count,item)
+    body={"package_label":"Legacy 200 mL carton","full_gross_g":220,"label_net_quantity":200,
+          "label_net_unit":"ml","density_g_per_ml":"1.05","density_confirmed":True}
+    created=client.post(f"{url}/package-profiles",json=body,headers=owner).json()
+    profile_id=created["id"]
+    with SessionLocal() as db:
+        row=db.get(CountPackageProfile,profile_id)
+        row.density_verified_at=None
+        row.density_verified_by_user_id=None
+        db.commit()
+    assert client.get(f"{url}/package-profiles",headers=counter).json()[0]["density_verified"] is False
+    data={"profile_id":profile_id,"gross_g":115}
+    assert client.post(f"{url}/package-preview",json=data,headers=counter).status_code==422
+    sealed={"sealed_packages":[{"profile_id":profile_id,"quantity":5}],"direct_quantity":100}
+    assert Decimal(client.post(f"{url}/package-preview",json=sealed,headers=counter).json()["counted_quantity"])==1100
+    assert client.post(f"{url}/package-profiles",json=body,headers=counter).status_code==403
+    assert client.post(f"{url}/package-profiles",json={**body,"density_g_per_ml":"1.02"},headers=owner).status_code==409
+    verified=client.post(f"{url}/package-profiles",json=body,headers=owner)
+    assert verified.status_code==200 and verified.json()["id"]==profile_id
+    assert verified.json()["density_verified"] is True
+    assert Decimal(client.post(f"{url}/package-preview",json=data,headers=counter).json()["counted_quantity"])==100
+    assert client.post(f"{url}/package-profiles",json=body,headers=owner).status_code==200
+    with SessionLocal() as db:
+        assert db.query(AuditLog).filter_by(action="count.package_density_verified",entity_id=count).count()==1
+        assert db.query(CountPackageProfile).count()==1
+
+
+def test_unknown_weight_observation_blocks_submission_and_approval_without_posting(client):
+    owner,counter,first,count,other,item,_=setup(client,"ML")
+    assign(first)
+    root=f"/api/v1/counts/{count}"
+    observation={"request_key":"synthetic-unknown-grams","item_name":"Synthetic testing ingredient","category":"Cream",
+                 "brand_pack":"Opened 200 mL carton","observed_unit":"g","count_note":"Gross weight only; do not convert.",
+                 "physical_observation":{"stock_form":"Purchased / raw","quantity":"115"}}
+    saved=client.post(f"{root}/exceptions",headers=counter,json=observation)
+    assert saved.status_code in (200,201),saved.text
+    # A forged/stale complete quantity must not bypass the pending observation.
+    assert client.put(f"{root}/entries",headers=counter,json={"lines":[{"item_id":item,"counted_quantity":"100"}]}).status_code==200
+    assert client.post(f"{root}/submit",headers=counter).status_code==409
+    assert client.post(f"{root}/submit",headers=owner).status_code==409
+    assert client.post(f"{root}/post",headers=counter,json={"lines":[{"item_id":item,"counted_quantity":"100"}]}).status_code==409
+    assert client.get(f"{root}/detail",headers=owner).json()["posted_document_id"] is None
+    # Emulate an old pending-approval row without altering any actual posted data.
+    with SessionLocal() as db:
+        row=db.get(CountSession,count)
+        row.status="pending_approval"
+        row.created_by_user_id=db.query(User).filter_by(email="count-counter@example.com").one().id
+        db.commit()
+    assert client.post(f"{root}/approve-guided",headers=owner).status_code==409
+    assert client.post(f"{root}/approve",headers=owner).status_code==409
+    assert client.get(f"{root}/detail",headers=owner).json()["posted_document_id"] is None
+    with SessionLocal() as db:
+        row=db.get(CountSession,count)
+        row.status="open"
+        db.commit()
+    review=client.post(f"{root}/handoff-observations",headers=counter)
+    assert review.status_code==200 and review.json()["status"]=="survey_review"
+    assert review.json()["posted_document_id"] is None
+    assert review.json()["exceptions"][0]["status"]=="pending"
+
+
+def test_counter_measured_full_and_matching_empty_pack_without_manual_density(client):
+    owner,counter,first,count,other,item,_=setup(client,"ML")
+    assign(first)
+    url=item_url(count,item)
+    body={"package_label":"Measured 200 mL same-brand carton","full_gross_g":220,"empty_tare_g":10,
+          "label_net_quantity":200,"label_net_unit":"ml"}
+    made=client.post(f"{url}/package-profiles",json=body,headers=counter)
+    assert made.status_code==200,made.text
+    assert made.json()["density_g_per_ml"] is None
+    assert made.json()["density_verified"] is False
+    preview=client.post(f"{url}/package-preview",headers=counter,json={"profile_id":made.json()["id"],"gross_g":115})
+    assert preview.status_code==200 and Decimal(preview.json()["counted_quantity"])==100
+    assert client.post(f"{url}/package-profiles",headers=counter,json={**body,"package_label":"Impossible tare","empty_tare_g":220}).status_code==422

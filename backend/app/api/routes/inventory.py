@@ -16,7 +16,7 @@ from app.schemas.inventory import *
 from app.services.controls import add_audit, next_document_number
 from app.services.inventory import InventoryError, assert_count_snapshot_current, count_requires_approval, issue_entries, post_document, receipt_entries, transfer_entries
 from app.services.operational_authorization import require_global_operational_access, require_scoped_locations, visible_location_ids
-from app.services.count_entry import checked_quantity, entered_by
+from app.services.count_entry import checked_quantity, entered_by, has_pending_observations
 from app.services.ingredient_identity_import import (
     MARKER, IdentityApply, IdentityBatch, apply_identity_batch, check_preview_token,
     describe_plan, lock_catalogue, plan_identity_batch, preview_token,
@@ -407,6 +407,8 @@ def current_count_entries(db: Session, session: CountSession):
 
 
 def finalize_count(db: Session, session: CountSession, user: User):
+    if has_pending_observations(db, session.id):
+        raise HTTPException(409, "Pending observations need supervisor review before stock can be posted.")
     assert_count_snapshot_current(db, session)
     entries = current_count_entries(db, session)
     if entries:
@@ -461,6 +463,8 @@ def post_count(count_id: str, p: CountSubmit, db: Session = Depends(get_db), use
     if not session: raise HTTPException(404, "Count not found")
     require_scoped_locations(db, user, {session.location_id})
     if session.status != "open": conflict("Count is not open")
+    if has_pending_observations(db, session.id):
+        raise HTTPException(409, "Pending observations need supervisor review before stock can be posted.")
     submitted = {x.item_id: x for x in p.lines}
     if len(submitted) != len(p.lines):
         raise HTTPException(422, "Duplicate count lines are not allowed")

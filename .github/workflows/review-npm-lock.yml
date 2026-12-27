@@ -1,0 +1,41 @@
+name: Review npm development dependency patch
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/review-npm-lock.yml'
+permissions:
+  contents: read
+jobs:
+  propose-lock-only:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Propose non-forced lockfile-only changes
+        shell: bash
+        run: |
+          set +e
+          npm audit fix --package-lock-only --ignore-scripts --no-fund
+          fix_status=$?
+          set -e
+          echo "Audit fix exit: $fix_status"
+          git diff --exit-code -- package.json
+          git diff --stat -- package-lock.json
+          git diff -- package-lock.json
+      - name: Verify production and full proposed audit
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm audit --audit-level=low
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proposed-npm-lock
+          path: frontend/package-lock.json
+          retention-days: 3

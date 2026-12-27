@@ -15,6 +15,18 @@ test("receiving shows choose, count and review steps without posting stock",asyn
   await signIn(page);
   await page.goto("/receiving");
   await expect(page.getByRole("heading",{name:"Step 1: Which order arrived?"})).toBeVisible();
+  await expect(page.getByRole("link",{name:/Manage owner expected deliveries/})).toHaveAttribute("href","/expected-deliveries");
+  await expect(page.getByRole("link",{name:/Assigned owner delivery/})).toHaveAttribute("href","https://operations.hiddenoasis.app/expected-deliveries");
+  const overview=page.locator(".receiving-overview");
+  await expect(overview).not.toHaveAttribute("open","");
+  expect(await page.locator(".guided-receiving").evaluate((node)=>Boolean(node.compareDocumentPosition(document.querySelector(".receiving-overview")!)&Node.DOCUMENT_POSITION_FOLLOWING))).toBeTruthy();
+  await overview.locator("summary").click();
+  await expect(overview.getByText("Receivable POs",{exact:true})).toBeVisible();
+  await overview.locator("summary").click();
+  for(const viewport of [{width:1536,height:864},{width:1024,height:768},{width:810,height:1080},{width:390,height:844}]){
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+  }
   const next=page.getByRole("button",{name:"Next: count the delivery"});
   await expect(next).toBeDisabled();
   const options=page.getByRole("combobox",{name:"Purchase order"}).locator("option");
@@ -82,7 +94,7 @@ test("a blind count hides live quantities and prevents submitting unsaved change
   await expect(countInput).toBeVisible();
   await countInput.fill("0");
   await expect(page.getByRole("button",{name:"Submit saved count"})).toBeDisabled();
-  await expect(page.getByRole("button",{name:"Save my counts"})).toBeEnabled();
+  await expect(page.getByRole("button",{name:"Save & next"})).toBeEnabled();
 });
 
 test("mobile receiving item rows show readable labels and fit the viewport",async({page},testInfo)=>{

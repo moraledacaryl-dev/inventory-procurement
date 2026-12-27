@@ -17,13 +17,13 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   const quantities = new Map<string,string>();
   const profiles = new Map<string, Record<string,unknown>[]>();
   const writes: { path: string; body: CapturedBody | "unexpected" }[] = [];
-  const progress = () => ({ total_lines:3, counted_lines:quantities.size, remaining_lines:3-quantities.size,
-    completion_percent:Math.round(100*quantities.size/3), variance_lines:null, absolute_variance:null,
+  const progress = () => ({ total_lines:fixtureRows.length, counted_lines:quantities.size, remaining_lines:fixtureRows.length-quantities.size,
+    completion_percent:Math.round(100*quantities.size/fixtureRows.length), variance_lines:null, absolute_variance:null,
     estimated_value_variance:null, live_drift_lines:null });
   const header = { id:"synthetic-01", count_number:"COUNT-TEST", location_id:location.id, location_code:location.code,
     location_name:location.name, status:"open", notes:null, blind_count:true, approval_threshold:"0",
     created_by_user_id:"counter1", approved_by_user_id:null, approved_at:null, created_at:"2026-12-01T08:00:00Z", posted_document_id:null };
-  const fixtureRows = [["eggs","Synthetic eggs","PC"],["flour","Synthetic flour","G"],["sauce","Synthetic sauce","G"]];
+  const fixtureRows = [["eggs","Synthetic eggs","PC"],["flour","Synthetic flour","G"],["sauce","Synthetic sauce","G"],["long","Long synthetic product name with batch, package and shelf description that must wrap on narrow tablets","container-equivalent-unavailable"]];
   const detail = () => ({...header, progress:progress(), exceptions:[], lines:fixtureRows.map(([id,name,unit])=>
     ({id,item_id:id,sku:id.toUpperCase(),item_name:name,base_unit_code:unit,unit_choices:[],barcodes:[],lots:[],
       system_quantity:null,snapshot_quantity:null,live_quantity:null,counted_quantity:quantities.get(id)??null,
@@ -102,11 +102,18 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   await expect(weigh("eggs")).toHaveCount(0);
   await expect(row("eggs")).toContainText(/Pieces/i); await expect(row("flour")).toContainText(/Grams/i);
   await expect(quantity("eggs")).toHaveValue("");
-  await expect(page.getByRole("button",{name:"Save my counts",exact:true})).toBeDisabled();
+  await expect(page.getByRole("button",{name:"Save & next",exact:true})).toBeDisabled();
   await quantity("eggs").fill("0");
-  await page.getByRole("button",{name:"Save my counts",exact:true}).click();
+  page.once("dialog",dialog=>dialog.dismiss());
+  await page.getByRole("link",{name:/Count sessions/}).click();
+  await expect(page).toHaveURL(/\/counts\/synthetic-01$/);
+  await expect(quantity("eggs")).toHaveValue("0");
+  await expect(page.getByRole("button",{name:"Submit saved count"})).toBeDisabled();
+  expect(writes).toHaveLength(0);
+  await page.getByRole("button",{name:"Save & next",exact:true}).click();
   await expect(page.getByText("Count progress saved",{exact:true})).toBeVisible();
   await expect(quantity("eggs")).toHaveValue("0");
+  await expect(quantity("flour")).toBeFocused();
   await quantity("eggs").fill("6"); await weigh("flour").click();
   let panel=page.getByRole("region",{name:"Count packs or containers for Synthetic flour"});
   await panel.getByRole("button",{name:"Set up a package",exact:true}).click();
@@ -137,7 +144,7 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   await expect(panel.getByText(/300 g/)).toBeVisible();
   await noOverflow(); await capture("tub-total");
   await panel.getByRole("button",{name:"Use this total",exact:true}).click();
-  await page.getByRole("button",{name:"Save my counts",exact:true}).click();
+  await page.getByRole("button",{name:"Save & next",exact:true}).click();
   await expect(page.getByText("Count progress saved",{exact:true})).toBeVisible();
   const entries=writes.flatMap(w=>w.path.endsWith("/entries") && w.body!=="unexpected" ? w.body.lines??[] : []).filter(line=>line.counted_quantity!=="0");
   expect(entries).toEqual(expect.arrayContaining([
@@ -156,9 +163,16 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   await panel.getByLabel(/^Choose a matching setup/).selectOption("flour-profile");
   await expect(panel.getByLabel("Opened pack 1 weight (g)",{exact:true})).toBeVisible();
   if (info.project.name === "desktop-chromium") {
-    await page.setViewportSize({width:810,height:1080});
-    await noOverflow();
-    await capture("tablet-width-reused-setup");
+    const longEntry=page.getByLabel(/^Counted quantity for Long synthetic product/);
+    await longEntry.fill("999999999.9999");
+    for(const viewport of [{width:1536,height:864},{width:1024,height:768},{width:810,height:1080},{width:390,height:844}]){
+      await page.setViewportSize(viewport);
+      await noOverflow();
+      await expect(longEntry).toHaveValue("999999999.9999");
+      await expect(page.getByRole("button",{name:"Save & next",exact:true})).toBeEnabled();
+    }
+    await capture("count-long-label-mobile");
+    await longEntry.fill("");
   }
   expect(writes.filter(w=>w.path.endsWith("/package-profiles"))).toHaveLength(2);
   expect(writes.some(w=>w.body==="unexpected")).toBe(false);

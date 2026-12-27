@@ -70,6 +70,7 @@ function ReceiveAction({access}:{access:DeliveryAccess}){
     <div className={styles.panelHead}><h3>Does it have a purchase order?</h3></div>
     <div className={styles.choices}>
       {access.po ? <Link className={styles.choice} href="/receiving"><span><b>Yes, match the PO</b><small>Pick the order and record what arrived.</small></span><strong aria-hidden="true">→</strong></Link> : null}
+      {access.po ? <a className={styles.choice} href="https://operations.hiddenoasis.app/expected-deliveries"><span><b>Owner-arranged parcel</b><small>Open assigned deliveries in Operations. Named Reception access required.</small></span><strong aria-hidden="true">↗</strong></a> : null}
       {access.direct ? <Link className={styles.choice} href="/stock#no-po-receipt"><span><b>No, record a direct receipt</b><small>Enter the delivery without an order.</small></span><strong aria-hidden="true">→</strong></Link> : null}
     </div>
     {!access.po||!access.direct ? <p className={styles.note}>{access.po?"No purchase order? Ask your manager to record the receipt.":"Have a purchase order? Ask a receiver to match the delivery."}</p> : null}

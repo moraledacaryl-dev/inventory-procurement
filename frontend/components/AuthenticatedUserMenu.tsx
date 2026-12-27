@@ -13,7 +13,7 @@ function roleLabel(role: string) {
   return role.replace(/[_-]+/g, " ").replace(/\b\w/g, character => character.toUpperCase());
 }
 
-export function AuthenticatedUserMenu() {
+export function AuthenticatedUserMenu({beforeSignOut}:{beforeSignOut?:()=>boolean}={}) {
   const { user, loading } = useSession();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -36,6 +36,7 @@ export function AuthenticatedUserMenu() {
   }, [open]);
 
   async function signOut() {
+    if(beforeSignOut && !beforeSignOut()) return;
     setSigningOut(true);
     try {
       await logout();

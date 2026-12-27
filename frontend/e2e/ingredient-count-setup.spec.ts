@@ -201,6 +201,8 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
     await expect(signOut).toBeEnabled();
     await expect(longEntry).toHaveValue("4");
     accept=false;
+    await page.keyboard.press("Escape");
+    await expect(signOut).toHaveCount(0);
     await page.getByRole("link",{name:/Count sessions/}).click();
     await expect(page).toHaveURL(/\/counts\/synthetic-01$/);
     await expect(longEntry).toHaveValue("4");

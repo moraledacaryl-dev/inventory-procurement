@@ -144,7 +144,12 @@
 .receiving-source-actions a{min-height:44px;display:inline-flex;align-items:center;white-space:normal}
 .receiving-overview .receiving-metrics{margin-top:12px;margin-bottom:0;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
 .receiving-overview .receiving-metrics strong{overflow-wrap:anywhere}
-@media(min-width:901px){.count-session-strip{position:sticky;top:72px;z-index:6}}
+/* Keep the count return link and status below, not underneath, the sticky app header. */
+.count-session-strip{position:sticky;top:72px;z-index:6}
+.count-session-strip a,.count-session-strip summary{scroll-margin-top:96px}
+.count-session-strip__identity .back-link{display:inline-flex;align-items:center;min-height:44px}
+.count-session-strip:has(details[open]){position:static}
+@media(max-height:599px){.count-session-strip{position:static}}
 @media(max-width:900px){
  .count-session-strip{padding:10px 12px}
  .count-save-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:max(8px,env(safe-area-inset-bottom))}

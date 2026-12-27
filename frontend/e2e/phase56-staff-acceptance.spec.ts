@@ -41,10 +41,24 @@ for(const scenario of roles){
     const currentUser=await userResponse.json();
     expect(currentUser.role).toBe(scenario.role);
 
+    if(scenario.role==="counter"){
+      expect(currentUser.accessible_modules).not.toContain("dashboard");
+      expect(currentUser.permissions).not.toContain("inventory.read");
+      await page.goto("/dashboard");
+      await expect(page.getByRole("heading",{name:"Access restricted"})).toBeVisible();
+      const safeReturn=page.getByRole("link",{name:"Return to counts",exact:true});
+      await expect(safeReturn).toHaveAttribute("href","/counts");
+      await safeReturn.click();
+      await expect(page).toHaveURL(/\/counts$/);
+      await expect(page.getByRole("heading",{name:"Counts",exact:true})).toBeVisible();
+    }
+
     if(scenario.role!=="counter"){
       await page.goto("/receiving");
       await expect(page.getByRole("heading",{name:"Receiving",exact:true})).toBeVisible();
       const receivable=page.getByRole("heading",{name:"Record a delivery"});
+      const ownerDeliveries=page.getByRole("link",{name:"Manage owner expected deliveries",exact:true});
+      await expect(ownerDeliveries).toHaveCount(scenario.role==="owner"?1:0);
       if(scenario.receive){
         await expect(receivable).toBeVisible();
         const selection=page.getByRole("combobox",{name:"Purchase order"});

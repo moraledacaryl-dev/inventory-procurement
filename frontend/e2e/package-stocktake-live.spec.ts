@@ -59,7 +59,7 @@ test("assigned counter counts liquid without density and reuses owner-verified s
   await info.attach("Sealed and measured direct volume",{body:directPng,contentType:"image/png"});
   await row.getByRole("button",{name:"Use liquid total"}).click();
   await expect(quantity).toHaveValue(/1100(\.0+)?/);
-  await page.getByRole("button",{name:"Save my counts",exact:true}).click();
+  await page.getByRole("button",{name:"Save & next",exact:true}).click();
   await expect(page.getByText("Count progress saved",{exact:true})).toBeVisible();
   await open();
   await row.getByRole("button",{name:"Set up a package"}).click();
@@ -103,7 +103,7 @@ test("assigned counter counts liquid without density and reuses owner-verified s
   await info.attach("Count scale and total",{body:png,contentType:"image/png"});
   await row.getByRole("button",{name:"Use this total"}).click();
   await expect(quantity).toHaveValue(/1100(\.0+)?/);
-  await page.getByRole("button",{name:"Save my counts",exact:true}).click();
+  await page.getByRole("button",{name:"Save & next",exact:true}).click();
   await expect(page.getByText("Count progress saved",{exact:true})).toBeVisible();
   expect((await detail()).posted_document_id).toBeNull();
   expect(Number((await detail()).lines.find((x:{item_id:string})=>x.item_id===item.id).counted_quantity)).toBe(1100);

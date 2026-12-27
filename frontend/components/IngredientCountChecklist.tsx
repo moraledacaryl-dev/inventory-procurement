@@ -89,8 +89,8 @@ export function IngredientCountChecklist({ countId, observations = [], open = fa
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!selected) return; const frame = requestAnimationFrame(() => { if (entryRef.current?.contains(document.activeElement)) return; entryRef.current?.scrollIntoView({ behavior: "instant", block: "start" }); entryRef.current?.querySelector<HTMLInputElement>('input[name="quantity"], input[name="sealed_packs"]')?.focus({ preventScroll: true }); }); return () => cancelAnimationFrame(frame); }, [selected]);
   useEffect(() => { let active = true; api<Checklist>("/counts/ingredient-checklist").then(value => { if (active) setCatalogue(value); }).catch(e => { if (active) setError((e as Error).message); }); return () => { active = false; }; }, []);
-  useEffect(() => { if (!dirty) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirty]);
-  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  useEffect(() => { if (!dirty || onDirtyChange) return; const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, [dirty, onDirtyChange]);
+  useEffect(() => { onDirtyChange?.(dirty || Boolean(selected)); }, [dirty, selected, onDirtyChange]);
   const saved = useMemo(() => {
     const entries = new Map<string, CountObservation[]>();
     for (const row of observations) {

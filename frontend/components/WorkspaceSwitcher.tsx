@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { api } from "../lib/api";
+import { useSession } from "./SessionContext";
 
 type Workspace = { id: string; code: string; name: string; behavior_key?: string | null; is_active: boolean };
 
@@ -53,9 +54,10 @@ function workspaceRoute(behavior: string) {
   return "/dashboard";
 }
 
-export function WorkspaceSwitcher() {
+export function WorkspaceSwitcher({beforeNavigate}:{beforeNavigate?:()=>boolean}={}) {
   const router = useRouter();
   const pathname = usePathname();
+  const {canAccessModule}=useSession();
   const [workspaces, setWorkspaces] = useState<Workspace[]>(() => cachedWorkspaces || []);
   const [value, setValue] = useState(() => cachedScope || ALL_OPERATIONS);
   const [loading, setLoading] = useState(cachedWorkspaces === null);
@@ -95,7 +97,10 @@ export function WorkspaceSwitcher() {
   function change(next: string) {
     const workspace = workspaces.find(row => row.id === next);
     const behavior = workspace?.behavior_key || ALL_OPERATIONS;
-    const target = workspaceRoute(behavior);
+    const requested = workspaceRoute(behavior);
+    const allowed = requested==="/assets" ? canAccessModule("items") : canAccessModule("dashboard");
+    const target = allowed ? requested : canAccessModule("dashboard") ? "/dashboard" : canAccessModule("counts") ? "/counts" : null;
+    if(!target || (pathname!==target && beforeNavigate && !beforeNavigate())) return;
     rememberWorkspace(next, behavior);
     setValue(next);
     if (pathname === target) {

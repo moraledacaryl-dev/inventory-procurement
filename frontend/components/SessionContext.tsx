@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode, createContext, useContext, useEffect, useMemo, useState } from "react";
-import { api } from "../lib/api";
+import { api, SESSION_REDIRECT_EVENT } from "../lib/api";
 import { rememberOfflineActor } from "../lib/offlineCounts";
 
 export type SessionUser = {
@@ -33,7 +33,10 @@ function loadSession() {
       .then(value => {
         if (value.password_change_required) {
           void rememberOfflineActor(null).catch(() => undefined);
-          if (window.location.pathname !== "/change-password") window.location.replace("/change-password");
+          if (window.location.pathname !== "/change-password") {
+            window.dispatchEvent(new Event(SESSION_REDIRECT_EVENT));
+            window.location.replace("/change-password");
+          }
           throw new Error("Password change required");
         }
         void rememberOfflineActor({ id: value.id, label: value.full_name, validUntil: value.offline_valid_until }).catch(() => undefined);

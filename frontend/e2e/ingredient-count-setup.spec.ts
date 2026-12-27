@@ -11,12 +11,13 @@ type CapturedBody = { lines?: Entry[] } & MeasurementBody;
 test("counter opens a blind count, enters pieces, sets up two weigh methods, and reuses setup", async ({ page, context, baseURL }, info) => {
   if(!baseURL || !["127.0.0.1","localhost"].includes(new URL(baseURL).hostname)) throw new Error("The mock count test requires a local loopback app.");
   await context.addCookies([{name:"inventory_session",value:"synthetic-fixture",url:baseURL}]);
-  test.setTimeout(90000);
+  test.setTimeout(120000);
   const counts = "/counts/synthetic-01";
   const location = { id: "fixture-location", code: "F01", name: "Synthetic counting shelf", is_active: true };
   const quantities = new Map<string,string>();
   const profiles = new Map<string, Record<string,unknown>[]>();
   const writes: { path: string; body: CapturedBody | "unexpected" }[] = [];
+  let logoutRequests=0, logoutSucceeds=false, expireOnSave=false;
   const progress = () => ({ total_lines:fixtureRows.length, counted_lines:quantities.size, remaining_lines:fixtureRows.length-quantities.size,
     completion_percent:Math.round(100*quantities.size/fixtureRows.length), variance_lines:null, absolute_variance:null,
     estimated_value_variance:null, live_drift_lines:null });
@@ -72,7 +73,12 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
         return preview ? reply(preview) : reply({detail:"Weight is below the saved tare"},422);
       }
     }
+    if(method==="POST"&&path==="/auth/logout"){
+      logoutRequests++;
+      return logoutSucceeds?route.fulfill({status:204}):reply({detail:"Synthetic logout outage"},503);
+    }
     if(method==="PUT"&&path===counts+"/entries"){
+      if(expireOnSave)return reply({detail:"Synthetic expired session"},401);
       const body=route.request().postDataJSON(); writes.push({path,body});
       for(const line of body.lines) {
         const next=line.package_measurements ? result(line.item_id,line)?.counted_quantity : line.counted_quantity;
@@ -176,4 +182,43 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
   }
   expect(writes.filter(w=>w.path.endsWith("/package-profiles"))).toHaveLength(2);
   expect(writes.some(w=>w.body==="unexpected")).toBe(false);
+  if(info.project.name==="desktop-chromium"){
+    const longEntry=page.getByLabel(/^Counted quantity for Long synthetic product/);
+    await expect(longEntry).toHaveValue("");
+    await longEntry.fill("4");
+    const dialogs:string[]=[];
+    let accept=false;
+    const handler=(dialog:import("@playwright/test").Dialog)=>{dialogs.push(dialog.type());return accept?dialog.accept():dialog.dismiss()};
+    page.on("dialog",handler);
+    await page.getByRole("button",{name:"Account menu for Synthetic Counter"}).click();
+    const signOut=page.getByRole("menuitem",{name:"Sign out"});
+    await signOut.click();
+    expect(logoutRequests).toBe(0);
+    await expect(longEntry).toHaveValue("4");
+    accept=true;
+    await signOut.click();
+    await expect.poll(()=>logoutRequests).toBe(1);
+    await expect(signOut).toBeEnabled();
+    await expect(longEntry).toHaveValue("4");
+    accept=false;
+    await page.getByRole("link",{name:/Count sessions/}).click();
+    await expect(page).toHaveURL(/\/counts\/synthetic-01$/);
+    await expect(longEntry).toHaveValue("4");
+    accept=true;logoutSucceeds=true;
+    if(!await signOut.isVisible())await page.getByRole("button",{name:"Account menu for Synthetic Counter"}).click();
+    await signOut.click();
+    await expect(page).toHaveURL(/\/login\?signed_out=1$/);
+    expect(logoutRequests).toBe(2);
+    expect(dialogs).toEqual(["confirm","confirm","confirm","confirm"]);
+    // No unsaved draft is recovered across sign-out. A forced 401 redirect also bypasses the editor prompt.
+    await page.goto(counts);
+    await expect(longEntry).toHaveValue("");
+    await longEntry.fill("5");
+    expireOnSave=true;
+    const before=dialogs.length;
+    await page.getByRole("button",{name:"Save & next",exact:true}).click();
+    await expect(page).toHaveURL(/\/login\?expired=1&next=/);
+    expect(dialogs.length).toBe(before);
+    page.off("dialog",handler);
+  }
 });

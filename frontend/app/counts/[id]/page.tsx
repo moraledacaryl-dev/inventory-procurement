@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { CountLiquidLabels, CountWeighing, countUnit, type WeighedCount } from "../../../components/CountWeighing";
 import { CountQuantityHelper, CountUnit } from "../../../components/CountQuantityHelper";
@@ -13,7 +13,7 @@ import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { ErrorState, LoadingState } from "../../../components/AsyncState";
 import { FeedbackBanner } from "../../../components/FeedbackBanner";
 import { StatusBadge } from "../../../components/StatusBadge";
-import { api } from "../../../lib/api";
+import { api, SESSION_REDIRECT_EVENT } from "../../../lib/api";
 import { formatDateTime, formatMoney, formatQuantity } from "../../../lib/formatters";
 
 type CountLine={id:string;item_id:string;sku:string;item_name:string;base_unit_code?:string;unit_choices?:CountUnit[];barcodes?:string[];lots?:{lot_number:string;expiry_date:string|null;status:string}[];system_quantity:string|null;snapshot_quantity:string|null;live_quantity:string|null;counted_quantity:string|null;checked_at?:string|null;variance_quantity:string|null;live_drift_quantity:string|null;note:string|null};
@@ -37,6 +37,7 @@ export default function CountDetailPage(){
   const[checklistDirty,setChecklistDirty]=useState(false);
   const[exceptionDirty,setExceptionDirty]=useState(false);
   const[nextCountId,setNextCountId]=useState<string|null>(null);
+  const confirmedSignOut=useRef(false), forcedSessionRedirect=useRef(false);
 
   const hydrate=(detail:CountDetail)=>{setData(detail);setDraft(Object.fromEntries(detail.lines.map(line=>[line.item_id,{item_id:line.item_id,counted_quantity:line.counted_quantity??"",note:line.note??""}])))};
   const load=useCallback(async()=>{setLoading(true);setError("");try{hydrate(await api<CountDetail>(`/counts/${id}/detail`))}catch(exception){setError((exception as Error).message)}finally{setLoading(false)}},[id]);
@@ -53,10 +54,17 @@ export default function CountDetailPage(){
   const canSubmit=allCounted&&validDraft&&!changed&&!pendingObservations&&!checklistDirty&&!exceptionDirty;
   // Next links do not trigger beforeunload; guard in-app departures as well as reloads.
   const confirmLeave=useCallback(()=>!hasUnsaved||window.confirm("Leave this count and discard unsaved entries?"),[hasUnsaved]);
-  const confirmSignOut=()=>{if(!hasUnsaved)return true;window.alert("Save or close your open count entry before signing out.");return false};
+  const confirmSignOut=()=>{
+    if(!hasUnsaved)return true;
+    if(!window.confirm(saving?"A count action is in progress. Completed server changes may still be saved. Sign out now? Cancel to remain and check progress.":"Sign out and discard unsaved count entries? Cancel to save or continue counting."))return false;
+    confirmedSignOut.current=true;
+    return true;
+  };
+  const resetSignOut=()=>{confirmedSignOut.current=false};
   useEffect(()=>{
     if(!hasUnsaved)return;
-    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=""};
+    const forcedRedirect=()=>{forcedSessionRedirect.current=true};
+    const warn=(event:BeforeUnloadEvent)=>{if(confirmedSignOut.current||forcedSessionRedirect.current)return;event.preventDefault();event.returnValue=""};
     const guard=(event:MouseEvent)=>{
       if(event.defaultPrevented||event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||!(event.target instanceof Element))return;
       const anchor=event.target.closest<HTMLAnchorElement>("a[href]");
@@ -65,8 +73,8 @@ export default function CountDetailPage(){
       if(target.origin!==window.location.origin||target.pathname===window.location.pathname&&target.search===window.location.search||target.pathname==="/counts/offline")return;
       if(!confirmLeave()){event.preventDefault();event.stopImmediatePropagation()}
     };
-    window.addEventListener("beforeunload",warn);document.addEventListener("click",guard,true);
-    return()=>{window.removeEventListener("beforeunload",warn);document.removeEventListener("click",guard,true)};
+    window.addEventListener("beforeunload",warn);window.addEventListener(SESSION_REDIRECT_EVENT,forcedRedirect);document.addEventListener("click",guard,true);
+    return()=>{window.removeEventListener("beforeunload",warn);window.removeEventListener(SESSION_REDIRECT_EVENT,forcedRedirect);document.removeEventListener("click",guard,true)};
   },[hasUnsaved,confirmLeave]);
   useEffect(()=>{
     if(!nextCountId)return;
@@ -89,7 +97,7 @@ export default function CountDetailPage(){
   const canSeeVariance=data.progress.variance_lines!==null;
   const showQuantity=(value:string|null)=>value===null?"—":formatQuantity(value);
 
-  return <AppShell title={data.count_number} beforeWorkspaceChange={confirmLeave} beforeSignOut={confirmSignOut}>
+  return <AppShell title={data.count_number} beforeWorkspaceChange={confirmLeave} beforeSignOut={confirmSignOut} onSignOutFailure={resetSignOut}>
     <section className="count-session-strip" aria-label="Count status">
       <div className="count-session-strip__identity">
         <div><Link href="/counts" className="back-link">← Count sessions</Link><h2>{data.location_name}</h2>

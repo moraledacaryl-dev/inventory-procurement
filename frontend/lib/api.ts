@@ -1,4 +1,6 @@
 export const API = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
+// A forced authentication redirect must never be cancelled by an editor's draft warning.
+export const SESSION_REDIRECT_EVENT = "hidden-oasis:forced-session-redirect";
 
 export class ApiError extends Error {
   status: number;
@@ -56,6 +58,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (response.status === 401 && typeof window !== "undefined" && window.location.pathname !== "/login") {
     await import("./offlineCounts").then(module => module.rememberOfflineActor(null)).catch(() => undefined);
     const next = encodeURIComponent(safeReturnPath());
+    window.dispatchEvent(new Event(SESSION_REDIRECT_EVENT));
     window.location.assign(`/login?expired=1&next=${next}`);
   }
 
@@ -63,6 +66,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     const body = await response.json().catch(() => ({}));
     if (response.status === 403 && body?.detail?.code === "PASSWORD_CHANGE_REQUIRED" && typeof window !== "undefined" && window.location.pathname !== "/change-password") {
       await import("./offlineCounts").then(module => module.rememberOfflineActor(null)).catch(() => undefined);
+      window.dispatchEvent(new Event(SESSION_REDIRECT_EVENT));
       window.location.replace("/change-password?next="+encodeURIComponent(safeReturnPath()));
     }
     throw new ApiError(formatApiError(body?.detail, `Request failed (${response.status})`), response.status, body);

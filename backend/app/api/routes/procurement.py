@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 import hashlib
 import json
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -171,8 +171,15 @@ class StaffStockRequest(BaseModel):
     note: str = Field(default='', max_length=300)
     client_reference: UUID
 
+def require_request_actor(user: User, expected_actor: str | None):
+    # New browser requests bind to the actor whose form/history is on screen.
+    # Legacy API clients may omit this hint; authorization still uses the session.
+    if expected_actor is not None and expected_actor != str(user.id):
+        fail(409, 'Your signed-in account changed. Reopen Request stock before continuing.')
+
 @router.get('/staff-stock-requests/catalog')
-def staff_stock_catalog(location_id: str | None = None, db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request'))):
+def staff_stock_catalog(location_id: str | None = None, db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request')), expected_actor: str | None = Header(default=None, alias='X-Inventory-Request-Actor')):
+    require_request_actor(user, expected_actor)
     locations = staff_locations(db, user)
     if location_id and location_id not in {loc.id for loc in locations}:
         fail(403, 'Ask your manager to assign your team and store.')
@@ -182,7 +189,8 @@ def staff_stock_catalog(location_id: str | None = None, db: Session = Depends(ge
             'items': [{'id': item.id, 'name': item.name, 'unit': unit.code, 'precision': min(unit.precision, 4)} for item, unit in entries]}
 
 @router.get('/staff-stock-requests')
-def list_staff_stock_requests(db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request'))):
+def list_staff_stock_requests(db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request')), expected_actor: str | None = Header(default=None, alias='X-Inventory-Request-Actor')):
+    require_request_actor(user, expected_actor)
     locations = {loc.id for loc in staff_history_locations(db, user)}
     rows = db.scalars(select(PurchaseRequisition).options(selectinload(PurchaseRequisition.lines)).where(
         PurchaseRequisition.requested_by_user_id == user.id,
@@ -191,7 +199,8 @@ def list_staff_stock_requests(db: Session = Depends(get_db), user: User = Depend
     return [request_view(db,row) for row in rows]
 
 @router.post('/staff-stock-requests', status_code=201)
-def submit_staff_stock_request(p: StaffStockRequest, db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request'))):
+def submit_staff_stock_request(p: StaffStockRequest, db: Session = Depends(get_db), user: User = Depends(require_permission('stock.request')), expected_actor: str | None = Header(default=None, alias='X-Inventory-Request-Actor')):
+    require_request_actor(user, expected_actor)
     location = next((loc for loc in staff_locations(db, user) if loc.id == p.location_id), None)
     if not location: fail(403, 'Ask your manager to assign your team and store.')
     identifier = request_id(user.id, p.client_reference)

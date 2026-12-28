@@ -63,3 +63,23 @@ def test_expected_delivery_prepaid_and_cod(client,monkeypatch):
     print('PASS COD authorized amount only; checks unauthorized/overpayment/discrepancy; exactly one private review report; no automatic payment')
     # COD receipt after independently recorded actual payment: revision increments, stock accepted only.
     current=next(x for x in post(path,{'receiver_id':4},service,200) if x['id']==cd['id']);cod_receipt={'receiver_id':4,'revision':current['revision'],'parcel_reference':'cod-parcel-1','idempotency_key':'cod-receipt-1','lines':[{'line_id':current['lines'][0]['id'],'accepted':'8','rejected':'2','rejection_reason':'Damaged'}]};post(f'/integrations/expected-deliveries/{cd["id"]}/receipt',cod_receipt,service,201)
+
+    # A re-grant to the same person must not revive old receipt or COD keys.
+    active[4]['grant_revision']=3
+    renewed=post('/expected-deliveries',{**cod,'order_reference':'COD-RENEWED'},a,201)
+    delivery=next(x for x in post(path,{'receiver_id':4},service,200) if x['id']==renewed['id'])
+    endpoint=f"/integrations/expected-deliveries/{renewed['id']}"
+    report={**cpr,'idempotency_key':'renew-report','payment_reference':'renew-ref'}
+    report_result=post(endpoint+'/cod-payment',report,service,201)
+    partial={**r,'revision':2,'parcel_reference':'renew-partial','idempotency_key':'renew-receipt',
+             'lines':[{'line_id':delivery['lines'][0]['id'],'accepted':'1','rejected':'0'}]}
+    receipt_result=post(endpoint+'/receipt',partial,service,201)
+    assert post(endpoint+'/receipt',partial,service,201)==receipt_result
+    assert post(endpoint+'/cod-payment',report,service,201)==report_result
+    active[4]['grant_revision']=4
+    post(f"/expected-deliveries/{renewed['id']}/assign",{'receiver_id':4,'revision':3},a,200)
+    post(endpoint+'/receipt',partial,service,409)
+    post(endpoint+'/cod-payment',report,service,409)
+    updated=next(x for x in post(path,{'receiver_id':4},service,200) if x['id']==renewed['id'])
+    assert Decimal(updated['lines'][0]['remaining_quantity'])==9
+    assert updated['cod_payment_reported'] is True

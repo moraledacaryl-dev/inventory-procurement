@@ -153,7 +153,9 @@ def receive(delivery_id:str,p:Receipt,db:Session=Depends(get_db),_=Depends(ops_c
     fingerprint=hashlib.sha256(json.dumps({'id':d.id,'receipt':p.model_dump(mode='json')},sort_keys=True,separators=(',',':')).encode()).hexdigest()
     existing=db.scalar(select(R).where(R.idempotency_key==p.idempotency_key))
     if existing:
-        if existing.delivery_id!=d.id or existing.receiver_id!=p.receiver_id or existing.fingerprint!=fingerprint:fail(409,'Receipt key already used')
+        if (existing.delivery_id != d.id or existing.receiver_id != p.receiver_id
+                or existing.grant_revision != current['grant_revision'] or existing.fingerprint != fingerprint):
+            fail(409, 'Receipt key already used')
         return receipt_view(existing)
     if d.revision!=p.revision or d.status not in ('expected','partial'):fail(409,'Delivery changed; refresh')
     if db.scalar(select(R.id).where(R.delivery_id==d.id,R.parcel_reference==p.parcel_reference)):fail(409,'Parcel already recorded')
@@ -211,7 +213,9 @@ def record_cod(delivery_id:str,p:CODReport,db:Session=Depends(get_db),_=Depends(
     fingerprint=hashlib.sha256(json.dumps({'delivery':d.id,'report':p.model_dump(mode='json')},sort_keys=True).encode()).hexdigest()
     old=db.scalar(select(CP).where(CP.idempotency_key==p.idempotency_key))
     if old:
-        if old.fingerprint!=fingerprint or old.delivery_id!=d.id:fail(409,'Payment report key already used')
+        if (old.delivery_id != d.id or old.receiver_id != p.receiver_id
+                or old.grant_revision != current['grant_revision'] or old.fingerprint != fingerprint):
+            fail(409, 'Payment report key already used')
         return {'status':'payment_reported','payment_report_id':old.id}
     if d.revision!=p.revision or db.scalar(select(CP.id).where(CP.delivery_id==d.id)):fail(409,'Payment report already exists or delivery changed; refresh')
     if not d.cod_amount_due or p.actual_amount>d.cod_amount_due:fail(422,'Actual payment exceeds owner authorization; contact owner')

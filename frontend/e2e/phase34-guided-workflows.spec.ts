@@ -112,3 +112,37 @@ test("mobile receiving item rows show readable labels and fit the viewport",asyn
     expect(overflow).toBeLessThanOrEqual(2);
   }
 });
+
+
+test("staff requests distinguish history failure from empty and bind the current actor",async({page})=>{
+  await signIn(page);
+  const user=await (await page.request.get("/api/v1/auth/me")).json();
+  let historyFails=true,posts=0;
+  await page.route("**/api/v1/staff-stock-requests**",async route=>{
+    const request=route.request();
+    expect(request.headers()["x-inventory-request-actor"]).toBe(user.id);
+    if(request.method()==="POST"){
+      posts++;
+      return route.fulfill({status:409,json:{detail:"Your signed-in account changed. Reopen Request stock before continuing."}});
+    }
+    if(new URL(request.url()).pathname.endsWith("/catalog"))return route.fulfill({json:{locations:[{id:"synthetic-store",name:"Kitchen"}],location_id:"synthetic-store",items:[{id:"synthetic-item",name:"Flour",unit:"G",precision:0}]}});
+    return route.fulfill(historyFails?{status:503,json:{detail:"History temporarily unavailable"}}:{json:[{id:"synthetic-request",reference:"PR-SR-synthetic",status:"submitted",location_id:"synthetic-store",location_name:"Kitchen",note:"Low stock",lines:[{item_id:"synthetic-item",item_name:"Flour",quantity:"400"}]}]});
+  });
+  await page.goto("/stock-requests");
+  await expect(page.getByText(/Request history unavailable/)).toBeVisible();
+  await expect(page.getByText("No requests yet.")).toHaveCount(0);
+  historyFails=false;
+  await page.getByRole("button",{name:"Refresh requests"}).click();
+  await expect(page.getByText("Waiting for manager")).toBeVisible();
+  await expect(page.getByText("Reference: PR-SR-synthetic")).toBeVisible();
+  await page.getByLabel("Item",{exact:true}).selectOption("synthetic-item");
+  await page.getByLabel(/Quantity/).fill("400");
+  for(const viewport of [{width:1536,height:864},{width:810,height:1080},{width:390,height:844}]){
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+  }
+  await page.getByRole("button",{name:"Send request"}).click();
+  await expect(page.getByRole("button",{name:"Reopen Request stock"})).toBeVisible();
+  await expect(page.getByText("Reference: PR-SR-synthetic")).toHaveCount(0);
+  expect(posts).toBe(1);
+});

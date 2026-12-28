@@ -158,7 +158,7 @@ function StaffMealsContent() {
 
   const previewByItem = useMemo(() => Object.fromEntries((preview?.lines || []).map(x => [x.item_id, x])), [preview]);
 
-  return <AppShell title="Staff Meals" description="Meal records, ingredients, and cost per serving.">
+  return <>
     {error ? <FeedbackBanner tone="error" title="Staff meal action failed" message={error} /> : null}
     {success ? <FeedbackBanner tone="success" title="Staff meal updated" message={success} /> : null}
 

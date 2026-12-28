@@ -33,10 +33,10 @@ export function planPrep(baseline: PrepBaseline, index: number, amount: number, 
 }
 
 export function planFactor(baseline: PrepBaseline, factor: number) {
-  if (!Number.isFinite(factor) || factor <= 0 || !baseline.ingredients.length) return null;
+  if (!Number.isFinite(factor) || factor <= 0 || !baseline.ingredients.some(row => row.quantity > 0)) return null;
   const ingredients = baseline.ingredients.map(row => ({ ...row, quantity: row.quantity * factor }));
   const servings = baseline.servings !== null ? baseline.servings * factor : null;
-  if (ingredients.some(row => !Number.isFinite(row.quantity) || row.quantity > 1_000_000 ||
-    row.quantity < 0.000001) || (servings !== null && (!Number.isFinite(servings) || servings < 0.000001 || servings > 1_000_000))) return null;
+  if (ingredients.some((row, i) => !Number.isFinite(row.quantity) || row.quantity > 1_000_000 ||
+    (baseline.ingredients[i].quantity !== 0 && row.quantity < 0.000001)) || (servings !== null && (!Number.isFinite(servings) || servings < 0.000001 || servings > 1_000_000))) return null;
   return { factor, ingredients, servings };
 }

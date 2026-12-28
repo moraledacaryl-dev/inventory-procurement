@@ -118,7 +118,7 @@ test("staff requests distinguish history failure from empty and bind the current
   await signIn(page);
   const user=await (await page.request.get("/api/v1/auth/me")).json();
   let historyFails=true,posts=0;
-  await page.route("**/api/v1/staff-stock-requests**",async route=>{
+  await page.route(/\/api\/v1\/staff-stock-requests(?:\/catalog)?(?:\?|$)/,async route=>{
     const request=route.request();
     expect(request.headers()["x-inventory-request-actor"]).toBe(user.id);
     if(request.method()==="POST"){

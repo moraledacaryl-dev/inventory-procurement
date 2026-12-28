@@ -38,9 +38,22 @@ def test_named_staff_price_free_stock_request(client):
     payload={'location_id':loc,'item_id':item,'quantity':'3','note':'Running low','client_reference':str(uuid4())}
     for p,h,code in [({**payload,'location_id':other},cleaner,403),(payload,other_user,403),({**payload,'item_id':foreign},cleaner,422),({**payload,'quantity':'2.5'},cleaner,422),({**payload,'estimated_unit_cost':'0.01'},cleaner,422),(payload,receiver,403)]:
         r=client.post(base,headers=h,json=p);assert r.status_code==code,r.text
-    first=client.post(base,headers=cleaner,json=payload);assert first.status_code==201,first.text
-    row=first.json();assert row['status']=='submitted';assert 'cost' not in str(row).lower()
-    retry=client.post(base,headers=cleaner,json=payload);assert retry.status_code==201 and retry.json()==row,retry.text
+    # A stale tab belonging to a different signed-in user must neither submit
+    # nor read the new session's scoped catalogue/history.
+    stale={**cleaner,'X-Inventory-Request-Actor':'other-actor'}
+    assert client.get(base+'/catalog',headers=stale).status_code==409
+    assert client.get(base,headers=stale).status_code==409
+    assert client.post(base,headers=stale,json=payload).status_code==409
+    with SessionLocal() as db:
+        assert db.query(PurchaseRequisition).count()==0
+    with SessionLocal() as db:
+        actor_id=db.query(User).filter(User.email=='cleaner@example.com').one().id
+    bound={**cleaner,'X-Inventory-Request-Actor':str(actor_id)}
+    assert client.get(base+'/catalog',headers=bound).json()==cat
+    assert client.get(base,headers=bound).json()==[]
+    first=client.post(base,headers=bound,json=payload);assert first.status_code==201,first.text
+    row=first.json();assert row['status']=='submitted' and row['location_name']=='Housekeeping';assert 'cost' not in str(row).lower()
+    retry=client.post(base,headers=bound,json=payload);assert retry.status_code==201 and retry.json()==row,retry.text
     assert client.post(base,headers=cleaner,json={**payload,'quantity':'4'}).status_code==409
     assert client.get(base,headers=cleaner).json()==[row]
     assert client.get(base,headers=receiver).json()==[]

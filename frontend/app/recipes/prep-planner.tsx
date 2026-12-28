@@ -188,11 +188,12 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
       {baseline ? <div className={styles.prepScale}>
         <div className={styles.prepActions}>{["Multiplier", ...(baseline.servings ? ["Servings"] : []), "Ingredient"].map(label =>
           <button type="button" key={label} aria-pressed={mode === label} onClick={() => {
+            if (label === "Ingredient") setAnchor(baseline.ingredients.findIndex(row => row.quantity > 0));
             setMode(label); setSize(label === "Servings" ? String(baseline.servings) : "1"); setAmount(""); setUnit("");
           }}>{label}</button>)}</div>
         {mode === "Ingredient" ? <>
           <label>Scale by ingredient<select value={anchor} onChange={e => { setAnchor(+e.target.value); setUnit(""); setAmount(""); }}>
-            {baseline.ingredients.map((row, i) => <option key={i} value={i}>{row.name}</option>)}
+            {baseline.ingredients.map((row, i) => row.quantity > 0 && <option key={i} value={i}>{row.name}</option>)}
           </select></label>
           <div className={styles.batchGrid}>
             <label>Amount on hand<input type="number" inputMode="decimal" step="any" value={amount} onChange={e => setAmount(e.target.value)} /></label>
@@ -236,7 +237,7 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
               } }} />Keep proportions</label>
             <small>{linked ? "Change one amount to update all. Turn off to change just one." : "Edit each amount. Turn on to restore the plan."}</small>
             <div className={styles.batchGrid}>{rows.map((row, i) =>
-              <label key={i}>{row.name} ({row.unit})<input type="number" min={linked ? "0.000001" : "0"} step="any" required
+              <label key={i}>{row.name} ({row.unit})<input type="number" readOnly={linked && baseline.ingredients[i].quantity === 0} min={linked && baseline.ingredients[i].quantity > 0 ? "0.000001" : "0"} step="any" required
                 max="1000000" inputMode="decimal" value={row.quantity} onChange={e => editAmount(i, e.target.value)} /></label>)}</div>
             {invalid && <p role="alert">Check the amount before saving.</p>}
             {!linked && (extras.length ? <>

@@ -91,8 +91,9 @@ def request_id(actor_id, client_reference):
 
 
 def request_view(db, row):
+    location = db.get(Location, row.location_id)
     return {'id': row.id, 'reference': row.requisition_number, 'status': row.status,
-            'location_id': row.location_id, 'note': row.justification,
+            'location_id': row.location_id, 'location_name': location.name if location else 'Store unavailable', 'note': row.justification,
             'lines': [{'item_id': line.item_id, 'item_name': (db.get(Item,line.item_id).name if db.get(Item,line.item_id) else 'Requested item'), 'quantity': str(line.quantity)} for line in row.lines]}
 
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "../../../components/AppShell";
+import { useSession } from "../../../components/SessionContext";
 import { FeedbackBanner } from "../../../components/FeedbackBanner";
 import { StatusBadge } from "../../../components/StatusBadge";
 import { api } from "../../../lib/api";
@@ -21,6 +22,17 @@ const accessibleTableHeaderStyle = { color: "#445364" } as const;
 const accessibleHelperStyle = { color: "#526173" } as const;
 
 export default function Page() {
+  return <AppShell title="Staff Meals" description="Meal records, ingredients, and cost per serving."><StaffMealsGate/></AppShell>;
+}
+
+function StaffMealsGate() {
+  const { loading, canAccessModule } = useSession();
+  // Do not mount the data-loading form while authorization is unresolved or denied.
+  if (loading) return <p role="status">Checking access…</p>;
+  return canAccessModule("production") ? <StaffMealsContent/> : null;
+}
+
+function StaffMealsContent() {
   const [items, setItems] = useState<Item[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
@@ -146,7 +158,7 @@ export default function Page() {
 
   const previewByItem = useMemo(() => Object.fromEntries((preview?.lines || []).map(x => [x.item_id, x])), [preview]);
 
-  return <AppShell title="Staff Meals" description="Meal records, ingredients, and cost per serving.">
+  return <>
     {error ? <FeedbackBanner tone="error" title="Staff meal action failed" message={error} /> : null}
     {success ? <FeedbackBanner tone="success" title="Staff meal updated" message={success} /> : null}
 
@@ -258,5 +270,5 @@ export default function Page() {
         </div>
       </div>
     </section>
-  </AppShell>;
+  </>;
 }

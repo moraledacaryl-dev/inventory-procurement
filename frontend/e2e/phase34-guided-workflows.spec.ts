@@ -112,3 +112,70 @@ test("mobile receiving item rows show readable labels and fit the viewport",asyn
     expect(overflow).toBeLessThanOrEqual(2);
   }
 });
+
+
+test("staff requests distinguish history failure from empty and bind the current actor",async({page})=>{
+  await signIn(page);
+  const user=await (await page.request.get("/api/v1/auth/me")).json();
+  let historyFails=true,posts=0;
+  await page.route(/\/api\/v1\/staff-stock-requests(?:\/catalog)?(?:\?|$)/,async route=>{
+    const request=route.request();
+    expect(request.headers()["x-inventory-request-actor"]).toBe(user.id);
+    if(request.method()==="POST"){
+      posts++;
+      return route.fulfill({status:409,json:{detail:"Your signed-in account changed. Reopen Request stock before continuing."}});
+    }
+    if(new URL(request.url()).pathname.endsWith("/catalog"))return route.fulfill({json:{locations:[{id:"synthetic-store",name:"Kitchen"}],location_id:"synthetic-store",items:[{id:"synthetic-item",name:"Flour",unit:"G",precision:0}]}});
+    return route.fulfill(historyFails?{status:503,json:{detail:"History temporarily unavailable"}}:{json:[{id:"synthetic-request",reference:"PR-SR-synthetic",status:"submitted",location_id:"synthetic-store",location_name:"Kitchen",note:"Low stock",lines:[{item_id:"synthetic-item",item_name:"Flour",quantity:"400"}]}]});
+  });
+  await page.goto("/stock-requests");
+  await expect(page.getByText(/Request history unavailable/)).toBeVisible();
+  await expect(page.getByText("No requests yet.")).toHaveCount(0);
+  historyFails=false;
+  await page.getByRole("button",{name:"Refresh requests"}).click();
+  await expect(page.getByText("Waiting for manager")).toBeVisible();
+  await expect(page.getByText("Reference: PR-SR-synthetic")).toBeVisible();
+  await page.getByLabel("Item",{exact:true}).selectOption("synthetic-item");
+  await page.getByLabel(/Quantity/).fill("400");
+  for(const viewport of [{width:1536,height:864},{width:810,height:1080},{width:390,height:844}]){
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+  }
+  await page.getByRole("button",{name:"Send request"}).click();
+  await expect(page.getByRole("button",{name:"Reopen Request stock"})).toBeVisible();
+  await expect(page.getByText("Reference: PR-SR-synthetic")).toHaveCount(0);
+  expect(posts).toBe(1);
+});
+
+
+test("owner requisitions open an exact canonical request without querying reorder planning",async({page})=>{
+  await signIn(page);
+  const records=[
+    {id:"fictional-req-a",requisition_number:"PR-SR-fixture-a",department:"Kitchen",location_id:null,needed_by:null,justification:"Flour running low",status:"submitted",requested_by_user_id:null,operations_requester_id:17,operations_requester_name:"Fictional requester",approved_by_user_id:null,approved_at:null,created_at:"2026-12-28T00:00:00Z",estimated_value:"40",lines:[{id:"line-a",item_id:"flour",sku:"FLOUR",item_name:"All-purpose flour",quantity:"400",estimated_unit_cost:"0.1",notes:null}]},
+    {id:"fictional-req-b",requisition_number:"PR-SR-fixture-b",department:"Housekeeping",location_id:null,needed_by:null,justification:"Guest soap",status:"approved",requested_by_user_id:null,operations_requester_id:null,operations_requester_name:null,approved_by_user_id:null,approved_at:null,created_at:"2026-12-28T00:00:00Z",estimated_value:"20",lines:[{id:"line-b",item_id:"soap",sku:"SOAP",item_name:"Guest soap",quantity:"2",estimated_unit_cost:"10",notes:null}]},
+  ];
+  let failQueue=false,planningCalls=0,posts=0;
+  await page.route(/\/api\/v1\/procurement\/planning(?:\?|$)/,route=>{planningCalls++;return route.fulfill({status:503,json:{detail:"Planning unavailable"}})});
+  await page.route(/\/api\/v1\/procurement\/requisitions\/workspace(?:\?|$)/,route=>route.fulfill(failQueue?{status:503,json:{detail:"Queue unavailable"}}:{json:records}));
+  page.on("request",request=>{if(request.method()==="POST"&&request.url().includes("/requisitions/"))posts++});
+  await page.goto("/purchasing?view=requisitions&request=fictional-req-a");
+  await expect(page.getByRole("link",{name:"PR-SR-fixture-a"})).toBeVisible();
+  await expect(page.getByRole("link",{name:"PR-SR-fixture-b"})).toHaveCount(0);
+  expect(planningCalls).toBe(0);
+  await page.getByText("FLOUR × 400",{exact:true}).click();
+  await expect(page.getByText("All-purpose flour · 400")).toBeVisible();
+  await page.getByRole("link",{name:"Show all requests"}).click();
+  await expect(page.getByRole("link",{name:"PR-SR-fixture-b"})).toBeVisible();
+  await page.getByLabel("Find a request").fill("flour");
+  await expect(page.getByRole("link",{name:"PR-SR-fixture-b"})).toHaveCount(0);
+  await page.getByRole("button",{name:"Clear filters"}).click();
+  await page.getByLabel("Request status").selectOption("approved");
+  await expect(page.getByRole("link",{name:"PR-SR-fixture-a"})).toHaveCount(0);
+  await expect(page.getByRole("link",{name:"PR-SR-fixture-b"})).toBeVisible();
+  failQueue=true;
+  await page.getByRole("button",{name:"Refresh requests"}).click();
+  await expect(page.getByText(/Request queue unavailable/)).toBeVisible();
+  await expect(page.getByRole("link",{name:"PR-SR-fixture-b"})).toHaveCount(0);
+  expect(posts).toBe(0);
+  expect(planningCalls).toBe(0);
+});

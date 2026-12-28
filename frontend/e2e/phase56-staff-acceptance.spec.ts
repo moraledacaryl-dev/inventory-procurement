@@ -51,6 +51,16 @@ for(const scenario of roles){
       await safeReturn.click();
       await expect(page).toHaveURL(/\/counts$/);
       await expect(page.getByRole("heading",{name:"Counts",exact:true})).toBeVisible();
+      const deniedMealReads:string[]=[];
+      const recordMealReads=(request:import("@playwright/test").Request)=>{const url=new URL(request.url());if(request.method()==="GET"&&(url.pathname==="/api/v1/staff-meals"||(url.pathname==="/api/v1/items"&&url.searchParams.get("active")==="true")))deniedMealReads.push(url.pathname)};
+      const deniedMealPage=await page.context().newPage();
+      try {
+        deniedMealPage.on("request",recordMealReads);
+        await deniedMealPage.goto("/fnb/staff-meals");
+        await expect(deniedMealPage.getByRole("heading",{name:"Access restricted"})).toBeVisible();
+        await expect(deniedMealPage.getByRole("heading",{name:"Record staff meal"})).toHaveCount(0);
+        expect(deniedMealReads).toEqual([]);
+      } finally {await deniedMealPage.close()}
     }
 
     if(scenario.role!=="counter"){

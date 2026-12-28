@@ -1,16 +1,79 @@
 'use client';
-import {FormEvent,useEffect,useState} from 'react';
+import {FormEvent,useCallback,useEffect,useRef,useState} from 'react';
 import {AppShell} from '../../components/AppShell';
 import {api,ApiError} from '../../lib/api';
 
 type Catalogue={locations:{id:string,name:string}[],location_id:string|null,items:{id:string,name:string,unit:string,precision:number}[]};
-type Request={id:string,reference:string,status:string,location_id:string,note:string,lines:{item_id:string,item_name?:string,quantity:string}[]};
+type Request={id:string,reference:string,status:string,location_id:string,location_name?:string,note:string,lines:{item_id:string,item_name?:string,quantity:string}[]};
+type Attempt={key:string,body:string};
+const statusLabels:Record<string,string>={submitted:'Waiting for manager',approved:'Approved — check with manager for delivery',rejected:'Not approved',converted:'Purchase order created',cancelled:'Cancelled'};
+const changed=(e:unknown)=>e instanceof ApiError&&e.status===409&&e.message.includes('signed-in account changed');
+const actorHeaders=(actor:string)=>({'X-Inventory-Request-Actor':actor});
+
 export default function Page(){
- const [catalog,setCatalog]=useState<Catalogue|null>(null),[location,setLocation]=useState(''),[item,setItem]=useState(''),[qty,setQty]=useState(''),[note,setNote]=useState(''),[rows,setRows]=useState<Request[]>([]),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[attempt,setAttempt]=useState<{key:string,body:string}|null>(null),[storageKey,setStorageKey]=useState('');
- useEffect(()=>{let active=true;setBusy(true);api<Catalogue>('/staff-stock-requests/catalog'+(location?'?location_id='+encodeURIComponent(location):'')).then(data=>{if(active){setCatalog(data);if(!location&&data.location_id)setLocation(data.location_id);}}).catch(e=>{if(active)setMessage(e.message)}).finally(()=>{if(active)setBusy(false)});return()=>{active=false}},[location]);
- async function refresh(){try{setRows(await api<Request[]>('/staff-stock-requests'))}catch(e){setMessage((e as Error).message)}}
- useEffect(()=>{let live=true;void api<{id:string}>('/auth/me').then(user=>{if(!live)return;const key='ho-stock-request:'+user.id;setStorageKey(key);try{const previous=JSON.parse(sessionStorage.getItem(key)??'null');if(previous?.key&&previous?.body){const value=JSON.parse(previous.body);setAttempt(previous);setLocation(value.location_id);setItem(value.item_id);setQty(value.quantity);setNote(value.note);setMessage('Check the previous request. Retry if it was not confirmed.')}}catch{sessionStorage.removeItem(key)}}).catch(e=>{if(live)setMessage(e.message)});void refresh();return()=>{live=false}},[]);
+ const [actor,setActor]=useState(''),[identityLoading,setIdentityLoading]=useState(true),[identityError,setIdentityError]=useState(''),[catalog,setCatalog]=useState<Catalogue|null>(null),[location,setLocation]=useState(''),[item,setItem]=useState(''),[qty,setQty]=useState(''),[note,setNote]=useState(''),[rows,setRows]=useState<Request[]|null>(null),[message,setMessage]=useState(''),[catalogError,setCatalogError]=useState(''),[historyError,setHistoryError]=useState(''),[loadingCatalog,setLoadingCatalog]=useState(false),[loadingHistory,setLoadingHistory]=useState(false),[sending,setSending]=useState(false),[attempt,setAttempt]=useState<Attempt|null>(null),[catalogVersion,reloadCatalog]=useState(0),[blocked,setBlocked]=useState(false);
+ const sendLock=useRef(false),historyVersion=useRef(0);
+ const storageKey=actor?'ho-stock-request:'+actor:'';
+ const invalidate=useCallback(()=>{historyVersion.current++;setBlocked(true);setRows(null);setCatalog(null);setMessage('Your signed-in account changed. Reopen Request stock before continuing.');},[]);
+ useEffect(()=>{let live=true;void api<{id:string}>('/auth/me').then(user=>{
+  if(!live)return;
+  if(!user.id)throw Error('Unable to identify the signed-in account.');
+  const key='ho-stock-request:'+user.id;
+  try{const previous=JSON.parse(sessionStorage.getItem(key)??'null');if(previous?.key&&previous?.body){const value=JSON.parse(previous.body);setAttempt(previous);setLocation(value.location_id);setItem(value.item_id);setQty(value.quantity);setNote(value.note);setMessage('Check the previous request. Retry to confirm it using the same request reference.')}}catch{setIdentityError('Previous request storage could not be read. Reopen this page before sending.');return;}
+  setActor(user.id);
+ }).catch(e=>{if(live)setIdentityError((e as Error).message)}).finally(()=>{if(live)setIdentityLoading(false)});return()=>{live=false}},[]);
+ useEffect(()=>{if(!actor||blocked)return;let active=true;setLoadingCatalog(true);setCatalog(null);setCatalogError('');api<Catalogue>('/staff-stock-requests/catalog'+(location?'?location_id='+encodeURIComponent(location):''),{headers:actorHeaders(actor)}).then(data=>{
+  if(active){setCatalog(data);if(!location&&data.location_id)setLocation(data.location_id);}
+ }).catch(e=>{if(active){if(changed(e))invalidate();else setCatalogError((e as Error).message)}}).finally(()=>{if(active)setLoadingCatalog(false)});return()=>{active=false}},[actor,location,catalogVersion,blocked,invalidate]);
+ const refresh=useCallback(async()=>{if(!actor||blocked)return;const version=++historyVersion.current;setLoadingHistory(true);setHistoryError('');try{const data=await api<Request[]>('/staff-stock-requests',{headers:actorHeaders(actor)});if(version===historyVersion.current)setRows(data)}catch(e){if(version===historyVersion.current){setRows(null);if(changed(e))invalidate();else setHistoryError((e as Error).message)}}finally{if(version===historyVersion.current)setLoadingHistory(false)}},[actor,blocked,invalidate]);
+ useEffect(()=>{void refresh();return()=>{historyVersion.current++}},[refresh]);
+ useEffect(()=>{if(!actor||blocked)return;let live=true;const check=()=>{if(document.visibilityState!=='visible')return;void api<{id:string}>('/auth/me').then(u=>{if(live&&u.id!==actor)invalidate()}).catch(()=>{if(live)invalidate()})};window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);return()=>{live=false;window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check)}},[actor,blocked,invalidate]);
  const selected=catalog?.items.find(x=>x.id===item);
- async function send(e:FormEvent){e.preventDefault();const body=JSON.stringify({location_id:location,item_id:item,quantity:qty,note:note.trim()});if(attempt&&attempt.body!==body){setMessage('Retry the same request. Do not send it twice.');return}const current=attempt??{key:crypto.randomUUID(),body};setAttempt(current);if(storageKey)sessionStorage.setItem(storageKey,JSON.stringify(current));setBusy(true);setMessage('');try{await api('/staff-stock-requests',{method:'POST',body:JSON.stringify({...JSON.parse(body),client_reference:current.key})});setAttempt(null);if(storageKey)sessionStorage.removeItem(storageKey);setItem('');setQty('');setNote('');setMessage('Request sent. Your manager will check it. Stock has not changed.');await refresh()}catch(e){if(e instanceof ApiError && [400,403,422].includes(e.status)){setAttempt(null);if(storageKey)sessionStorage.removeItem(storageKey)}setMessage((e as Error).message)}finally{setBusy(false)}}
- return <AppShell title="Request stock" description="Tell your manager what supplies you need."><section className="card" style={{maxWidth:620,padding:18}}>{catalog&&!catalog.locations.length?<p>Ask your manager to assign your team and store.</p>:<form onSubmit={send} style={{display:'grid',gap:14}}><label>Store<select required value={location} disabled={busy||!!attempt} onChange={e=>{setLocation(e.target.value);setItem('')}}><option value="">Choose store</option>{catalog?.locations.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Item<select required value={item} disabled={busy||!!attempt} onChange={e=>setItem(e.target.value)}><option value="">Choose item</option>{catalog?.items.map(x=><option key={x.id} value={x.id}>{x.name} · {x.unit}</option>)}</select></label><label>Quantity {selected?'('+selected.unit+')':''}<input type="number" required min={selected?10**-selected.precision:1} step={selected?10**-selected.precision:1} value={qty} disabled={busy||!!attempt} onChange={e=>setQty(e.target.value)}/></label><label>Note (optional)<textarea maxLength={300} value={note} disabled={busy||!!attempt} onChange={e=>setNote(e.target.value)}/></label><button className="primary" disabled={busy||!storageKey||!location||!item||!qty}>{attempt?'Retry request':'Send request'}</button></form>}{message&&<p role="status">{message}</p>}</section><section className="card" style={{marginTop:14,padding:16}}><h2>My requests</h2>{!rows.length?<p>No requests yet.</p>:rows.map(row=><p key={row.id}>{row.lines.map(l=>`${l.item_name??catalog?.items.find(x=>x.id===l.item_id)?.name??'Requested item'} × ${Number(l.quantity)}`).join(', ')} · {row.status}</p>)}</section></AppShell>
+ async function send(e:FormEvent){
+  e.preventDefault();if(sendLock.current||blocked||identityError||!actor||(!attempt&&(!selected||loadingCatalog||catalog?.location_id!==location)))return;
+  const body=JSON.stringify({location_id:location,item_id:item,quantity:qty,note:note.trim()});
+  if(attempt&&attempt.body!==body){setMessage('Retry the same request. Do not send it twice.');return}
+  sendLock.current=true;setSending(true);setMessage('');
+  try{
+   const current=attempt??{key:crypto.randomUUID(),body};
+   try{sessionStorage.setItem(storageKey,JSON.stringify(current));}catch{setMessage('Request not sent. Browser storage is unavailable. Reopen the page and try again.');return}
+   setAttempt(current);
+   try{
+    await api('/staff-stock-requests',{method:'POST',headers:actorHeaders(actor),body:JSON.stringify({...JSON.parse(body),client_reference:current.key})});
+    try{sessionStorage.removeItem(storageKey)}catch{setMessage('Request confirmed, but browser storage could not be cleared. Reopen and retry the same reference if necessary.');return}
+    setAttempt(null);setItem('');setQty('');setNote('');setMessage('Request sent. Your manager will check it. Stock has not changed.');await refresh()
+   }catch(e){
+    if(changed(e)){invalidate();return}
+    if(e instanceof ApiError&&[400,403,422].includes(e.status)){try{sessionStorage.removeItem(storageKey);setAttempt(null)}catch{/* safer to retain the same reference */}}
+    setMessage((e as Error).message)
+   }
+  }finally{sendLock.current=false;setSending(false)}
+ }
+ const formDisabled=blocked||identityLoading||!!identityError||loadingCatalog||sending||!!attempt||!!catalogError;
+ const canSend=!!actor&&!blocked&&!identityError&&!sending&&!!location&&!!item&&!!qty&&(!!attempt||(!loadingCatalog&&!catalogError&&!!selected&&catalog?.location_id===location));
+ return <AppShell title="Request stock" description="Tell your manager what supplies you need.">
+  <section className="card" style={{maxWidth:620,padding:18}} aria-label="New stock request">
+   {identityLoading?<p role="status">Checking your account…</p>:identityError?<p role="alert">{identityError}</p>:blocked?<button className="secondary" onClick={()=>window.location.reload()}>Reopen Request stock</button>:<>
+    {loadingCatalog&&<p role="status">Loading available items…</p>}
+    {catalogError&&<div role="alert"><p>{catalogError}</p><button className="secondary" onClick={()=>reloadCatalog(v=>v+1)}>Reload available items</button></div>}
+    {catalog&&!catalog.locations.length&&!attempt?<p>Ask your manager to assign your team and store.</p>:<form onSubmit={send} style={{display:'grid',gap:14}}>
+     <label>Store<select required value={location} disabled={formDisabled} onChange={e=>{setLocation(e.target.value);setItem('');setQty('')}}><option value="">Choose store</option>{location&&!catalog?.locations.some(x=>x.id===location)&&<option value={location}>Previously selected store</option>}{catalog?.locations.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+     <label>Item<select required value={item} disabled={formDisabled} onChange={e=>{setItem(e.target.value);setQty('')}}><option value="">Choose item</option>{item&&!selected&&<option value={item}>Previously selected item</option>}{catalog?.items.map(x=><option key={x.id} value={x.id}>{x.name} · {x.unit}</option>)}</select></label>
+     {catalog&&catalog.locations.length>0&&!catalog.items.length&&!attempt&&<p>No available items in this store. Ask your manager.</p>}
+     <label>Quantity {selected?'('+selected.unit+')':''}<input type="number" required min={selected?10**-selected.precision:undefined} step={selected?10**-selected.precision:'any'} value={qty} disabled={formDisabled} onChange={e=>setQty(e.target.value)}/></label>
+     <label>Note (optional)<textarea maxLength={300} value={note} disabled={formDisabled} onChange={e=>setNote(e.target.value)}/></label>
+     <button className="primary" disabled={!canSend}>{sending?'Sending…':attempt?'Retry request':'Send request'}</button>
+    </form>}
+   </>}
+   {message&&<p role="status">{message}</p>}
+  </section>
+  {!blocked&&!identityError&&!identityLoading&&<section className="card" style={{marginTop:14,padding:16}} aria-label="My requests">
+   <div style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',alignItems:'center',gap:10}}><h2>My requests</h2><button className="secondary" disabled={loadingHistory} onClick={()=>void refresh()}>{loadingHistory?'Checking…':'Refresh requests'}</button></div>
+   {historyError?<p role="alert">Request history unavailable. {historyError}</p>:loadingHistory?<p role="status">Checking your requests…</p>:rows?.length===0?<p>No requests yet.</p>:rows?.map(row=><article key={row.id} style={{borderTop:'1px solid #dce3eb',padding:'12px 0',overflowWrap:'anywhere'}}>
+    <strong>{row.lines.map(l=>l.item_name??'Requested item').join(', ')}</strong>
+    <p>{row.lines.map(l=>String(l.quantity)).join(', ')} · {row.location_name??catalog?.locations.find(x=>x.id===row.location_id)?.name??'Store unavailable'}</p>
+    <p>{statusLabels[row.status]??row.status}</p>{row.note&&<p>{row.note}</p>}<small>Reference: {row.reference}</small>
+   </article>)}
+  </section>}
+ </AppShell>
 }

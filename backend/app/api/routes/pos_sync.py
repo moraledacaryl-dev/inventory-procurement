@@ -14,7 +14,7 @@ from app.services.kitchen_playbook import ticket_recipe_card
 from app.models.inventory import Item, Location, StockBalance, StockMovement
 from app.services.inventory import InventoryError
 from app.services.material_bom import physical_requirements
-from app.models.production import PosProductMapping, PosSaleEvent, Recipe
+from app.models.production import PosProductMapping, PosSaleEvent, Recipe, RecipeLine
 from app.models.pos_rules import PosModifierTemplate, PosPricingRule
 from app.models.user import User
 from app.services.controls import add_audit
@@ -113,12 +113,10 @@ def _owner_mapping_review(db, mappings, recipes):
         if recipe.status != 'approved' or recipe.release_blockers:
             continue
         try:
-            components[recipe.id] = physical_requirements(db, recipe, recipe.yield_quantity)
+            components[recipe.id] = physical_requirements(db, recipe, recipe.yield_quantity, recipes=recipes)
         except (InventoryError, ArithmeticError):
             continue
     required = {i for group in components.values() for i in group}
-    if required - items.keys():
-        items.update((item.id, item) for item in db.scalars(select(Item).where(Item.id.in_(required - items.keys()))))
     priced = set(db.execute(select(StockBalance.item_id, StockBalance.location_id).where(
         StockBalance.item_id.in_(required), StockBalance.location_id.in_(locations.keys()),
         StockBalance.average_cost > 0)).tuples())
@@ -172,13 +170,18 @@ def pos_workspace(db: Session = Depends(get_db), user: User = Depends(require_pe
     recipe_ids = {row.recipe_id for row in mappings} | {recipe_id for row in mappings for recipe_id in row.modifier_recipe_ids.values()}
     owner = user.role == "owner"
     recipe_query = select(Recipe).where(Recipe.id.in_(recipe_ids))
-    if owner:
-        recipe_query = recipe_query.options(selectinload(Recipe.lines))
-    recipes = {
-        recipe.id: recipe for recipe in db.scalars(
-            recipe_query
-        ).all()
-    } if recipe_ids else {}
+    if owner and recipe_ids:
+        # UNION deduplicates shared and cyclic edges. The normal BOM checks still
+        # reject cycles, invalid versions and unapproved components during expansion.
+        tree = select(Recipe.id).where(Recipe.id.in_(recipe_ids)).cte("mapped_recipes", recursive=True)
+        tree = tree.union(
+            select(RecipeLine.component_recipe_id).select_from(tree)
+            .join(RecipeLine, RecipeLine.recipe_id == tree.c.id)
+            .join(Item, Item.id == RecipeLine.ingredient_item_id)
+            .where(RecipeLine.component_recipe_id.is_not(None), Item.track_stock.is_(False))
+        )
+        recipe_query = select(Recipe).join(tree, Recipe.id == tree.c.id).options(selectinload(Recipe.lines))
+    recipes = {r.id: r for r in db.scalars(recipe_query)} if recipe_ids else {}
     checks, missing = _owner_mapping_review(db, mappings, recipes) if owner else ({}, [])
     for row in mappings:
         recipe = recipes.get(row.recipe_id)

@@ -12,8 +12,11 @@ from app.models.production import Recipe, RecipeLine
 from app.services.inventory import InventoryError, active_reserved_quantity
 
 
-def selected_recipe(db, line, *, allow_draft=False):
-    recipe = db.scalar(select(Recipe).where(Recipe.id == line.component_recipe_id).options(selectinload(Recipe.lines))) if line.component_recipe_id else None
+def selected_recipe(db, line, *, allow_draft=False, recipes=None):
+    if recipes is not None:
+        recipe = recipes.get(line.component_recipe_id)
+    else:
+        recipe = db.scalar(select(Recipe).where(Recipe.id == line.component_recipe_id).options(selectinload(Recipe.lines))) if line.component_recipe_id else None
     if not recipe or recipe.output_item_id != line.ingredient_item_id:
         raise InventoryError('Select an explicit recipe version for this non-stocked component')
     if (not allow_draft and (recipe.status != 'approved' or recipe.release_blockers)) or recipe.status not in {'draft','approved'}:
@@ -42,7 +45,7 @@ def validate_formulation(db, output_item_id, role, lines, *, exclude_recipe_id=N
             selected_recipe(db, line,allow_draft=not require_approved_components)  # pins planning version, never double-issues stock
 
 
-def physical_requirements(db, recipe, output_quantity, *, stack=()):
+def physical_requirements(db, recipe, output_quantity, *, stack=(), recipes=None):
     if recipe.id in stack:
         raise InventoryError('Circular selected recipe dependency')
     factor = Decimal(output_quantity) / Decimal(recipe.yield_quantity)
@@ -57,7 +60,10 @@ def physical_requirements(db, recipe, output_quantity, *, stack=()):
         elif item.material_kind=='utility':
             continue
         else:
-            for item_id, amount in physical_requirements(db, selected_recipe(db, line), quantity, stack=(*stack, recipe.id)).items():
+            component = selected_recipe(db, line, recipes=recipes)
+            for item_id, amount in physical_requirements(
+                db, component, quantity, stack=(*stack, recipe.id), recipes=recipes
+            ).items():
                 required[item_id] += amount
     return dict(required)
 

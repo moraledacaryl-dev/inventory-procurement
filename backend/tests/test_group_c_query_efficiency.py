@@ -9,7 +9,8 @@ from sqlalchemy import event, select
 
 from app.db.session import SessionLocal, engine
 from app.models.procurement import PurchaseOrder, PurchaseOrderLine, Supplier
-from app.models.production import Recipe
+from app.models.inventory import Item
+from app.models.production import Recipe, RecipeLine
 from app.models.user import User
 def login(client):
     response = client.post("/api/v1/auth/login", json={
@@ -153,6 +154,17 @@ def test_pos_workspace_batch_loads_distinct_recipe_statuses_in_one_query(client)
         })
         assert link.status_code == 201, link.text
 
+    # A catalogue standard price is not evidence of stock cost at this location.
+    held, reads = count_matching_queries(
+        lambda: client.get("/api/v1/integrations/pos/workspace", headers=headers), "FROM recipes")
+    assert held.json()["summary"]["stale_mapping_count"] == 13
+    assert all(row["review"]["reason"] == "missing_cost" for row in held.json()["mappings"])
+    assert len(reads) == 1
+    create(client, "/api/v1/stock/receipts", headers, {
+        "location_id": location["id"], "idempotency_key": "gc-priced",
+        "lines": [{"item_id": ingredient["id"], "quantity": 50, "unit_cost": 5}],
+    })
+
     response, statements = count_matching_queries(
         lambda: client.get("/api/v1/integrations/pos/workspace", headers=headers),
         "FROM recipes",
@@ -162,3 +174,27 @@ def test_pos_workspace_batch_loads_distinct_recipe_statuses_in_one_query(client)
     assert response.json()["summary"]["stale_mapping_count"] == 0
     assert all(row["healthy"] for row in response.json()["mappings"])
     assert len(statements) <= 1, f"Expected batched recipe lookup, got {len(statements)}"
+
+    # Route every mapped recipe through one explicitly selected non-stocked component.
+    with SessionLocal() as db:
+        raw = db.get(Item, ingredient["id"])
+        part = Item(sku="GC-PART", name="Test component", category_id=raw.category_id,
+                    base_unit_id=raw.base_unit_id, track_stock=False, material_kind="non_stocked")
+        db.add(part)
+        db.flush()
+        roots = db.scalars(select(Recipe)).all()
+        child = Recipe(code="GC-PART", name="Test component", output_item_id=part.id,
+                       status="approved", yield_quantity=2, created_by_user_id=roots[0].created_by_user_id,
+                       lines=[RecipeLine(ingredient_item_id=raw.id, quantity=3)])
+        db.add(child)
+        db.flush()
+        for root in roots:
+            root.lines[0].ingredient_item_id = part.id
+            root.lines[0].component_recipe_id = child.id
+        db.commit()
+    nested, queries = count_matching_queries(
+        lambda: client.get("/api/v1/integrations/pos/workspace", headers=headers), "SELECT")
+    assert nested.json()["summary"]["stale_mapping_count"] == 0
+    for table in ("recipes", "recipe_lines", "items", "locations", "stock_balances"):
+        count = sum(f"from {table}" in sql.lower() for sql in queries)
+        assert count == 1, (table, count)

@@ -179,3 +179,46 @@ test("owner requisitions open an exact canonical request without querying reorde
   expect(posts).toBe(0);
   expect(planningCalls).toBe(0);
 });
+
+test("recipe costing identifies unresolved evidence and never carries margin across locations",async({page})=>{
+  await signIn(page);
+  const locations=[{id:"cost-missing",code:"KITCH",name:"Kitchen",is_active:true},{id:"cost-complete",code:"CAFE",name:"Cafe",is_active:true}];
+  await page.route(/\/api\/v1\/locations(?:\?|$)/,route=>route.fulfill({json:locations}));
+  const recipe={id:"fictional-costing",code:"TEST-COST",name:"Fictional recipe",output_item_id:"output",output_sku:"OUTPUT",output_name:"Fictional output",yield_quantity:"2",version:1,status:"approved",notes:null,requires_owner_approval:false,created_by_user_id:"fictional-owner",approved_by_user_id:"fictional-reviewer",created_at:"2026-01-01T00:00:00Z",approved_at:"2026-01-01T00:00:00Z"};
+  const item={id:"line1",ingredient_item_id:"flour",sku:"FLOUR",item_name:"Fictional flour",base_quantity:"1",waste_factor:"0",effective_quantity:"1",optional:false,available_quantity:"10",unit_cost:"20",line_cost:"20",identity_cost_unverified:false,cost_share_percent:"100"};
+  const component={...item,id:"line2",ingredient_item_id:"sauce",sku:"SAUCE",item_name:"Fictional sauce"};
+  const third={...item,id:"line3",ingredient_item_id:"utility",sku:"UTILITY",item_name:"Fictional utility"};
+  const input=(item_id:string,cost_source:string,upstream:object|null=null)=>({item_id,cost_source,upstream,name:item_id,quantity:"1",material_kind:"purchased",track_stock:true});
+  const tree=(missing:boolean)=>({recipe_id:recipe.id,code:recipe.code,version:1,formulation_role:"control",yield_quantity:"2",cost_per_output_unit:missing?"10":"30",missing_cost_lines:missing?3:0,release_blockers:[],inputs:missing?[input("flour","unknown"),input("sauce","selected_recipe_estimate",{recipe_id:"component",missing_cost_lines:1,inputs:[]}),input("utility","utility_cost_not_allocated")]:[input("flour","standard"),input("sauce","weighted_average"),input("utility","standard")],where_used:[],allergens:{contains:[],may_contain:[],unverified_item_ids:[],verified_complete:true}});
+  const missingAt=(url:string)=>new URL(url).searchParams.get("location_id")==="cost-missing";
+  await page.route(/\/api\/v1\/recipes\/fictional-costing\/costing-detail\?/,route=>{
+    const missing=missingAt(route.request().url());
+    return route.fulfill({json:{recipe,location:locations[missing?0:1],summary:{ingredient_count:3,total_batch_cost:missing?"20":"60",cost_per_output_unit:missing?"10":"30",available_output_quantity:"10",missing_cost_lines:missing?3:0,unverified_identity_cost_lines:0,constrained_lines:0},lines:missing?[{...item,unit_cost:"0",line_cost:"0"},component,{...third,unit_cost:"0",line_cost:"0"}]:[item,component,third],dependencies:tree(missing)}});
+  });
+  await page.route(/\/api\/v1\/recipes\/fictional-costing\/dependencies\?/,route=>route.fulfill({json:tree(missingAt(route.request().url()))}));
+  let marginCalls=0;
+  await page.route(/\/api\/v1\/recipes\/fictional-costing\/margin-scenario$/,route=>{marginCalls++;return route.fulfill({json:{selling_price:"100",cost_per_output_unit:"30",gross_profit_per_unit:"70",food_cost_percent:"30",gross_margin_percent:"70"}})});
+  await page.goto("/production/recipes/fictional-costing");
+  const review=page.getByRole("region",{name:"Cost review needed"});
+  await expect(review).toBeVisible();
+  await expect(review.getByRole("link",{name:"FLOUR — Fictional flour"})).toHaveAttribute("href","/items/flour");
+  await expect(review.getByRole("link",{name:"Review component costs"})).toHaveAttribute("href","/production/recipes/component");
+  await expect(review.getByText("Utility allocation not recorded",{exact:false})).toBeVisible();
+  await expect(page.locator(".recipe-metrics").getByText("Not verified",{exact:true})).toHaveCount(2);
+  await page.getByPlaceholder("Selling price").fill("100");
+  await expect(page.getByRole("button",{name:"Calculate margin"})).toBeDisabled();
+  expect(marginCalls).toBe(0);
+  for(const viewport of [{width:1536,height:864},{width:810,height:1080},{width:390,height:844}]){
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+  }
+  await page.getByLabel("Costing location").selectOption("cost-complete");
+  await expect(review).not.toBeVisible();
+  await page.getByRole("button",{name:"Calculate margin"}).click();
+  await expect(page.locator(".margin-results")).toBeVisible();
+  expect(marginCalls).toBe(1);
+  await page.getByLabel("Costing location").selectOption("cost-missing");
+  await expect(review).toBeVisible();
+  await expect(page.locator(".margin-results")).not.toBeVisible();
+  await expect(page.getByRole("button",{name:"Calculate margin"})).toBeDisabled();
+});

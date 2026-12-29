@@ -9,3 +9,8 @@
 .room-usage-check input[type="checkbox"] { width: 24px; height: 24px; flex: 0 0 24px; margin: 0; cursor: pointer; }
 .room-usage-check span { min-width: 0; line-height: 1.5; }
 .room-usage-settings button[type="submit"] { justify-self: start; min-height: 48px; }
+.room-usage-settings > button { min-height: 44px; margin: 8px 0; }
+.room-usage-settings > small { display: block; margin-bottom: 14px; }
+.room-usage-settings .feedback-banner { min-width: 0; flex-wrap: wrap; }
+.room-usage-settings .feedback-banner__action { max-width: 100%; }
+.room-usage-settings .feedback-banner__action button { max-width: 100%; white-space: normal; }

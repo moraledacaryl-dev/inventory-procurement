@@ -124,7 +124,7 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
     if (!baseline) return;
     const next = linked ? planPrep(baseline, index, +value, baseline.ingredients[index].unit) : null;
     setInvalid(linked && !next);
-    if (linked) setBatchEstimate(next?.servings ?? null);
+    if (linked && next) setBatchEstimate(next.servings);
     setRows((next ? toRows(next.ingredients) : rows).map((row, i) => i === index ? { ...row, quantity: value } : row));
   }
   useEffect(() => {
@@ -231,8 +231,8 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
             <p>Use one label for a physical batch. Don’t create a new label if the batch was already saved.</p>
           </> : null}
           {recording && baseline ? <>
-            <label className={styles.linkScale}><input type="checkbox" checked={linked} disabled={invalid || extras.length > 0}
-              onChange={e => { setLinked(e.target.checked); if (e.target.checked && plan) {
+            <label className={styles.linkScale}><input type="checkbox" checked={linked} disabled={extras.length > 0}
+              onChange={e => { setLinked(e.target.checked); setInvalid(false); if (e.target.checked && plan) {
                 setRows(toRows(plan.ingredients)); setBatchEstimate(plan.servings);
               } }} />Keep proportions</label>
             <small>{linked ? "Change one amount to update all. Turn off to change just one." : "Edit each amount. Turn on to restore the plan."}</small>

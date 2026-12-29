@@ -19,7 +19,7 @@ from app.services.recipe_validation import assert_acyclic_recipe
 from app.services.material_bom import physical_requirements, validate_formulation
 from app.services.batch_execution import validate_co_products
 from app.services.pos_lots import allocate_sale_lots
-from app.services.inventory import _balance
+from app.services.inventory import _balance, stock_quantity
 from app.services.recipe_dependencies import dependency_review
 from app.services.ingredient_identity_import import is_identity_only_item
 from app.services.operational_authorization import visible_location_ids, require_scoped_locations, require_global_operational_access
@@ -96,7 +96,14 @@ def recipe_entries(db,recipe:Recipe,location_id:str,output_quantity:Decimal,cons
     entries=[]; total_cost=Decimal('0')
     for item_id,qty in physical_requirements(db,recipe,output_quantity).items():
         cost=avg_cost(db,item_id,location_id)
-        if is_identity_only_item(db.get(Item,item_id)):
+        if consume_only:
+            # Issue lots and value the sale at the exact stock-document precision.
+            qty = stock_quantity(qty)
+            if qty <= 0:
+                raise InventoryError('POS component quantity is below stock precision. Review recipe yield.')
+            if not cost.is_finite() or cost <= 0:
+                raise InventoryError('POS ingredient cost not verified at this location. Review the mapping and receipts.')
+        elif is_identity_only_item(db.get(Item,item_id)):
             stock=db.scalar(select(StockBalance).where(StockBalance.item_id==item_id,StockBalance.location_id==location_id))
             if not stock or Decimal(stock.average_cost)<=0:
                 raise InventoryError('Ingredient cost not verified; record a positive verified stock receipt before consumption.')
@@ -331,10 +338,30 @@ def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depe
             for item_id,location_id in sorted(lock_keys):_balance(db,item_id,location_id)
             for sale_line,mapping,recipe in selected:
                 line_entries,cost=recipe_entries(db,recipe,mapping.location_id,sale_line.quantity*Decimal(mapping.quantity_multiplier),consume_only=True)
-                entries.extend(line_entries);accounting_lines.append({'external_product_id':sale_line.external_product_id,'quantity':str(sale_line.quantity),'cost':str(cost),'recipe_id':recipe.id,'recipe_version':recipe.version,'quantity_multiplier':str(mapping.quantity_multiplier),'inventory_modifier_keys':sale_line.inventory_modifier_keys})
+                if not line_entries:
+                    raise InventoryError('POS recipe has no stock components. Review its mapping.')
+                first = len(entries) + 1
+                entries.extend(line_entries)
+                accounting_lines.append({
+                    'external_product_id': sale_line.external_product_id, 'quantity': str(sale_line.quantity),
+                    'mapping_id': mapping.id, 'location_id': mapping.location_id,
+                    'recipe_id': recipe.id, 'recipe_version': recipe.version, 'yield_quantity': str(recipe.yield_quantity),
+                    'quantity_multiplier': str(mapping.quantity_multiplier),
+                    'inventory_modifier_keys': sale_line.inventory_modifier_keys,
+                    'movement_lines': list(range(first, len(entries) + 1)), 'cost': str(cost),
+                })
             lot_allocations=allocate_sale_lots(db,entries)
             total_cost=sum((Decimal(line['cost']) for line in accounting_lines),Decimal('0'))
             doc=post_document(db,kind='pos_sale_consumption',actor_id=user.id,entries=entries,reference=p.external_sale_id,idempotency_key=f'pos:sale:{p.pos_system}:{p.external_sale_id}',commit=False)
+            # The flushed book deltas, not a fresh recipe calculation, are authoritative.
+            movements = db.scalars(select(StockMovement).where(StockMovement.document_id == doc.id)
+                                   .order_by(StockMovement.line_number)).all()
+            if len(movements) != len(entries) or any(
+                (m.line_number, m.item_id, m.location_id, m.quantity, m.book_value_delta) !=
+                (n, e['item_id'], e['location_id'], e['quantity'], e['quantity'] * e['unit_cost'])
+                for n, (m, e) in enumerate(zip(movements, entries), 1)
+            ):
+                raise InventoryError('POS sale cost does not match the stock document.')
             row=PosSaleEvent(external_event_id=p.external_event_id,event_type=p.event_type,external_sale_id=p.external_sale_id,pos_system=p.pos_system,payload={**p.model_dump(mode='json'),'inventory_lot_allocations':lot_allocations,'resolved_recipes':accounting_lines},stock_document_id=doc.id)
             db.add(row); db.flush(); enqueue_event(db,destination_system='accounting',event_type='inventory.pos_sale_consumed',aggregate_type='pos_sale_event',aggregate_id=row.id,idempotency_key=f'accounting-pos:{p.external_event_id}',payload={'sale_id':p.external_sale_id,'stock_document_id':doc.id,'total_cost':str(total_cost),'lines':accounting_lines})
         else:

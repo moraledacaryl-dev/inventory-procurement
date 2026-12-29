@@ -23,7 +23,11 @@ export default function RecipeDetailPage(){
  const{id}=useParams<{id:string}>();
  const[locations,setLocations]=useState<Location[]>([]);const[locationId,setLocationId]=useState("");const[data,setData]=useState<Detail|null>(null);const[margin,setMargin]=useState<Margin|null>(null);const[price,setPrice]=useState("");const[loading,setLoading]=useState(true);const[error,setError]=useState("");const[feedback,setFeedback]=useState<{tone:"success"|"error"|"info"|"warning";title:string;message?:string}|null>(null);const[confirm,setConfirm]=useState<"approve"|"retire"|null>(null);const[busy,setBusy]=useState(false);
  const detailRequest=useRef(0),marginRequest=useRef(0);
- const loadLocations=useCallback(async()=>{const rows=(await api<Location[]>("/locations")).filter(row=>row.is_active);setLocations(rows);if(!locationId&&rows.length)setLocationId(rows[0].id)},[locationId]);
+ const loadLocations=useCallback(async()=>{const rows=(await api<Location[]>("/locations")).filter(row=>row.is_active);setLocations(rows);if(!locationId&&rows.length){
+   const requested=new URLSearchParams(window.location.search).get("location_id");
+   if(requested&&!rows.some(row=>row.id===requested)){setError("Mapped location unavailable. Review the POS mapping.");return}
+   setLocationId(requested||rows[0].id);
+ }},[locationId]);
  const loadDetail=useCallback(async()=>{if(!locationId)return;const request=++detailRequest.current;setLoading(true);setError("");setMargin(null);++marginRequest.current;try{const value=await api<Detail>(`/recipes/${id}/costing-detail?location_id=${locationId}`);if(request===detailRequest.current)setData(value)}catch(exception){if(request===detailRequest.current)setError((exception as Error).message)}finally{if(request===detailRequest.current)setLoading(false)}},[id,locationId]);
  useEffect(()=>{void loadLocations()},[loadLocations]);useEffect(()=>{void loadDetail()},[loadDetail]);
  const canApprove=data?.recipe.status==="draft";const canRetire=data&&data.recipe.status!=="retired";

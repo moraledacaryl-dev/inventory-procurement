@@ -15,6 +15,11 @@ from app.services.ingredient_identity_import import is_identity_only_item
 
 class InventoryError(ValueError): pass
 
+
+def stock_quantity(quantity):
+    return Decimal(quantity).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
 EXPECTED_DELIVERY_SERVICE_ID = "6da81a05-943a-4bb6-8a24-a6ed0e5899eb"
 
 
@@ -241,7 +246,7 @@ def post_document(db: Session, *, kind: str, actor_id: str, entries: list[dict],
         # Match the ledger's Numeric(18, 4) storage precision before
         # calculating value changes; avoid a misleading in-memory precision.
         precision = Decimal("0.0001")
-        qty = Decimal(entry["quantity"]).quantize(precision, rounding=ROUND_HALF_UP)
+        qty = stock_quantity(entry["quantity"])
         cost = Decimal(entry.get("unit_cost", 0)).quantize(precision, rounding=ROUND_HALF_UP)
         if qty == 0: raise InventoryError("Movement quantity cannot be zero at stock precision")
         if cost < 0: raise InventoryError("Movement unit cost cannot be negative")

@@ -182,3 +182,70 @@ def test_pos_catalog_feed_requires_machine_credential_and_returns_menu_variants(
     assert row["price"] == "125.00"
     assert row["prep_station"] == "bar"
     assert row["is_active"] is True
+    review = client.get("/api/v1/integrations/pos/workspace", headers=headers).json()
+    assert "CAT-TEST-001" in review["unmapped_skus"]
+
+
+def test_partial_recipe_cost_holds_sale_until_exact_location_is_priced(client):
+    from app.models.inventory import Item, StockBalance, StockMovement
+    from app.models.production import PosSaleEvent, RecipeLine
+
+    headers = auth_headers(client)
+    location, item, recipe, mapping = seed_mapping(client, headers)
+    with SessionLocal() as db:
+        template = db.get(Item, item["id"])
+        extra = Item(sku="TEST-EXTRA", name="Fictional extra", category_id=template.category_id,
+                     base_unit_id=template.base_unit_id, standard_cost=99)
+        db.add(extra)
+        db.flush()
+        extra_id = extra.id
+        db.add(RecipeLine(recipe_id=recipe["id"], ingredient_item_id=extra_id, quantity=1))
+        db.add(StockBalance(item_id=extra_id, location_id=location["id"], quantity=10, average_cost=0))
+        db.commit()
+    event = {"external_event_id": "test-priced", "external_sale_id": "sale-priced", "event_type": "sale_completed",
+             "lines": [{"external_product_id": mapping["external_product_id"], "quantity": 1}]}
+    endpoint = "/api/v1/integrations/pos/events"
+    response = client.post(endpoint, headers=pos_headers(), json=event)
+    assert response.status_code == 409
+    assert "cost" in response.json()["detail"].lower()
+    with SessionLocal() as db:
+        assert db.scalar(select(PosSaleEvent)) is None
+        assert db.scalar(select(StockMovement).where(StockMovement.quantity < 0)) is None
+        assert db.scalar(select(IntegrationEvent).where(IntegrationEvent.event_type == "inventory.pos_sale_consumed")) is None
+    workspace = "/api/v1/integrations/pos/workspace"
+    row = client.get(workspace, headers=headers).json()["mappings"][0]
+    assert not row["healthy"]
+    assert row["review"] == {"reason": "missing_cost", "recipe_id": recipe["id"],
+                             "item_id": extra_id, "sku": "TEST-EXTRA"}
+    with SessionLocal() as db:
+        db.scalar(select(StockBalance).where(StockBalance.item_id == extra_id)).average_cost = 7
+        db.commit()
+    assert client.get(workspace, headers=headers).json()["mappings"][0]["healthy"]
+    first = client.post(endpoint, headers=pos_headers(), json=event)
+    assert first.status_code == 201
+    assert client.post(endpoint, headers=pos_headers(), json=event).json()["id"] == first.json()["id"]
+    with SessionLocal() as db:
+        sale = db.scalars(select(IntegrationEvent).where(IntegrationEvent.event_type == "inventory.pos_sale_consumed")).one()
+        assert Decimal(sale.payload["total_cost"]) == 17
+
+
+def test_fractional_yield_cost_matches_stock_document(client):
+    from app.models.inventory import StockMovement
+
+    headers = auth_headers(client)
+    location, item, recipe, mapping = seed_mapping(client, headers)
+    with SessionLocal() as db:
+        db.get(Recipe, recipe["id"]).yield_quantity = 3
+        db.commit()
+    event = {"external_event_id": "test-yield", "external_sale_id": "sale-yield", "event_type": "sale_completed",
+             "lines": [{"external_product_id": "CAFE-001", "quantity": 1}]}
+    response = client.post("/api/v1/integrations/pos/events", headers=pos_headers(), json=event)
+    assert response.status_code == 201
+    with SessionLocal() as db:
+        movement = db.scalars(select(StockMovement).where(StockMovement.document_id == response.json()["stock_document_id"])).one()
+        sale = db.scalars(select(IntegrationEvent).where(IntegrationEvent.event_type == "inventory.pos_sale_consumed")).one()
+        line = sale.payload["lines"][0]
+        assert Decimal(sale.payload["total_cost"]) == Decimal(line["cost"]) == -movement.book_value_delta == Decimal("3.3335")
+        assert line["mapping_id"] == mapping["id"] and line["location_id"] == location["id"]
+        assert line["movement_lines"] == [movement.line_number]
+        assert Decimal(line["yield_quantity"]) == 3

@@ -1,0 +1,24 @@
+.mapping {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr .8fr 2fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border, #d8e2df);
+  overflow-wrap: anywhere;
+}
+.mapping small { display: block; margin-top: 4px; opacity: .8; }
+.mapping button { min-height: 42px; justify-self: start; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+.links strong { flex-basis: 100%; color: #93430b; }
+.links a, .missing a { display: inline-block; padding: 10px 0; text-decoration: underline; }
+.missing { padding: 12px 0; overflow-wrap: anywhere; }
+.missing summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 1120px) {
+  .mapping { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .links { grid-column: span 2; }
+}
+@media (max-width: 620px) {
+  .mapping { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .links { grid-column: 1 / -1; }
+}

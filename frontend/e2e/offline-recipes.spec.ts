@@ -117,7 +117,7 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
       method: [["Service", ["Use the test step for 2 min."]], ["Batch prep", ["Weigh the ingredient."]], ["Storage", ["Label the covered container."]]], flow: ["CHECK"], related: null, visual: null, pages: [] };
     const first = "Synthetic meal " + token, second = "Synthetic hold " + token, bread = "Synthetic bread " + token;
     const edition = { schema_version: 1, edition: "Browser test " + token, references: [], cards: [
-      { ...common, code: "X01", name: first, label: "WORKING TRIAL" },
+      { ...common, code: "X01", name: first, label: "WORKING TRIAL", ingredients: [["Measured batch", [["Test item", "25 g"], ["Test second", "10 g"]]]], portion_bases: [2] },
       { ...common, code: "X02", name: second, label: "HOLD • SYNTHETIC", visual: "lava" },
       { ...common, code: "X03", name: bread, label: "WORKING TRIAL",
         intro: "400 g total flour. Synthetic bakery batch.", portion_bases: undefined, visual: "proof",
@@ -149,6 +149,33 @@ test("staff can save a full synthetic cook playbook and open a never-viewed hold
     await expect(page.getByRole("heading", { name: "No matches in this view" })).toBeVisible();
     await page.getByRole("button", { name: "Clear search and station" }).click();
     await expect(search).toHaveValue("");
+    // A real zero is an actual-use decision, not a valid proportional anchor.
+    // Staff must be able to unlink immediately rather than enter fictional use.
+    let prepPosts=0;
+    page.on("request", request => { if(request.method()==="POST" && request.url().includes("/prep-planning/") && request.url().includes("/observations")) prepPosts++; });
+    await catalogue.getByRole("button", { name: new RegExp(first) }).click();
+    const planner=page.locator("#cook-prep-planning");
+    await planner.getByRole("button",{name:"Record Batch Prep",exact:true}).click();
+    const keep=planner.getByRole("checkbox",{name:"Keep proportions"});
+    const firstAmount=planner.getByLabel("Test item (g)",{exact:true});
+    const secondAmount=planner.getByLabel("Test second (g)",{exact:true});
+    await expect(firstAmount).toHaveValue("25");
+    await expect(secondAmount).toHaveValue("10");
+    await firstAmount.fill("0");
+    await expect(planner.getByRole("alert")).toContainText("Check the amount");
+    await expect(planner.getByRole("button",{name:"Save actual prep"})).toBeDisabled();
+    await expect(keep).toBeEnabled();
+    await keep.uncheck();
+    await expect(planner.getByRole("alert")).toHaveCount(0);
+    await expect(firstAmount).toHaveValue("0");
+    await expect(secondAmount).toHaveValue("10");
+    await expect(planner.getByText("Estimated: 2 portions")).toBeVisible();
+    expect(prepPosts).toBe(0);
+    await keep.check();
+    await expect(firstAmount).toHaveValue("25");
+    await expect(secondAmount).toHaveValue("10");
+    await planner.getByRole("button",{name:"Cancel",exact:true}).click();
+    await page.getByRole("navigation",{name:"Jump within recipe"}).getByRole("button",{name:"← All recipes"}).click();
     await page.getByRole("button", { name: "Save all playbook cards offline" }).click();
     await expect(page.getByText("3 playbook cards saved on this device.")).toBeVisible({ timeout: 60000 });
     if (proxy) await proxy.stop(); else await context.setOffline(true);

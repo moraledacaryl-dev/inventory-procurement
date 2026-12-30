@@ -14,6 +14,7 @@ from app.models.operations import IntegrationEvent
 from app.models.production import Recipe, RecipeLine, ProductionBatch, PosProductMapping, PosSaleEvent
 from app.schemas.production import *
 from app.services.controls import add_audit, add_notification, enqueue_event, next_document_number
+from app.services.pos_reversal_evidence import KEY as REVERSAL_EVIDENCE_KEY, source_identity, stock_neutral_reversal, verify_replay
 from app.services.inventory import InventoryError, post_document
 from app.services.recipe_validation import assert_acyclic_recipe
 from app.services.material_bom import physical_requirements, validate_formulation
@@ -249,6 +250,10 @@ def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depe
                 or existing.event_type != p.event_type
                 or original_request != p):
             fail(409, 'POS external event ID was already used for a different event')
+        try:
+            verify_replay(db, existing, p)
+        except (ValueError, TypeError, KeyError, AttributeError, ArithmeticError):
+            fail(409, 'Original POS reversal evidence requires review')
         return existing
     original=None
     if p.event_type=='sale_completed':
@@ -259,9 +264,13 @@ def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depe
         if not original or not original.stock_document_id: fail(409,'Original completed sale was not found')
         prior=db.scalar(select(PosSaleEvent).where(PosSaleEvent.pos_system==p.pos_system,PosSaleEvent.external_sale_id==p.external_sale_id,PosSaleEvent.event_type.in_(['sale_voided','sale_refunded'])))
         if prior and (p.event_type != 'sale_returned' or prior.stock_document_id): fail(409,'Sale has already been reversed')
+        try:
+            reversal_evidence = stock_neutral_reversal(db, p, original)
+        except (ValueError, TypeError, KeyError, AttributeError, ArithmeticError):
+            fail(409, 'Original POS stock consumption evidence requires review')
     if p.event_type=='sale_returned':
-        # A financial refund is not a stock return. Only explicitly resellable
-        # returns restore stock; damaged/discarded goods remain consumed.
+        # A financial refund is not a stock return. Explicit waste remains
+        # consumed; a resellable finished item needs a separate controlled receipt.
         if any(line.inventory_disposition not in {'restore_stock','waste'} for line in p.lines):
             fail(422,'Every physical return line requires restore_stock or waste disposition')
         original_lines=original.payload.get('lines',[]) if isinstance(original.payload,dict) else []
@@ -274,12 +283,24 @@ def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depe
             PosSaleEvent.external_sale_id==p.external_sale_id,
             PosSaleEvent.event_type=='sale_returned',
             PosSaleEvent.status=='processed',
-        )).all()
+        ).limit(1001)).all()
+        if len(previous) > 1000: fail(409, 'Prior physical return evidence exceeds review limit')
         returned={}
         for event in previous:
-            for line in (event.payload or {}).get('lines',[]):
-                key=line['external_product_id']
-                returned[key]=returned.get(key,Decimal('0'))+Decimal(str(line['quantity']))
+            try:
+                recorded = PosSaleEventIn.model_validate(event.payload)
+                source_identity(recorded)
+                if (event.reversal_of_event_id != original.id or event.stock_document_id is not None
+                        or recorded.external_event_id != event.external_event_id
+                        or recorded.external_sale_id != p.external_sale_id or recorded.pos_system != p.pos_system
+                        or recorded.event_type != 'sale_returned'
+                        or any(line.inventory_disposition != 'waste' for line in recorded.lines)):
+                    raise ValueError
+                for line in recorded.lines:
+                    key = line.external_product_id
+                    returned[key] = returned.get(key, Decimal('0')) + line.quantity
+            except (ValueError, TypeError, KeyError, AttributeError, ArithmeticError):
+                fail(409, 'Prior physical return evidence requires review')
         for line in p.lines:
             key=line.external_product_id
             returned[key]=returned.get(key,Decimal('0'))+line.quantity
@@ -292,26 +313,15 @@ def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depe
         # receipt workflow, not a recipe-consumption reversal.
         if any(line.inventory_disposition=='restore_stock' for line in p.lines):
             fail(409,'Recipe-consumed POS items cannot restore ingredients; use a controlled finished-goods stock receipt')
-        entries=[]
-        accounting_lines=[]
         try:
-            doc=None
-            if entries:
-                doc=post_document(db,kind='pos_sale_reversal',actor_id=user.id,entries=entries,
-                    reference=p.external_sale_id,idempotency_key=f'pos:return:{p.pos_system}:{p.external_event_id}',commit=False)
+            # Record the verified waste disposition and original consumption
+            # linkage only. The consumed ingredients and book cost remain
+            # exactly as posted; no restoration movement or COGS event.
             row=PosSaleEvent(external_event_id=p.external_event_id,event_type=p.event_type,
                 external_sale_id=p.external_sale_id,pos_system=p.pos_system,
-                payload=p.model_dump(mode='json'),stock_document_id=doc.id if doc else None,
-                reversal_of_event_id=original.id)
+                payload={**p.model_dump(mode='json'),REVERSAL_EVIDENCE_KEY:reversal_evidence},
+                stock_document_id=None, reversal_of_event_id=original.id)
             db.add(row);db.flush()
-            if accounting_lines:
-                enqueue_event(db,destination_system='accounting',event_type='inventory.pos_sale_reversed',
-                    aggregate_type='pos_sale_event',aggregate_id=row.id,
-                    idempotency_key=f'accounting-pos:{p.external_event_id}',
-                    payload={'sale_id':p.external_sale_id,'event_type':p.event_type,
-                        'stock_document_id':doc.id,'reverses_stock_document_id':original.stock_document_id,
-                        'total_cost':str(sum((Decimal(x['cost']) for x in accounting_lines),Decimal('0'))),
-                        'lines':accounting_lines})
             add_audit(db,actor_user_id=user.id,action='pos.sale_returned',
                 entity_type='pos_sale_event',entity_id=row.id,
                 details={'external_sale_id':p.external_sale_id})
@@ -382,7 +392,7 @@ def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depe
                     fail(409, f'Refunded or voided quantity exceeds sold quantity for {key}')
             row = PosSaleEvent(external_event_id=p.external_event_id, event_type=p.event_type,
                 external_sale_id=p.external_sale_id, pos_system=p.pos_system,
-                payload=p.model_dump(mode='json'), stock_document_id=None,
+                payload={**p.model_dump(mode='json'),REVERSAL_EVIDENCE_KEY:reversal_evidence}, stock_document_id=None,
                 reversal_of_event_id=original.id)
             db.add(row)
             db.flush()

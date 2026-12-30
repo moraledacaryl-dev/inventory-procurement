@@ -132,10 +132,15 @@ export function PrepPlanner({ pack }: { pack: RecipePack }) {
     offlineApi<Workspace>(path).then(result => {
       if (ignore) return;
       if (result.actor_id !== pack.actor.id) throw new Error("Your account changed. Reopen the recipe.");
-      setWorkspace(result); resetScale(); setGroups(0);
+      setWorkspace(result);
+      // A cook can already be scaling the card while the workspace loads.
+      // Only a current saved baseline changes the recipe part or anchor order.
+      if (result.edition === pack.recipe.version && result.baseline) {
+        resetScale(); setGroups(0);
+      }
     }).catch((error: Error) => { if (!ignore) setFeedback(error.message); });
     return () => { ignore = true; };
-  }, [path, pack.actor.id]);
+  }, [path, pack.actor.id, pack.recipe.version]);
 
   function begin(edit: boolean, usePlan = false) {
     if (usePlan && !plan) return;

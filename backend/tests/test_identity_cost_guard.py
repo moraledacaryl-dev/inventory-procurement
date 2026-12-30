@@ -75,10 +75,17 @@ def test_identity_cost_guard_actual_receipt_and_pos(client, monkeypatch):
     assert successful['stock_document_id']
     post('/stock/issues',issue)
     legacy_sale={**sale,'external_event_id':'synthetic-pos-legacy','external_sale_id':'synthetic-legacy-sale','lines':[{'external_product_id':'SYNTH-LEGACY','quantity':1}]}
+    # Ordinary items also need location cost for POS. The blocked event remains retryable.
+    post('/integrations/pos/events',legacy_sale,409,pos_headers)
+    with SessionLocal() as db:
+        assert db.query(StockBalance).filter_by(item_id=ordinary).one().quantity==10
+        assert db.query(PosSaleEvent).count()==1
+    post('/stock/receipts',{'location_id':location,'reference':'Synthetic ordinary receipt',
+                            'lines':[{'item_id':ordinary,'quantity':10,'unit_cost':4}]})
     post('/integrations/pos/events',legacy_sale,201,pos_headers)
     with SessionLocal() as db:
         assert db.query(StockBalance).filter_by(item_id=ingredient).one().quantity==17
         assert db.query(StockBalance).filter_by(item_id=ingredient).one().average_cost==2
-        assert db.query(StockBalance).filter_by(item_id=ordinary).one().quantity==9
+        assert db.query(StockBalance).filter_by(item_id=ordinary).one().quantity==19
         assert db.query(PosSaleEvent).count()==2
-        assert db.query(StockMovement).count()==4
+        assert db.query(StockMovement).count()==5

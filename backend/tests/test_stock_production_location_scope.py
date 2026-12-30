@@ -207,6 +207,8 @@ def test_pos_workspace_filters_unattributed_and_foreign_events(client):
     limited = client.get("/api/v1/integrations/pos/workspace", headers=viewer)
     assert owner_result.status_code == limited.status_code == 200
     assert owner_result.json()["summary"]["mapping_count"] == 2
+    assert "unmapped_skus" not in limited.json()
+    assert "review" not in limited.json()["mappings"][0]
     assert limited.json()["summary"]["mapping_count"] == 1
     assert {x["location_id"] for x in limited.json()["mappings"]} == {setup["a"]}
     assert {x["external_event_id"] for x in limited.json()["events"]} == {"SCOPED-EVT-A"}

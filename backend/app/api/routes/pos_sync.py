@@ -11,8 +11,10 @@ from app.db.session import get_db
 from app.models.menu import MenuItem, MenuVariant
 from app.models.kitchen_playbook import KitchenPlaybook
 from app.services.kitchen_playbook import ticket_recipe_card
-from app.models.inventory import StockMovement
-from app.models.production import PosProductMapping, PosSaleEvent, Recipe
+from app.models.inventory import Item, Location, StockBalance, StockMovement
+from app.services.inventory import InventoryError
+from app.services.material_bom import physical_requirements
+from app.models.production import PosProductMapping, PosSaleEvent, Recipe, RecipeLine
 from app.models.pos_rules import PosModifierTemplate, PosPricingRule
 from app.models.user import User
 from app.services.controls import add_audit
@@ -96,6 +98,47 @@ def pos_kitchen_recipe(
     }
 
 
+def _owner_mapping_review(db, mappings, recipes):
+    """Check the same selected components as a sale, without creating or locking balances."""
+    locations = {r.id: r for r in db.scalars(select(Location).where(
+        Location.id.in_({m.location_id for m in mappings})))}
+    published = set(db.scalars(select(MenuVariant.sku).join(MenuItem).where(
+        MenuVariant.is_active.is_(True), MenuItem.is_active.is_(True), MenuItem.pos_visible.is_(True))))
+    mapped = {m.external_product_id for m in mappings if m.pos_system == 'hidden-oasis-pos'}
+    # Keep common ingredients in the session identity map while expanding each recipe once.
+    item_ids = {line.ingredient_item_id for r in recipes.values() for line in r.lines}
+    items = {item.id: item for item in db.scalars(select(Item).where(Item.id.in_(item_ids)))}
+    components = {}
+    for recipe in recipes.values():
+        if recipe.status != 'approved' or recipe.release_blockers:
+            continue
+        try:
+            components[recipe.id] = physical_requirements(db, recipe, recipe.yield_quantity, recipes=recipes)
+        except (InventoryError, ArithmeticError):
+            continue
+    required = {i for group in components.values() for i in group}
+    priced = set(db.execute(select(StockBalance.item_id, StockBalance.location_id).where(
+        StockBalance.item_id.in_(required), StockBalance.location_id.in_(locations.keys()),
+        StockBalance.average_cost > 0)).tuples())
+
+    def issue(row):
+        location = locations.get(row.location_id)
+        if not location or not location.is_active:
+            return {'reason': 'inactive_location'}
+        for recipe_id in (row.recipe_id, *row.modifier_recipe_ids.values()):
+            if not components.get(recipe_id):
+                return {'reason': 'recipe', 'recipe_id': recipe_id}
+            for item_id in components[recipe_id]:
+                if (item_id, row.location_id) not in priced:
+                    return {'reason': 'missing_cost', 'recipe_id': recipe_id,
+                            'item_id': item_id, 'sku': items[item_id].sku}
+        return None
+
+    checks = {m.id: {'review': issue(m), 'location_code': locations[m.location_id].code
+                     if m.location_id in locations else None} for m in mappings}
+    return checks, sorted(published - mapped)
+
+
 @router.get("/integrations/pos/workspace")
 def pos_workspace(db: Session = Depends(get_db), user: User = Depends(require_permission("integrations.read"))):
     allowed = visible_location_ids(db, user)
@@ -125,15 +168,27 @@ def pos_workspace(db: Session = Depends(get_db), user: User = Depends(require_pe
     # Resolve mapped recipes in one SQL query, avoiding N+1 lookups as the
     # catalogue grows while preserving authorization-scoped mapping rows.
     recipe_ids = {row.recipe_id for row in mappings} | {recipe_id for row in mappings for recipe_id in row.modifier_recipe_ids.values()}
-    recipes = {
-        recipe.id: recipe for recipe in db.scalars(
-            select(Recipe).where(Recipe.id.in_(recipe_ids))
-        ).all()
-    } if recipe_ids else {}
+    owner = user.role == "owner"
+    recipe_query = select(Recipe).where(Recipe.id.in_(recipe_ids))
+    if owner and recipe_ids:
+        # UNION deduplicates shared and cyclic edges. The normal BOM checks still
+        # reject cycles, invalid versions and unapproved components during expansion.
+        tree = select(Recipe.id).where(Recipe.id.in_(recipe_ids)).cte("mapped_recipes", recursive=True)
+        tree = tree.union(
+            select(RecipeLine.component_recipe_id).select_from(tree)
+            .join(RecipeLine, RecipeLine.recipe_id == tree.c.id)
+            .join(Item, Item.id == RecipeLine.ingredient_item_id)
+            .where(RecipeLine.component_recipe_id.is_not(None), Item.track_stock.is_(False))
+        )
+        recipe_query = select(Recipe).join(tree, Recipe.id == tree.c.id).options(selectinload(Recipe.lines))
+    recipes = {r.id: r for r in db.scalars(recipe_query)} if recipe_ids else {}
+    checks, missing = _owner_mapping_review(db, mappings, recipes) if owner else ({}, [])
     for row in mappings:
         recipe = recipes.get(row.recipe_id)
         selected=[recipes.get(recipe_id) for recipe_id in [row.recipe_id,*row.modifier_recipe_ids.values()]]
         healthy = bool(row.is_active and all(r and r.status=='approved' and not r.release_blockers for r in selected))
+        if owner and checks[row.id]["review"]:
+            healthy = False
         if row.is_active and not healthy:
             stale += 1
         mapping_rows.append({
@@ -147,6 +202,7 @@ def pos_workspace(db: Session = Depends(get_db), user: User = Depends(require_pe
             "quantity_multiplier":row.quantity_multiplier,
             "modifier_recipe_ids":row.modifier_recipe_ids,
             "healthy": healthy,
+            **checks.get(row.id, {}),
         })
     return {
         "summary": {
@@ -158,6 +214,7 @@ def pos_workspace(db: Session = Depends(get_db), user: User = Depends(require_pe
             "failed_event_count": counts.get("failed", 0),
         },
         "mappings": mapping_rows,
+        **({"unmapped_skus": missing} if owner else {}),
         "events": [{
             "id": row.id,
             "external_event_id": row.external_event_id,

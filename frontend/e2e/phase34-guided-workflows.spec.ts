@@ -183,7 +183,7 @@ test("owner requisitions open an exact canonical request without querying reorde
 test("recipe costing identifies unresolved evidence and never carries margin across locations",async({page})=>{
   await signIn(page);
   const locations=[{id:"cost-missing",code:"KITCH",name:"Kitchen",is_active:true},{id:"cost-complete",code:"CAFE",name:"Cafe",is_active:true}];
-  await page.route(/\/api\/v1\/locations(?:\?|$)/,route=>route.fulfill({json:locations}));
+  await page.route(/\/api\/v1\/locations(?:\?|$)/,route=>route.fulfill({json:[locations[1],locations[0]]}));
   const recipe={id:"fictional-costing",code:"TEST-COST",name:"Fictional recipe",output_item_id:"output",output_sku:"OUTPUT",output_name:"Fictional output",yield_quantity:"2",version:1,status:"approved",notes:null,requires_owner_approval:false,created_by_user_id:"fictional-owner",approved_by_user_id:"fictional-reviewer",created_at:"2026-01-01T00:00:00Z",approved_at:"2026-01-01T00:00:00Z"};
   const item={id:"line1",ingredient_item_id:"flour",sku:"FLOUR",item_name:"Fictional flour",base_quantity:"1",waste_factor:"0",effective_quantity:"1",optional:false,available_quantity:"10",unit_cost:"20",line_cost:"20",identity_cost_unverified:false,cost_share_percent:"100"};
   const component={...item,id:"line2",ingredient_item_id:"sauce",sku:"SAUCE",item_name:"Fictional sauce"};
@@ -198,11 +198,12 @@ test("recipe costing identifies unresolved evidence and never carries margin acr
   await page.route(/\/api\/v1\/recipes\/fictional-costing\/dependencies\?/,route=>route.fulfill({json:tree(missingAt(route.request().url()))}));
   let marginCalls=0;
   await page.route(/\/api\/v1\/recipes\/fictional-costing\/margin-scenario$/,route=>{marginCalls++;return route.fulfill({json:{selling_price:"100",cost_per_output_unit:"30",gross_profit_per_unit:"70",food_cost_percent:"30",gross_margin_percent:"70"}})});
-  await page.goto("/production/recipes/fictional-costing");
+  await page.goto("/production/recipes/fictional-costing?location_id=cost-missing");
   const review=page.getByRole("region",{name:"Cost review needed"});
   await expect(review).toBeVisible();
   await expect(review.getByRole("link",{name:"FLOUR — Fictional flour"})).toHaveAttribute("href","/items/flour");
-  await expect(review.getByRole("link",{name:"Review component costs"})).toHaveAttribute("href","/production/recipes/component");
+  const componentLink=review.getByRole("link",{name:"Review component costs"});
+  await expect(componentLink).toHaveAttribute("href","/production/recipes/component?location_id=cost-missing");
   await expect(review.getByText("Utility allocation not recorded",{exact:false})).toBeVisible();
   await expect(page.locator(".recipe-metrics").getByText("Not verified",{exact:true})).toHaveCount(2);
   await page.getByPlaceholder("Selling price").fill("100");
@@ -221,4 +222,17 @@ test("recipe costing identifies unresolved evidence and never carries margin acr
   await expect(review).toBeVisible();
   await expect(page.locator(".margin-results")).not.toBeVisible();
   await expect(page.getByRole("button",{name:"Calculate margin"})).toBeDisabled();
+  await page.setViewportSize({width:820,height:1024});
+  await page.route(/\/recipes\/component\/costing-detail\?/,route=>{
+    const missing=missingAt(route.request().url());
+    return route.fulfill({json:{recipe:{...recipe,id:"component",code:"TEST-SAUCE",name:"Fictional sauce"},
+      location:locations[missing?0:1],summary:{ingredient_count:1,total_batch_cost:"20",cost_per_output_unit:"10",
+        available_output_quantity:"10",missing_cost_lines:missing?1:0,constrained_lines:0},
+      lines:[{...item,identity_cost_unverified:missing}]}});
+  });
+  await page.route(/\/recipes\/component\/dependencies\?/,route=>route.fulfill({json:{...tree(false),recipe_id:"component",inputs:[]}}));
+  await componentLink.click();
+  await expect(page).toHaveURL(/\/production\/recipes\/component\?location_id=cost-missing$/);
+  await expect(page.getByLabel("Costing location")).toHaveValue("cost-missing");
+  await expect(review).toBeVisible();
 });

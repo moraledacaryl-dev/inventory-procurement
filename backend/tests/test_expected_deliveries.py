@@ -63,6 +63,11 @@ def test_expected_delivery_prepaid_and_cod(client,monkeypatch):
     print('PASS COD authorized amount only; checks unauthorized/overpayment/discrepancy; exactly one private review report; no automatic payment')
     # COD receipt after independently recorded actual payment: revision increments, stock accepted only.
     current=next(x for x in post(path,{'receiver_id':4},service,200) if x['id']==cd['id']);cod_receipt={'receiver_id':4,'revision':current['revision'],'parcel_reference':'cod-parcel-1','idempotency_key':'cod-receipt-1','lines':[{'line_id':current['lines'][0]['id'],'accepted':'8','rejected':'2','rejection_reason':'Damaged'}]};post(f'/integrations/expected-deliveries/{cd["id"]}/receipt',cod_receipt,service,201)
+    preview=c.get(base+'/integrations/accounting/workspace',headers=a);assert preview.status_code==200,preview.text
+    rows=[x for x in preview.json()['events'] if x['event_type'].startswith('procurement.expected_delivery.')]
+    assert len(rows)==3
+    assert all(x['financial_evidence_valid'] and x['mapped'] and x['financial_effect']=='reference_only' and x['amount']==0 and not x['ledger_posting_confirmed'] and x['journal_lines']==[] for x in rows),rows
+    assert c.get(base+'/integrations/accounting/workspace',headers=n).status_code==403
 
     # A re-grant to the same person must not revive old receipt or COD keys.
     active[4]['grant_revision']=3

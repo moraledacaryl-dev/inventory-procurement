@@ -358,3 +358,69 @@ def test_received_stock_outbox_keeps_exact_accounting_source_identity(client):
         assert Decimal(str(envelope["amount"])) == Decimal("40")
         assert envelope["financial_effect"] == "payable"
         assert envelope["proposed_links"]["purchase_order_id"] == po["id"]
+
+
+def test_owner_accounting_procurement_review_matches_actual_wire_and_holds_changed_source(client):
+    from sqlalchemy import select
+    from app.models.operations import IntegrationEvent
+    from app.services.integration_worker import _accounting_payload, accounting_envelope
+
+    headers = auth_headers(client)
+    location, item, _supplier, po = seed_receiving(client, headers)
+    line_id = po["lines"][0]["id"]
+    receipt = client.post(f"/api/v1/receiving/purchase-orders/{po['id']}", headers=headers, json={
+        "delivery_reference": "DR-OWNER-PREVIEW", "idempotency_key": "owner-preview-receipt",
+        "lines": [{"purchase_order_line_id": line_id, "received_quantity": 5,
+                   "accepted_quantity": 4, "rejected_quantity": 1,
+                   "discrepancy_reason": "Damaged"}],
+    })
+    assert receipt.status_code == 201, receipt.text
+    returned = client.post(f"/api/v1/receiving/purchase-orders/{po['id']}/returns", headers=headers, json={
+        "reason": "Damaged after inspection", "idempotency_key": "owner-preview-return",
+        "lines": [{"purchase_order_line_id": line_id, "quantity": 2}],
+    })
+    assert returned.status_code == 201, returned.text
+    by_type = {"procurement.goods_received": "payable",
+               "procurement.purchase_return.posted": "payable_adjustment"}
+
+    def workspace():
+        result = client.get("/api/v1/integrations/accounting/workspace", headers=headers)
+        assert result.status_code == 200, result.text
+        body = result.json()
+        return {row["event_type"]: row for row in body["events"] if row["event_type"] in by_type}, body["summary"]
+
+    with SessionLocal() as db:
+        events = db.scalars(select(IntegrationEvent).where(IntegrationEvent.event_type.in_(by_type))).all()
+        assert len(events) == 2
+        snapshots = {event.id: (event.status, event.payload.copy()) for event in events}
+        wire = {event.event_type: accounting_envelope(event, _accounting_payload(db, event)) for event in events}
+        ids = {event.event_type: event.id for event in events}
+    rows, summary = workspace()
+    for kind, effect in by_type.items():
+        row = rows[kind]
+        assert row["mapped"] and row["financial_evidence_valid"], row
+        assert row["financial_effect"] == effect == wire[kind]["financial_effect"]
+        assert Decimal(str(row["amount"])) == Decimal(str(wire[kind]["amount"]))
+        assert row["journal_lines"] == [] and row["ledger_posting_confirmed"] is False
+    assert Decimal(str(summary["queued_procurement_payable"])) == Decimal("80")
+    assert Decimal(str(summary["queued_procurement_adjustment"])) == Decimal("40")
+
+    with SessionLocal() as db:
+        assert {e.id: (e.status, e.payload.copy()) for e in
+                db.scalars(select(IntegrationEvent).where(IntegrationEvent.event_type.in_(by_type))).all()} == snapshots
+        event = db.get(IntegrationEvent, ids["procurement.goods_received"])
+        line = dict(event.payload["lines"][0], accepted_quantity="5")
+        event.payload = {**event.payload, "lines": [line]}
+        event = db.get(IntegrationEvent, ids["procurement.purchase_return.posted"])
+        event.payload = {**event.payload, "stock_document_id": "wrong-source"}
+        db.commit()
+    rows, summary = workspace()
+    for row in rows.values():
+        assert row["mapped"] and not row["financial_evidence_valid"]
+        assert row["amount"] is None and row["financial_effect"] is None
+        assert row["journal_lines"] == [] and not row["ledger_posting_confirmed"]
+    assert Decimal(str(summary["queued_procurement_payable"])) == 0
+    assert Decimal(str(summary["queued_procurement_adjustment"])) == 0
+    balance = client.get(f"/api/v1/stock/balances?location_id={location['id']}&item_id={item['id']}", headers=headers)
+    assert balance.status_code == 200
+    assert Decimal(str(balance.json()[0]["quantity"])) == Decimal("2")

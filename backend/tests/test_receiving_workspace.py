@@ -358,3 +358,78 @@ def test_received_stock_outbox_keeps_exact_accounting_source_identity(client):
         assert Decimal(str(envelope["amount"])) == Decimal("40")
         assert envelope["financial_effect"] == "payable"
         assert envelope["proposed_links"]["purchase_order_id"] == po["id"]
+
+
+def test_receiving_cookie_form_is_bound_to_rendered_session_and_actor(client):
+    from app.core.security import hash_password
+    from app.models.user import User
+    from app.models.inventory import StockMovement
+
+    owner = auth_headers(client)
+    location, item, _supplier, po = seed_receiving(client, owner)
+    csrf = {"X-Requested-With": "HiddenOasisInventory"}
+    context_a = client.get("/api/v1/receiving/workspace").json()["form_context"]
+    assert set(context_a) == {"session", "actor"} and all(len(x) == 64 for x in context_a.values())
+    assert owner["Authorization"].split()[1] not in str(context_a)
+
+    # Both fictional actors have the exact same existing permission. The
+    # stale-form denial therefore cannot be explained by role authorization.
+    with SessionLocal() as db:
+        other = User(email="form-receiver@example.com", full_name="Synthetic second owner",
+                     role="owner", password_hash=hash_password("synthetic-password"))
+        db.add(other)
+        db.commit()
+        other_id = other.id
+        before = db.query(StockMovement).count()
+
+    second = client.post("/api/v1/auth/login", json={
+        "email": "form-receiver@example.com", "password": "synthetic-password"},
+        headers=csrf)
+    assert second.status_code == 200
+    context_b = client.get("/api/v1/receiving/workspace").json()["form_context"]
+    assert context_b["actor"] != context_a["actor"] and context_b["session"] != context_a["session"]
+    stale = {**csrf, "X-Inventory-Form-Session": context_a["session"]}
+    current = {**csrf, "X-Inventory-Form-Session": context_b["session"]}
+    receipt = {"delivery_reference": "FORM-COOKIE-RECEIPT", "idempotency_key": "form-cookie-receipt",
+               "lines": [{"purchase_order_line_id": po["lines"][0]["id"],
+                          "received_quantity": 2, "accepted_quantity": 2, "rejected_quantity": 0}]}
+    returning = {"reason": "Quality issue", "idempotency_key": "form-cookie-return",
+                 "lines": [{"purchase_order_line_id": po["lines"][0]["id"], "quantity": 1}]}
+    base = f"/api/v1/receiving/purchase-orders/{po['id']}"
+    legacy = f"/api/v1/purchase-orders/{po['id']}"
+    for path, payload in [(base, receipt), (base + "/returns", returning),
+                          (legacy + "/receipts", receipt), (legacy + "/returns", returning)]:
+        for headers in (stale, csrf):
+            response = client.post(path, headers=headers, json=payload)
+            assert response.status_code == 409, response.text
+            assert response.json()["detail"]["code"] == "FORM_SESSION_CHANGED"
+    assert client.post(base, headers={"X-Inventory-Form-Session": context_b["session"]}, json=receipt).status_code == 403
+    assert client.post(base, headers={**owner, "X-Inventory-Form-Session": context_b["session"]}, json=receipt).status_code == 409
+    with SessionLocal() as db:
+        assert db.query(StockMovement).count() == before
+        assert db.query(PurchaseOrder).filter_by(id=po["id"]).one().status == "approved"
+
+    # A same-person new login does not silently make a rendered old form valid.
+    assert client.post("/api/v1/auth/login", json={
+        "email": "form-receiver@example.com", "password": "synthetic-password"}, headers=csrf).status_code == 200
+    fresh = client.get("/api/v1/receiving/workspace").json()["form_context"]
+    assert fresh["actor"] == context_b["actor"] and fresh["session"] != context_b["session"]
+    assert client.post(base, headers=current, json=receipt).status_code == 409
+    current = {**csrf, "X-Inventory-Form-Session": fresh["session"]}
+    created = client.post(base, headers=current, json=receipt)
+    assert created.status_code == 201, created.text
+    # Both legacy cookie aliases and the other controlled endpoint respect the
+    # new exact-session binding while retaining existing business semantics.
+    legacy_receipt = dict(receipt, delivery_reference="LEGACY-BOUND", idempotency_key="legacy-bound-receipt")
+    assert client.post(legacy + "/receipts", headers=current, json=legacy_receipt).status_code == 201
+    assert client.post(base + "/returns", headers=current, json=returning).status_code == 201
+    legacy_return = dict(returning, idempotency_key="legacy-bound-return")
+    assert client.post(legacy + "/returns", headers=current, json=legacy_return).status_code == 201
+    # Existing explicit bearer clients are not forced into browser form state.
+    with SessionLocal() as db:
+        from app.models.procurement import GoodsReceipt, PurchaseReturn
+        assert db.query(GoodsReceipt).filter_by(purchase_order_id=po["id"], received_by_user_id=other_id).count() == 2
+        assert db.query(PurchaseReturn).filter_by(purchase_order_id=po["id"], created_by_user_id=other_id).count() == 2
+    balance = client.get(f"/api/v1/stock/balances?location_id={location['id']}&item_id={item['id']}", headers=owner)
+    assert balance.status_code == 200
+    assert Decimal(str(balance.json()[0]["quantity"])) == Decimal("2")

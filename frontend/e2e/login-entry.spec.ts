@@ -44,6 +44,19 @@ test.describe("signed-in destinations", () => {
     expect((await page.request.post("/api/v1/auth/logout")).status()).toBe(204);
     await page.goto("/dashboard"); await expect(page).toHaveURL(/\/login\?next=/);
   });
+  test("actual account menu sign-out revokes the original bearer", async ({ page }) => {
+    await page.goto("/login");
+    const loginResponse = page.waitForResponse(response => response.url().endsWith("/api/v1/auth/login") && response.request().method() === "POST");
+    await signIn(page);
+    const login = await (await loginResponse).json();
+    expect(Boolean(login.access_token)).toBeTruthy();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.getByRole("button", {name: /Account menu for /}).click();
+    await page.getByRole("menuitem", {name: "Sign out"}).click();
+    await expect(page).toHaveURL(/\/login\?signed_out=1$/);
+    expect((await page.request.get("/api/v1/auth/me")).status()).toBe(401);
+    expect((await page.request.get("/api/v1/auth/me", {headers: {Authorization: "Bearer "+login.access_token}})).status()).toBe(401);
+  });
   test("login rejects external destinations and return loops", async ({ page }) => {
     for (const next of ["//example.com", "/\\example.com", "/", "/login?next=/counts"]) {
       await page.goto(`/login?next=${encodeURIComponent(next)}`); await signIn(page);

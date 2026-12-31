@@ -111,7 +111,7 @@ export default function ReceivingPage(){
  const receiptPayload=useMemo(()=>receiveLines.filter(row=>Number(row.received)>0).map(row=>{const received=Number(row.received),rejected=Number(row.rejected||0);return {purchase_order_line_id:row.line_id,received_quantity:received,accepted_quantity:received-rejected,rejected_quantity:rejected,discrepancy_reason:rejected>0?row.reason||null:null,lot_number:row.lot_number||null,manufactured_date:row.manufactured_date||null,expiry_date:row.expiry_date||null}}),[receiveLines]);
  const returnPayload=useMemo(()=>returnLines.filter(row=>Number(row.quantity)>0).map(row=>({purchase_order_line_id:row.line_id,quantity:Number(row.quantity)})),[returnLines]);
  const receiptValid=Boolean(
-   !contextConflict && receiptContext.current && selectedPo && deliveryReference.trim() && receiptPayload.length &&
+   !contextConflict && selectedPo && deliveryReference.trim() && receiptPayload.length &&
    receiveLines.every(row => {
      const arrived = row.received.trim() ? Number(row.received) : 0;
      const rejected = row.rejected.trim() ? Number(row.rejected) : 0;
@@ -132,7 +132,7 @@ export default function ReceivingPage(){
          originalInput.expiry_date>=originalInput.manufactured_date));
    })
  );
- const returnValid=Boolean(!contextConflict && returnContext.current && selectedReturnPo && returnReason.trim() && returnPayload.length &&
+ const returnValid=Boolean(!contextConflict && selectedReturnPo && returnReason.trim() && returnPayload.length &&
    returnPayload.every(line=>{
      const original=selectedReturnPo.lines.find(row=>row.id===line.purchase_order_line_id);
      return Boolean(original && Number.isFinite(line.quantity) && line.quantity>0 &&

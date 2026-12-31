@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from app.api.deps import require_permission
+from app.services.receiving_form_session import require_receiving_form_session
 from app.db.session import get_db
 from app.models.user import User
 from app.models.inventory import Item, Location, StockBalance, StockDocument
@@ -345,7 +346,7 @@ def approve_po(po_id:str,db:Session=Depends(get_db),user:User=Depends(require_pe
     require_purchase_approval(db,user,total,location_id=po.delivery_location_id)
     po.status='approved'; po.approved_by_user_id=user.id; po.approved_at=now(); total=sum((Decimal(x.ordered_quantity)*Decimal(x.unit_price) for x in po.lines),Decimal('0')); add_audit(db,actor_user_id=user.id,action='purchase_order.approved',entity_type='purchase_order',entity_id=po.id,details={'total':str(total)}); enqueue_event(db,destination_system='accounting',event_type='procurement.purchase_order.approved',aggregate_type='purchase_order',aggregate_id=po.id,idempotency_key=f'po-approved:{po.id}',payload={'purchase_order_id':po.id,'purchase_order_number':po.purchase_order_number,'supplier_id':po.supplier_id,'total':str(total)}); db.commit(); return load_po(db,po.id)
 
-@router.post('/purchase-orders/{po_id}/receipts',response_model=GoodsReceiptOut,status_code=201)
+@router.post('/purchase-orders/{po_id}/receipts',response_model=GoodsReceiptOut,status_code=201,dependencies=[Depends(require_receiving_form_session)])
 def receive_po(po_id:str,p:GoodsReceiptCreate,db:Session=Depends(get_db),user:User=Depends(require_permission('receiving.*'))):
     require_po_location(db,user,po_id)
     fingerprint=legacy_request_fingerprint('legacy_receipt',po_id,user.id,p)
@@ -389,7 +390,7 @@ def goods_receipts(db:Session=Depends(get_db),user:User=Depends(require_permissi
     if allowed is not None: stmt=stmt.where(PurchaseOrder.delivery_location_id.in_(allowed))
     return db.scalars(stmt).unique().all()
 
-@router.post('/purchase-orders/{po_id}/returns',response_model=ReturnOut,status_code=201)
+@router.post('/purchase-orders/{po_id}/returns',response_model=ReturnOut,status_code=201,dependencies=[Depends(require_receiving_form_session)])
 def create_return(po_id:str,p:ReturnCreate,db:Session=Depends(get_db),user:User=Depends(require_permission('receiving.*'))):
     require_po_location(db,user,po_id)
     fingerprint=legacy_request_fingerprint('legacy_return',po_id,user.id,p)

@@ -9,7 +9,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.deps import require_permission
+from app.api.deps import get_request_token, require_permission
+from app.services.receiving_form_session import receiving_form_context, require_receiving_form_session
 from app.db.session import get_db
 from app.models.inventory import Item, Location, StockDocument
 from app.models.inventory_operations import InventoryLot, LotBalance
@@ -227,6 +228,7 @@ def receiving_workspace(
     po_limit: int | None = Query(default=None, ge=1, le=100),
     db: Session = Depends(get_db),
     user: User = Depends(require_permission("receiving.read")),
+    token: str = Depends(get_request_token),
 ):
     """Return current PO choices plus bounded history without N+1 detail lookups.
 
@@ -398,6 +400,7 @@ def receiving_workspace(
         for row in returns
     ]
     return {
+        "form_context": receiving_form_context(token, user.id),
         "summary": {
             "receivable_orders": receivable_orders_count,
             "partial_orders": partial_orders_count,
@@ -424,7 +427,7 @@ def receiving_workspace(
         "returns": return_rows,
     }
 
-@router.post("/receiving/purchase-orders/{po_id}", status_code=201)
+@router.post("/receiving/purchase-orders/{po_id}", status_code=201, dependencies=[Depends(require_receiving_form_session)])
 def post_controlled_receipt(po_id: str, payload: ControlledReceiptCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("receiving.*"))):
     require_receiving_location(db, user, po_id)
     fingerprint = _workflow_fingerprint("receipt", po_id, user.id, payload)
@@ -496,7 +499,7 @@ def post_controlled_receipt(po_id: str, payload: ControlledReceiptCreate, db: Se
         fail(409, str(exc) if isinstance(exc, InventoryError) else "Goods receipt could not be posted")
 
 
-@router.post("/receiving/purchase-orders/{po_id}/returns", status_code=201)
+@router.post("/receiving/purchase-orders/{po_id}/returns", status_code=201, dependencies=[Depends(require_receiving_form_session)])
 def post_controlled_return(po_id: str, payload: ControlledReturnCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("receiving.*"))):
     require_receiving_location(db, user, po_id)
     fingerprint = _workflow_fingerprint("return", po_id, user.id, payload)

@@ -1,4 +1,4 @@
-from app.models.user import User
+from app.models.user import User, RevokedSessionToken
 from app.models.audit_log import AuditLog
 from app.models.inventory import Category, UnitOfMeasure, Location, Item, StockDocument, StockMovement, StockBalance, CountSession, CountLine
 from app.models.procurement import Supplier, SupplierItem, PurchaseRequisition, PurchaseRequisitionLine, SupplierQuotation, SupplierQuotationLine, PurchaseOrder, PurchaseOrderLine, GoodsReceipt, GoodsReceiptLine, PurchaseReturn
@@ -19,7 +19,7 @@ from app.models.kitchen_playbook import KitchenPlaybook, RecipeChangeProposal
 from app.models.prep_planning import PrepBaseline, PrepObservation
 
 __all__ = [
-    'User', 'AuditLog', 'Category', 'UnitOfMeasure', 'Location', 'Item',
+    'User', 'RevokedSessionToken', 'AuditLog', 'Category', 'UnitOfMeasure', 'Location', 'Item',
     'StockDocument', 'StockMovement', 'StockBalance', 'CountSession', 'CountLine',
     'Supplier', 'SupplierItem', 'PurchaseRequisition', 'PurchaseRequisitionLine',
     'SupplierQuotation', 'SupplierQuotationLine', 'PurchaseOrder', 'PurchaseOrderLine',

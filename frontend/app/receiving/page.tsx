@@ -7,7 +7,7 @@ import { Can } from "../../components/SessionContext";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { FeedbackBanner } from "../../components/FeedbackBanner";
 import { StatusBadge } from "../../components/StatusBadge";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import { stableDraftIdempotency, type DraftIdempotencyState } from "../../lib/draftIdempotency";
 import { formatDateTime, formatMoney, formatQuantity } from "../../lib/formatters";
 
@@ -16,7 +16,8 @@ type PO={replacement_required?:boolean;id:string;purchase_order_number:string;su
 type Receipt={id:string;goods_receipt_number:string;purchase_order_id:string;purchase_order_number:string;supplier_id:string|null;supplier_code:string|null;supplier_name:string|null;delivery_location_id:string|null;delivery_location_code:string|null;delivery_location_name:string|null;stock_document_id:string;delivery_reference:string|null;notes:string|null;received_at:string;received_value:string;accepted_value:string;rejected_value:string;has_discrepancy:boolean;lines:{id:string;purchase_order_line_id:string;item_id:string;sku:string;item_name:string;received_quantity:string;accepted_quantity:string;rejected_quantity:string;unit_cost:string}[]};
 type ReturnRow={id:string;return_number:string;purchase_order_id:string;purchase_order_number:string;supplier_id:string|null;supplier_code:string|null;supplier_name:string|null;stock_document_id:string;reason:string;created_at:string};
 type HistoryPage={page:number;page_size:number;total:number;has_previous:boolean;has_next:boolean};
-type Workspace={pagination?:{purchase_orders?:{returned:number;total:number;has_more:boolean};receipts:HistoryPage;returns:HistoryPage};summary:{receivable_orders:number;partial_orders:number;receipts:number;discrepant_receipts:number;accepted_value:string;rejected_value:string;returns:number};purchase_orders:PO[];receipts:Receipt[];returns:ReturnRow[]};
+type FormContext={session:string;actor:string};
+type Workspace={form_context:FormContext;pagination?:{purchase_orders?:{returned:number;total:number;has_more:boolean};receipts:HistoryPage;returns:HistoryPage};summary:{receivable_orders:number;partial_orders:number;receipts:number;discrepant_receipts:number;accepted_value:string;rejected_value:string;returns:number};purchase_orders:PO[];receipts:Receipt[];returns:ReturnRow[]};
 type ReceiveLine={line_id:string;received:string;rejected:string;reason:string;lot_number:string;manufactured_date:string;expiry_date:string};
 type ReturnLine={line_id:string;quantity:string};
 
@@ -44,6 +45,10 @@ export default function ReceivingPage(){
  const[returnsPage,setReturnsPage]=useState(1);
  const[historyPageSize]=useState(25);
  const latestLoad=useRef(0);
+ const viewContext=useRef<FormContext|null>(null);
+ const receiptContext=useRef<FormContext|null>(null);
+ const returnContext=useRef<FormContext|null>(null);
+ const[contextConflict,setContextConflict]=useState<"unverified"|"same_actor"|"different_actor"|null>(null);
  const receiptRequest=useRef<DraftIdempotencyState|null>(null);
  const returnRequest=useRef<DraftIdempotencyState|null>(null);
 
@@ -56,7 +61,20 @@ export default function ReceivingPage(){
        po_limit:"60",po_search:poSearch,
      });
      const workspace=await api<Workspace>(`/receiving/workspace?${query.toString()}`);
-     if(request===latestLoad.current)setData(workspace);
+     if(request!==latestLoad.current)return;
+     const current=workspace.form_context;
+     if(!current?.session||!current?.actor){setContextConflict("unverified");return}
+     if(viewContext.current&&viewContext.current.actor!==current.actor){
+       // A different employee must never inherit the previous person's data,
+       // references, lot details, or transaction key from this rendered tab.
+       setPending(null);setData(null);setSelectedPoId("");setReceiptPoCache(null);setReceiveLines([]);setDeliveryReference("");setReceiptNotes("");setReceiptStep(1);
+       setReturnPoId("");setReturnPoCache(null);setReturnLines([]);setReturnReason("");setReturnReference("");setReturnNotes("");
+       receiptRequest.current=null;returnRequest.current=null;receiptContext.current=null;returnContext.current=null;
+       setContextConflict("different_actor");return;
+     }
+     if(viewContext.current&&viewContext.current.session!==current.session){setPending(null);setContextConflict("same_actor")}
+     else if(!viewContext.current){viewContext.current=current;setContextConflict(null)}
+     setData(workspace);
    }catch(error){
      if(request===latestLoad.current)setFeedback({tone:"error",title:"Receiving workspace unavailable",message:(error as Error).message});
    }finally{if(request===latestLoad.current)setLoading(false)}
@@ -69,6 +87,8 @@ export default function ReceivingPage(){
  const selectedReturnPo=useMemo(()=>data?.purchase_orders.find(row=>row.id===returnPoId)
    ||(returnPoCache?.id===returnPoId?returnPoCache:null),[data,returnPoId,returnPoCache]);
  function selectReceiptPo(poId:string){
+   if(contextConflict||!viewContext.current)return;
+   receiptContext.current=viewContext.current;
    const po=data?.purchase_orders.find(row=>row.id===poId);
    setSelectedPoId(poId);
    setReceiptPoCache(po||null);
@@ -79,6 +99,8 @@ export default function ReceivingPage(){
    receiptRequest.current=null;
  }
  function selectReturnPo(poId:string){
+   if(contextConflict||!viewContext.current)return;
+   returnContext.current=viewContext.current;
    const po=data?.purchase_orders.find(row=>row.id===poId);
    setReturnPoId(poId);
    setReturnPoCache(po||null);
@@ -89,7 +111,7 @@ export default function ReceivingPage(){
  const receiptPayload=useMemo(()=>receiveLines.filter(row=>Number(row.received)>0).map(row=>{const received=Number(row.received),rejected=Number(row.rejected||0);return {purchase_order_line_id:row.line_id,received_quantity:received,accepted_quantity:received-rejected,rejected_quantity:rejected,discrepancy_reason:rejected>0?row.reason||null:null,lot_number:row.lot_number||null,manufactured_date:row.manufactured_date||null,expiry_date:row.expiry_date||null}}),[receiveLines]);
  const returnPayload=useMemo(()=>returnLines.filter(row=>Number(row.quantity)>0).map(row=>({purchase_order_line_id:row.line_id,quantity:Number(row.quantity)})),[returnLines]);
  const receiptValid=Boolean(
-   selectedPo && deliveryReference.trim() && receiptPayload.length &&
+   !contextConflict && selectedPo && deliveryReference.trim() && receiptPayload.length &&
    receiveLines.every(row => {
      const arrived = row.received.trim() ? Number(row.received) : 0;
      const rejected = row.rejected.trim() ? Number(row.rejected) : 0;
@@ -110,7 +132,7 @@ export default function ReceivingPage(){
          originalInput.expiry_date>=originalInput.manufactured_date));
    })
  );
- const returnValid=Boolean(selectedReturnPo && returnReason.trim() && returnPayload.length &&
+ const returnValid=Boolean(!contextConflict && selectedReturnPo && returnReason.trim() && returnPayload.length &&
    returnPayload.every(line=>{
      const original=selectedReturnPo.lines.find(row=>row.id===line.purchase_order_line_id);
      return Boolean(original && Number.isFinite(line.quantity) && line.quantity>0 &&
@@ -118,8 +140,27 @@ export default function ReceivingPage(){
    })
  );
 
+ function sessionMismatch(error:unknown){
+   if(!(error instanceof ApiError)||error.status!==409)return false;
+   const detail=error.detail as {detail?:{code?:string}}|undefined;
+   if(detail?.detail?.code!=="FORM_SESSION_CHANGED")return false;
+   setPending(null);setContextConflict("unverified");void load();return true;
+ }
+ const selectedOrdersAreCurrent=Boolean(data&&(!selectedPoId||data.purchase_orders.some(po=>po.id===selectedPoId))&&(!returnPoId||data.purchase_orders.some(po=>po.id===returnPoId)));
+ function reviewCurrentSession(){
+   const current=data?.form_context;
+   if(contextConflict!=="same_actor"||!current||!viewContext.current||viewContext.current.actor!==current.actor||!selectedOrdersAreCurrent)return;
+   viewContext.current=current;
+   if(receiptContext.current)receiptContext.current=current;
+   if(returnContext.current)returnContext.current=current;
+   // Keep the draft and exact idempotency key only for the same actor; require
+   // a deliberate fresh count/review rather than replaying a previous submit.
+   if(selectedPoId)setReceiptStep(2);
+   setContextConflict(null);setPending(null);
+   setFeedback({tone:"info",title:"Sign-in refreshed",message:"Review your saved quantities and delivery details before confirming again. Nothing was posted."});
+ }
  async function postReceipt(){
-   if(!selectedPo||!receiptValid||busy)return;
+   if(!selectedPo||!receiptValid||busy||!receiptContext.current||contextConflict)return;
    const payload={delivery_reference:deliveryReference.trim(),notes:receiptNotes||null,lines:receiptPayload};
    // Keep the same key for a retry of the same document, even after a timeout.
    const request=stableDraftIdempotency({kind:"receipt",po_id:selectedPo.id,...payload},receiptRequest.current);
@@ -127,7 +168,7 @@ export default function ReceivingPage(){
    setBusy(true);
    try{
      const result=await api<Receipt>(`/receiving/purchase-orders/${selectedPo.id}`,{
-       method:"POST",body:JSON.stringify({...payload,idempotency_key:request.key})
+       method:"POST",headers:{"X-Inventory-Form-Session":receiptContext.current.session},body:JSON.stringify({...payload,idempotency_key:request.key})
      });
      receiptRequest.current=null;
      setFeedback({tone:result.has_discrepancy?"warning":"success",title:"Goods receipt posted",message:result.has_discrepancy?
@@ -136,19 +177,20 @@ export default function ReceivingPage(){
      setPending(null);setReceiptStep(1);setSelectedPoId("");setReceiptPoCache(null);setReceiveLines([]);setDeliveryReference("");setReceiptNotes("");
      await load();
    }catch(error){
+     if(sessionMismatch(error))return;
      setFeedback({tone:"error",title:"Receipt not confirmed",message:
        `${(error as Error).message} If the connection failed, check the receipt list or retry this confirmation. The same transaction key will be reused.`});
    }finally{setBusy(false)}
  }
  async function postReturn(){
-   if(!selectedReturnPo||!returnValid||busy)return;
+   if(!selectedReturnPo||!returnValid||busy||!returnContext.current||contextConflict)return;
    const payload={reason:returnReason.trim(),supplier_reference:returnReference||null,notes:returnNotes||null,lines:returnPayload};
    const request=stableDraftIdempotency({kind:"supplier-return",po_id:selectedReturnPo.id,...payload},returnRequest.current);
    returnRequest.current=request;
    setBusy(true);
    try{
      const result=await api<ReturnRow>(`/receiving/purchase-orders/${selectedReturnPo.id}/returns`,{
-       method:"POST",body:JSON.stringify({...payload,idempotency_key:request.key})
+       method:"POST",headers:{"X-Inventory-Form-Session":returnContext.current.session},body:JSON.stringify({...payload,idempotency_key:request.key})
      });
      returnRequest.current=null;
      setFeedback({tone:"success",title:"Supplier return posted",
@@ -156,11 +198,16 @@ export default function ReceivingPage(){
      setPending(null);setReturnPoId("");setReturnPoCache(null);setReturnLines([]);setReturnReason("");setReturnReference("");setReturnNotes("");
      await load();
    }catch(error){
+     if(sessionMismatch(error))return;
      setFeedback({tone:"error",title:"Return not confirmed",message:
        `${(error as Error).message} If the connection failed, check the return list or retry this confirmation using the same transaction key.`});
    }finally{setBusy(false)}
  }
 
+ if(contextConflict==="different_actor"||contextConflict==="unverified")return <AppShell title="Receiving" description="Deliveries, discrepancies, and supplier returns.">
+   <FeedbackBanner tone="warning" title={contextConflict==="different_actor"?"Account changed — draft cleared":"Receiving sign-in needs checking"} message={contextConflict==="different_actor"?"This tab belongs to the previous employee. Reopen Receiving for the current sign-in. Nothing from the old draft was posted.":"Posting is blocked until the current account is verified. Your draft is hidden while checking. Nothing was posted by this confirmation."}/>
+   <div className="form-actions">{contextConflict==="unverified"?<button className="secondary" disabled={loading} onClick={()=>void load()}>Check current sign-in</button>:null}<button className="primary" onClick={()=>window.location.assign("/receiving")}>Reopen Receiving</button></div>
+ </AppShell>;
  return <AppShell title="Receiving" description="Deliveries, discrepancies, and supplier returns.">
  <section className="receiving-source-actions" aria-label="Delivery source">
   <div><strong>Delivery against a purchase order</strong><span>Find the PO below and confirm the items that arrived.</span></div>
@@ -168,6 +215,7 @@ export default function ReceivingPage(){
   <Can permission="*"><Link className="secondary" href="/expected-deliveries">Manage owner expected deliveries</Link></Can>
  </section>
   {feedback?<FeedbackBanner tone={feedback.tone} title={feedback.title} message={feedback.message}/>:null}
+  {contextConflict==="same_actor"?<section className="card section-gap" aria-label="Review saved receiving draft"><FeedbackBanner tone="warning" title="Your sign-in changed" message="This is still your account. Review the draft against the refreshed order before continuing. Nothing was posted."/><div className="form-actions"><button className="primary" disabled={!selectedOrdersAreCurrent||loading} onClick={reviewCurrentSession}>Review saved draft</button><button className="secondary" onClick={()=>window.location.assign("/receiving")}>Discard draft and reopen</button></div>{!selectedOrdersAreCurrent?<p role="status">Find the original order in the current workspace before reviewing.</p>:null}</section>:null}
 
   <form className="count-search-form receiving-po-search" role="search" onSubmit={event=>{event.preventDefault();setPoSearch(poSearchDraft.trim())}}>
      <label><span>Find an order by number or supplier</span><input aria-label="Find purchase orders" value={poSearchDraft} onChange={event=>setPoSearchDraft(event.target.value)} placeholder="PO number or supplier" maxLength={120}/></label>
@@ -195,7 +243,7 @@ export default function ReceivingPage(){
         </select>
       </label>
       {selectedPo?<div className="workflow-note"><strong>{selectedPo.supplier_name}</strong><span>Deliver to {selectedPo.delivery_location_name} · {formatQuantity(selectedPo.outstanding_quantity)} units still expected</span>{selectedPo.replacement_required?<p role="status">Rejected deliveries still need acceptable replacements. Record the replacement delivery against this order.</p>:null}</div>:null}
-      <div className="form-actions"><button type="button" className="primary" disabled={!selectedPo||busy} onClick={()=>setReceiptStep(2)}>Next: count the delivery</button></div>
+      <div className="form-actions"><button type="button" className="primary" disabled={!selectedPo||busy||Boolean(contextConflict)} onClick={()=>setReceiptStep(2)}>Next: count the delivery</button></div>
     </div>:null}
 
     {receiptStep===2&&selectedPo?<div className="workflow-stage" data-testid="receiving-count">

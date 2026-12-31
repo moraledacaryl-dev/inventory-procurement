@@ -61,7 +61,12 @@ def test_offline_observation_retry_acknowledges_one_record_even_after_handoff(cl
 def test_offline_sync_cannot_be_attributed_to_a_different_signed_in_user(client):
     owner, counter, location, item, count_id = context(client)
     pack = pack_for(client, counter, count_id)
-    result = client.post(f'/api/v1/counts/{count_id}/exceptions', headers=owner, json=observation(pack))
+    # The prior actor's real authenticated logout revokes that exact bearer.
+    assert client.post('/api/v1/auth/logout', headers=counter).status_code == 204
+    url = f'/api/v1/counts/{count_id}/exceptions'
+    assert client.post(url, headers=counter, json=observation(pack)).status_code == 401
+    # The independent signed-in owner's cookie/bearer cannot claim the queued observation.
+    result = client.post(url, headers=owner, json=observation(pack))
     assert result.status_code == 403
     with SessionLocal() as db:
         assert db.query(CountException).filter_by(count_session_id=count_id).count() == 0

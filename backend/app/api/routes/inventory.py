@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -16,7 +16,7 @@ from app.schemas.inventory import *
 from app.services.controls import add_audit, next_document_number
 from app.services.inventory import InventoryError, assert_count_snapshot_current, count_requires_approval, issue_entries, post_document, receipt_entries, transfer_entries
 from app.services.operational_authorization import require_global_operational_access, require_scoped_locations, visible_location_ids
-from app.services.count_entry import checked_quantity, entered_by, has_pending_observations
+from app.services.count_entry import checked_quantity, entered_by, has_pending_observations, check_count_actor
 from app.services.ingredient_identity_import import (
     MARKER, IdentityApply, IdentityBatch, apply_identity_batch, check_preview_token,
     describe_plan, lock_catalogue, plan_identity_batch, preview_token,
@@ -428,7 +428,8 @@ def serialize_count_for_read(session: CountSession, viewer: User) -> CountOut:
 
 
 @router.post("/counts", response_model=CountOut, status_code=201)
-def create_count(p: CountCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.create"))):
+def create_count(p: CountCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.create")), expected_actor: str | None = Header(default=None, alias="X-Inventory-Count-Actor")):
+    check_count_actor(user.id, expected_actor)
     location = db.get(Location, p.location_id)
     if not location or not location.is_active: raise HTTPException(422, "Active location not found")
     require_scoped_locations(db, user, {p.location_id})

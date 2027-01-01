@@ -20,6 +20,7 @@ from app.models.request_department import RequestDepartmentAssignment
 from sqlalchemy import delete, or_
 from typing import Literal
 from app.services.controls import add_audit
+from app.services.stock_request_continuation import submission_staff_id
 router=APIRouter(tags=['operations-stock-requests'])
 KEYS=('INVENTORY_STOCK_REQUEST_ROSTER_KEY','OPERATIONS_STOCK_REQUEST_COMMAND_KEY','OPERATIONS_DELIVERY_COMMAND_KEY','INVENTORY_DELIVERY_ROSTER_KEY','INVENTORY_STAFF_PURCHASE_REVIEW_KEY','ROOM_USAGE_COMMAND_KEY','STAFF_INTEGRATION_TOKEN','ACCOUNTING_INTEGRATION_TOKEN','COMMAND_CENTER_INTEGRATION_TOKEN','JWT_SECRET')
 def secret(name):
@@ -149,7 +150,12 @@ def submit(p:Submit,db:Session=Depends(get_db),_=Depends(command_auth)):
     row=PR(id=ident,requisition_number=f'PR-OP-{ident}',department=grant.department_name,location_id=loc.id,justification=p.note,status='submitted',requested_by_user_id=None,operations_requester_id=p.operations_user_id,operations_requester_name=actor['display_name'],operations_grant_revision=grant.revision)
     row.lines=[PurchaseRequisitionLine(item_id=item.id,quantity=p.quantity,estimated_unit_cost=item.standard_cost,notes='Operations stock request')];db.add(row)
     try:
-        db.flush();add_audit(db,actor_user_id=None,action='requisition.submitted',entity_type='purchase_requisition',entity_id=ident,details={'source':'operations','operations_user_id':p.operations_user_id,'location_id':loc.id,'grant_revision':grant.revision});db.commit()
+        db.flush()
+        evidence={'source':'operations','operations_user_id':p.operations_user_id,'location_id':loc.id,'grant_revision':grant.revision}
+        linked_staff_id=submission_staff_id(db,p.operations_user_id,grant.department_name,ops_call)
+        if linked_staff_id is not None:
+            evidence['source_staff_id']=linked_staff_id
+        add_audit(db,actor_user_id=None,action='requisition.submitted',entity_type='purchase_requisition',entity_id=ident,details=evidence);db.commit()
     except IntegrityError:
         db.rollback();existing=db.get(PR,ident)
         if existing:

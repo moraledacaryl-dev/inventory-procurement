@@ -13,7 +13,7 @@ def event(event_type: str, payload: dict, aggregate_id: str = "ret-1"):
         aggregate_id=aggregate_id,
         attempts=0,
         payload=payload,
-        idempotency_key=f"inventory:{event_type}:{aggregate_id}",
+        idempotency_key=f"purchase-return:{aggregate_id}" if "return" in event_type else f"inventory:{event_type}:{aggregate_id}",
     )
 
 
@@ -29,17 +29,18 @@ class FakeDb:
         self.purchase_order = SimpleNamespace(
             id="po-1",
             supplier_id="sup-1",
+            delivery_location_id="loc-1",
             lines=[
-                SimpleNamespace(id="pol-1", item_id="item-1"),
-                SimpleNamespace(id="pol-2", item_id="item-2"),
+                SimpleNamespace(id="pol-1", item_id="item-1", unit_price="48"),
+                SimpleNamespace(id="pol-2", item_id="item-2", unit_price="20"),
             ],
         )
         self.supplier = SimpleNamespace(id="sup-1", name="Supplier One")
         self.stock_document = SimpleNamespace(
-            id="doc-1",
+            id="doc-1", status="posted", document_type="purchase_return", reversed_document_id=None,
             movements=[
-                SimpleNamespace(line_number=1, item_id="item-1", quantity="-2", unit_cost="48"),
-                SimpleNamespace(line_number=2, item_id="item-2", quantity="-1.5", unit_cost="20"),
+                SimpleNamespace(line_number=1, item_id="item-1", location_id="loc-1", quantity="-2", unit_cost="48"),
+                SimpleNamespace(line_number=2, item_id="item-2", location_id="loc-1", quantity="-1.5", unit_cost="20"),
             ],
         )
 
@@ -58,7 +59,7 @@ class FakeDb:
 def test_purchase_return_is_enriched_with_supplier_and_exact_costed_lines():
     row = event(
         "procurement.purchase_return.posted",
-        {"purchase_return_id": "ret-1", "purchase_order_id": "po-1", "reason": "Damaged"},
+        {"purchase_return_id": "ret-1", "return_number": "PRTN-0001", "purchase_order_id": "po-1", "reason": "Damaged"},
     )
     payload = _accounting_payload(FakeDb(), row)
 

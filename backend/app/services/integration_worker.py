@@ -69,6 +69,86 @@ def _validate_accounting_response(response:httpx.Response)->dict:
         raise RuntimeError(f'Accounting intake returned unexpected status: {status or "missing"}')
     return payload
 
+def purchase_return_credit_snapshot(po, document):
+    """Supplier credit is the original PO price, not the stock book value."""
+    def require(condition):
+        if not condition:
+            raise ValueError('Accounting purchase return source evidence requires review')
+
+    require(po is not None and document is not None
+            and document.status == 'posted' and document.document_type == 'purchase_return'
+            and not document.reversed_document_id and bool(document.movements))
+    po_lines = {line.item_id: line for line in po.lines}
+    require(len(po_lines) == len(po.lines))
+    result = []
+    seen = set()
+    for movement in sorted(document.movements, key=lambda row: row.line_number):
+        line = po_lines.get(movement.item_id)
+        qty, book_cost = _money(movement.quantity), _money(movement.unit_cost)
+        require(line is not None and movement.item_id not in seen
+                and movement.location_id == po.delivery_location_id
+                and qty < 0 and book_cost >= 0)
+        seen.add(movement.item_id)
+        price = _money(line.unit_price)
+        require(price >= 0)
+        result.append({'purchase_order_line_id': line.id, 'item_id': line.item_id,
+                       'quantity': str(-qty), 'unit_cost': str(price),
+                       'line_total': str(-qty * price)})
+    return result
+
+
+def purchase_return_accounting_payload(db, event, payload):
+    def require(condition):
+        if not condition:
+            raise ValueError('Accounting purchase return source evidence requires review')
+
+    returned = db.get(PurchaseReturn, str(event.aggregate_id))
+    require(returned is not None and event.aggregate_type == 'purchase_return'
+            and event.idempotency_key == f'purchase-return:{returned.id}'
+            and payload.get('purchase_return_id') == returned.id
+            and payload.get('return_number') == returned.return_number
+            and payload.get('purchase_order_id') == returned.purchase_order_id
+            and payload.get('reason') == returned.reason
+            and payload.get('stock_document_id', returned.stock_document_id) == returned.stock_document_id)
+    po = db.get(PurchaseOrder, returned.purchase_order_id)
+    document = db.get(StockDocument, returned.stock_document_id)
+    lines = purchase_return_credit_snapshot(po, document)
+    supplier = db.get(Supplier, po.supplier_id)
+    require(supplier is not None and payload.get('supplier_id', po.supplier_id) == po.supplier_id
+            and payload.get('supplier_name', supplier.name) == supplier.name)
+    total = sum((_money(line['line_total']) for line in lines), Decimal('0'))
+    if 'return_credit_basis' in payload:
+        require(payload['return_credit_basis'] == 'purchase_order_unit_price_v1'
+                and payload.get('lines') == lines and _money(payload.get('total')) == total)
+    else:
+        # Older events were serialized at stock movement cost. Preserve their
+        # exact wire payload only when it agrees with original purchase credit;
+        # otherwise an unknown prior delivery may already have accepted the
+        # old amount. Hold it for independent reconciliation instead of replaying
+        # the same event identity at a different value.
+        movements = sorted(document.movements, key=lambda row: row.line_number)
+        require(all(_money(line['unit_cost']) == _money(movement.unit_cost)
+                    for line, movement in zip(lines, movements)))
+        lines = [{**line, 'unit_cost': str(_money(movement.unit_cost)),
+                  'line_total': str(_money(line['quantity']) * _money(movement.unit_cost))}
+                 for line, movement in zip(lines, movements)]
+        total = sum((_money(line['line_total']) for line in lines), Decimal('0'))
+        require('lines' not in payload or payload['lines'] == lines)
+        require('total' not in payload or _money(payload['total']) == total)
+    payload.update(stock_document_id=document.id, supplier_id=po.supplier_id,
+                   supplier_name=supplier.name, lines=lines, total=str(total))
+    return payload
+
+
+def capture_purchase_return_credit(po, document, supplier):
+    lines = purchase_return_credit_snapshot(po, document)
+    if supplier is None or supplier.id != po.supplier_id:
+        raise ValueError('Accounting purchase return source evidence requires review')
+    return {'return_credit_basis': 'purchase_order_unit_price_v1', 'stock_document_id': document.id,
+            'supplier_id': po.supplier_id, 'supplier_name': supplier.name, 'lines': lines,
+            'total': str(sum((_money(line['line_total']) for line in lines), Decimal('0')))}
+
+
 def _accounting_payload(db:Session,event:IntegrationEvent)->dict:
     payload=_original_accounting_payload(event.payload)
     if event.event_type not in {'procurement.goods_received','procurement.purchase_return.posted'}:
@@ -77,25 +157,7 @@ def _accounting_payload(db:Session,event:IntegrationEvent)->dict:
     po_id=payload.get('purchase_order_id')
     po=None
     if event.event_type=='procurement.purchase_return.posted':
-        purchase_return=db.get(PurchaseReturn,str(event.aggregate_id))
-        if purchase_return:
-            po_id=purchase_return.purchase_order_id
-            payload.setdefault('purchase_return_id',purchase_return.id)
-            payload.setdefault('return_number',purchase_return.return_number)
-            payload.setdefault('purchase_order_id',purchase_return.purchase_order_id)
-            payload.setdefault('stock_document_id',purchase_return.stock_document_id)
-            payload.setdefault('reason',purchase_return.reason)
-            po=db.get(PurchaseOrder,purchase_return.purchase_order_id)
-            document=db.get(StockDocument,purchase_return.stock_document_id)
-            if document:
-                po_line_by_item={line.item_id:line.id for line in (po.lines if po else [])}
-                return_lines=[]
-                total=Decimal('0')
-                for movement in sorted(document.movements,key=lambda row:row.line_number):
-                    quantity=abs(_money(movement.quantity));unit_cost=_money(movement.unit_cost);line_total=quantity*unit_cost;total+=line_total
-                    return_lines.append({'purchase_order_line_id':po_line_by_item.get(movement.item_id),'item_id':movement.item_id,'quantity':str(quantity),'unit_cost':str(unit_cost),'line_total':str(line_total)})
-                payload['lines']=return_lines
-                payload['total']=str(total)
+        return purchase_return_accounting_payload(db, event, payload)
 
     if po is None and po_id:
         po=db.get(PurchaseOrder,str(po_id))

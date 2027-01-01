@@ -9,13 +9,13 @@ const validReference=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export default function ResumeStockRequest(){
  const originalActor=useRef<string|null>(null),sequence=useRef(0),blocked=useRef(false);
- const [receipt,setReceipt]=useState<Receipt|null>(null),[busy,setBusy]=useState(true),[message,setMessage]=useState('');
+ const [receipt,setReceipt]=useState<Receipt|null>(null),[busy,setBusy]=useState(true),[message,setMessage]=useState(''),[isBlocked,setIsBlocked]=useState(false);
  const check=useCallback(async()=>{
   if(blocked.current)return;
   const version=++sequence.current;
   setBusy(true);setMessage('');setReceipt(null);
   const current=()=>version===sequence.current;
-  const deny=()=>{blocked.current=true;setReceipt(null);setMessage('Your signed-in account changed. Return to Operations and reopen the original request.');};
+  const deny=()=>{blocked.current=true;setIsBlocked(true);setReceipt(null);setMessage('Your signed-in account changed. Return to Operations and reopen the original request.');};
   try{
    const ref=new URLSearchParams(window.location.search).get('ref');
    if(!ref||!validReference.test(ref)){setMessage('Open the original request link from Operations.');return;}
@@ -53,7 +53,7 @@ export default function ResumeStockRequest(){
     {receipt.note&&<p>{receipt.note}</p>}<p>This is the original Inventory request. No new request or stock movement was created.</p>
    </div>:null}
    <div style={{display:'flex',gap:12,flexWrap:'wrap',marginTop:16}}>
-    {!busy&&!blocked.current&&<button className="secondary" onClick={()=>void check()}>Check again</button>}
+    {!busy&&!isBlocked&&<button className="secondary" onClick={()=>void check()}>Check again</button>}
     <a href="https://operations.hiddenoasis.app/stock-requests" className="secondary">Return to Operations</a>
    </div>
   </section>

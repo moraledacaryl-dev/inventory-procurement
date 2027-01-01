@@ -223,7 +223,18 @@ def submit_staff_stock_request(p: StaffStockRequest, db: Session = Depends(get_d
     db.add(row)
     try:
         db.flush()
-        add_audit(db, actor_user_id=user.id, action='requisition.submitted', entity_type='purchase_requisition', entity_id=row.id, details={'line_count': 1, 'source': 'staff_stock_request'})
+        evidence = {'line_count': 1, 'source': 'staff_stock_request'}
+        # Only original creation can capture the canonical link. Legacy retries
+        # never enrich old rows, even if a mapping is later approved.
+        from app.api.routes.ops_stock_requests import ops_call
+        from app.services.stock_request_continuation import native_binding, native_original_proof
+        if expected_actor == str(user.id) and row.department == 'Front Desk':
+            binding = native_binding(db, user, location.id, ops_call)
+            if binding:
+                proof = native_original_proof(row, p.client_reference, binding)
+                if proof:
+                    evidence['native_continuation'] = proof
+        add_audit(db, actor_user_id=user.id, action='requisition.submitted', entity_type='purchase_requisition', entity_id=row.id, details=evidence)
         db.commit()
     except IntegrityError:
         db.rollback()

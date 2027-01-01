@@ -69,3 +69,66 @@ def resume_operations_request(
     if not grant:
         raise HTTPException(403, 'Original store assignment changed; ask your manager to review.')
     return bridge.public_view(db,row)
+
+
+class NativeLinkInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    request_id: uuid.UUID | None = None
+    client_reference: uuid.UUID | None = None
+
+
+class NativeResumeInput(bridge.Actor):
+    request_id: uuid.UUID
+
+
+@router.post('/staff-stock-requests/native-resume-link')
+def native_resume_link(p: NativeLinkInput, db: Session=Depends(get_db),
+        user: User=Depends(require_permission('stock.request')),
+        expected_actor: str | None=Header(default=None, alias='X-Inventory-Request-Actor')):
+    from app.services.stock_request_continuation import NATIVE_ENABLED, check_native_original
+    from app.services.staff_stock_requests import request_id
+    if expected_actor != str(user.id):
+        raise HTTPException(409, 'Your signed-in account changed. Reopen Request stock before continuing.')
+    if os.getenv(NATIVE_ENABLED) != 'true':
+        raise HTTPException(404, 'Request continuation is not enabled.')
+    if (p.request_id is None) == (p.client_reference is None):
+        raise HTTPException(422, 'Choose one original request reference.')
+    identifier = str(p.request_id) if p.request_id else request_id(user.id, p.client_reference)
+    row = db.get(PurchaseRequisition, identifier)
+    if not row or row.requested_by_user_id != user.id:
+        raise HTTPException(404, 'Original request not confirmed. Retry the original without changing it.')
+    if not check_native_original(db, row, user, bridge.ops_call):
+        raise HTTPException(403, 'The original request has no current reviewed cross-app scope.')
+    return {'url': f'https://operations.hiddenoasis.app/stock-requests/resume?ref={row.id}'}
+
+
+@router.post('/integrations/stock-requests/resume-native')
+def resume_native(p: NativeResumeInput, db: Session=Depends(get_db), _=Depends(bridge.command_auth)):
+    from app.services.stock_request_continuation import NATIVE_ENABLED, check_native_original
+    if os.getenv(NATIVE_ENABLED) != 'true':
+        raise HTTPException(404, 'Request continuation is not enabled.')
+    # Resolve exact reverse mapping only. Never accept a local user from the
+    # request body, use the caller's name, or assume a Staff import grants access.
+    links = reviewed_links(os.getenv(SCOPE_ENV))
+    locals_ = [local for local, entry in links.items() if entry['operations_user_id'] == p.operations_user_id]
+    if len(locals_) != 1:
+        raise HTTPException(403, 'Reviewed Reception request identity required.')
+    user = db.get(User, locals_[0])
+    row = db.get(PurchaseRequisition, str(p.request_id))
+    if not row or not user or row.requested_by_user_id != user.id:
+        raise HTTPException(404, 'Original request not found.')
+    binding = check_native_original(db, row, user, bridge.ops_call)
+    if not binding or binding['operations_user_id'] != p.operations_user_id:
+        raise HTTPException(403, 'The original request has no current reviewed cross-app scope.')
+    return bridge.public_view(db, row)
+
+
+@router.get('/staff-stock-requests/native-resume-access')
+def native_resume_access(user: User=Depends(require_permission('stock.request')),
+        expected_actor: str | None=Header(default=None, alias='X-Inventory-Request-Actor')):
+    from app.services.stock_request_continuation import NATIVE_ENABLED
+    if expected_actor != str(user.id):
+        raise HTTPException(409, 'Your signed-in account changed. Reopen Request stock before continuing.')
+    # Navigation hint only; actual read rechecks original proof and both scopes.
+    return {'enabled': os.getenv(NATIVE_ENABLED) == 'true' and user.role != 'owner'
+            and str(user.id) in reviewed_links(os.getenv(SCOPE_ENV))}

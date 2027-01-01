@@ -110,3 +110,69 @@ def test_reviewed_links_rejects_ambiguous_or_untyped_maps():
     assert reviewed_links(json.dumps({key:item,other:item}))=={}
     assert reviewed_links(json.dumps({key:{**item,'source_staff_id':True}}))=={}
     assert reviewed_links('{"'+key+'":'+json.dumps(item)+',"'+key+'":'+json.dumps(item)+'}')=={}
+
+
+def test_native_receipt_requires_original_link_and_current_scopes(client, scenario, monkeypatch):
+    from app.models.audit_log import AuditLog
+    from app.services.stock_request_continuation import NATIVE_ENABLED
+    actors, (_, front, _, pen), owner, _, key = scenario
+    root = '/api/v1'
+    with SessionLocal() as db:
+        dept = db.scalar(select(OperationalDimension).where(OperationalDimension.code=='front-desk'))
+        if not dept:
+            dept=OperationalDimension(dimension_type='department',code='front-desk',name='Front Desk')
+            db.add(dept);db.flush()
+        user=User(email='native-resume@example.com',full_name='Fictional Reception',role='counter',password_hash=hash_password('password123'))
+        db.add(user);db.flush()
+        db.add(OperationalAccessScope(user_id=user.id,location_id=front,department_id=dept.id,approval_limit=0))
+        staff=StaffIdentity(source_staff_id=701,employee_code='FICTIONAL-701',display_name='Fictional Reception')
+        db.add(staff);db.flush();local_id=user.id;staff_id=staff.id;db.commit()
+    saved=bridge.ops_call
+    def proof(path):
+        actor=saved(path)
+        return {**actor,'source_staff_id':701} if path.endswith('canonical-verify') else actor
+    monkeypatch.setattr(bridge,'ops_call',proof)
+    mapping={local_id:{'operations_user_id':102,'source_staff_id':701}}
+    monkeypatch.setenv(SCOPE_ENV,json.dumps(mapping))
+    r=client.post(root+'/auth/login',json={'email':'native-resume@example.com','password':'password123'})
+    assert r.status_code==200,r.text
+    client.cookies.clear()
+    bearer={'Authorization':'Bearer '+r.json()['access_token'],'X-Inventory-Request-Actor':local_id}
+    grant={'operations_user_id':102,'location_id':front,'department_name':'Front Desk','enabled':True,'expected_revision':0}
+    assert client.put(root+'/operations-stock-request-grants',headers=owner,json=grant).status_code==200
+    submit=root+'/staff-stock-requests'
+    link=root+'/staff-stock-requests/native-resume-link'
+    resume=root+'/integrations/stock-requests/resume-native'
+    body={'location_id':front,'item_id':pen,'quantity':'2','note':'Fictional','client_reference':str(uuid4())}
+    monkeypatch.delenv(NATIVE_ENABLED,raising=False)
+    old=client.post(submit,json=body,headers=bearer)
+    assert old.status_code==201,old.text
+    assert client.post(link,json={'request_id':old.json()['id']},headers=bearer).status_code==404
+    monkeypatch.setenv(NATIVE_ENABLED,'true')
+    assert client.post(submit,json=body,headers=bearer).json()==old.json()
+    assert client.post(link,json={'request_id':old.json()['id']},headers=bearer).status_code==403
+    body['client_reference']=str(uuid4())
+    new=client.post(submit,json=body,headers=bearer);assert new.status_code==201,new.text
+    identifier=new.json()['id'];wire={'operations_user_id':102,'request_id':identifier}
+    assert client.post(link,json={'request_id':identifier},headers=bearer).status_code==200
+    assert client.post(resume,json=wire,headers=key).json()['id']==identifier
+    assert client.post(resume,json=wire).status_code==401
+    assert client.post(resume,json={**wire,'operations_user_id':103},headers=key).status_code==403
+    # Check original proof integrity and current permission independently.
+    with SessionLocal() as db:
+        audit=db.scalar(select(AuditLog).where(AuditLog.entity_id==identifier,AuditLog.action=='requisition.submitted'))
+        original=dict(audit.details)
+        audit.details={**original,'native_continuation':{**original['native_continuation'],'source_staff_id':702}};db.commit()
+    assert client.post(resume,json=wire,headers=key).status_code==403
+    with SessionLocal() as db:
+        audit=db.scalar(select(AuditLog).where(AuditLog.entity_id==identifier,AuditLog.action=='requisition.submitted'))
+        audit.details=original
+        staff=db.get(StaffIdentity,staff_id);staff.is_active=False;db.commit()
+    assert client.post(resume,json=wire,headers=key).status_code==403
+    with SessionLocal() as db:
+        db.get(StaffIdentity,staff_id).is_active=True;db.get(User,local_id).role='viewer';db.commit()
+    assert client.post(resume,json=wire,headers=key).status_code==403
+    with SessionLocal() as db:
+        assert db.query(PurchaseRequisition).count()==2
+        assert db.query(StockDocument).count()==db.query(StockMovement).count()==0
+        assert db.query(IntegrationEvent).count()==0

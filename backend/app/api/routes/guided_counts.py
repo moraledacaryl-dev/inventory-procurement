@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel, Field, model_validator, field_serializer
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -18,7 +18,7 @@ from app.models.count_packages import CountPackageProfile
 from app.services.controls import add_audit, add_notification
 from app.services.inventory import InventoryError, assert_count_snapshot_current, count_requires_approval, post_document
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids
-from app.services.count_entry import checked_quantity, count_unit_choices, entered_by, has_pending_observations
+from app.services.count_entry import checked_quantity, count_unit_choices, entered_by, has_pending_observations, check_count_actor
 from app.services.count_checklist import ingredient_checklist, verify_checklist_reference
 from app.services.count_packages import (
     PackageInputs, PackagePreview, PackageProfileCreate, package_total, profile_payload, valid_package_base,
@@ -141,6 +141,7 @@ def serialize_session(db: Session, session: CountSession, viewer: User) -> dict:
         })
     return {
         "id": session.id,
+        "rendered_actor_id": viewer.id,
         "count_number": session.count_number,
         "location_id": session.location_id,
         "location_code": location.code if location else session.location_id,
@@ -435,7 +436,8 @@ def preview_count_package(count_id: str, item_id: str, payload: PackagePreview, 
 
 
 @router.put("/{count_id}/entries")
-def save_count_entries(count_id: str, payload: CountEntriesUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.create"))):
+def save_count_entries(count_id: str, payload: CountEntriesUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.create")), expected_actor: str | None = Header(default=None, alias="X-Inventory-Count-Actor")):
+    check_count_actor(user.id, expected_actor)
     session = session_row(db, count_id, lock=True)
     if not session:
         fail(404, "Count session not found")
@@ -496,7 +498,8 @@ def save_count_entries(count_id: str, payload: CountEntriesUpdate, db: Session =
 
 
 @router.post("/{count_id}/submit")
-def submit_count(count_id: str, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.submit"))):
+def submit_count(count_id: str, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.submit")), expected_actor: str | None = Header(default=None, alias="X-Inventory-Count-Actor")):
+    check_count_actor(user.id, expected_actor)
     session = session_row(db, count_id, lock=True)
     if not session:
         fail(404, "Count session not found")
@@ -528,7 +531,8 @@ def submit_count(count_id: str, db: Session = Depends(get_db), user: User = Depe
 
 
 @router.post("/{count_id}/recount")
-def request_recount(count_id: str, payload: RecountRequest, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.approve"))):
+def request_recount(count_id: str, payload: RecountRequest, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.approve")), expected_actor: str | None = Header(default=None, alias="X-Inventory-Count-Actor")):
+    check_count_actor(user.id, expected_actor)
     session = session_row(db, count_id, lock=True)
     if not session:
         fail(404, "Count session not found")
@@ -552,7 +556,8 @@ def request_recount(count_id: str, payload: RecountRequest, db: Session = Depend
 
 
 @router.post("/{count_id}/approve-guided")
-def approve_guided_count(count_id: str, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.approve"))):
+def approve_guided_count(count_id: str, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.approve")), expected_actor: str | None = Header(default=None, alias="X-Inventory-Count-Actor")):
+    check_count_actor(user.id, expected_actor)
     session = session_row(db, count_id, lock=True)
     if not session:
         fail(404, "Count session not found")
@@ -576,7 +581,8 @@ def approve_guided_count(count_id: str, db: Session = Depends(get_db), user: Use
 
 
 @router.post("/{count_id}/cancel-guided")
-def cancel_guided_count(count_id: str, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.approve"))):
+def cancel_guided_count(count_id: str, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.approve")), expected_actor: str | None = Header(default=None, alias="X-Inventory-Count-Actor")):
+    check_count_actor(user.id, expected_actor)
     session = session_row(db, count_id, lock=True)
     if not session:
         fail(404, "Count session not found")
@@ -725,7 +731,8 @@ def resolve_count_exception(count_id: str, exception_id: str, payload: Exception
 
 
 @router.post("/{count_id}/handoff-observations")
-def handoff_observations(count_id: str, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.submit"))):
+def handoff_observations(count_id: str, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.submit")), expected_actor: str | None = Header(default=None, alias="X-Inventory-Count-Actor")):
+    check_count_actor(user.id, expected_actor)
     session = session_row(db, count_id, lock=True)
     if not session:
         fail(404, "Count session not found")
@@ -752,7 +759,8 @@ class SurveyReturn(BaseModel):
 
 
 @router.post("/{count_id}/return-survey")
-def return_survey(count_id: str, payload: SurveyReturn, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.approve"))):
+def return_survey(count_id: str, payload: SurveyReturn, db: Session = Depends(get_db), user: User = Depends(require_permission("counts.approve")), expected_actor: str | None = Header(default=None, alias="X-Inventory-Count-Actor")):
+    check_count_actor(user.id, expected_actor)
     session = session_row(db, count_id, lock=True)
     if not session:
         fail(404, "Count session not found")

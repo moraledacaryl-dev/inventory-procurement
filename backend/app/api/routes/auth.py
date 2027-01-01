@@ -1,12 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from app.api.deps import SESSION_COOKIE_NAME, get_authenticated_user, get_session_claims
+from app.api.deps import SESSION_COOKIE_NAME, get_authenticated_user, get_request_token, get_session_claims
 from app.core.config import settings
 from app.core.roles import accessible_modules, permissions_for_role
 from app.core.security import create_access_token, verify_password, hash_password
 from app.db.session import get_db
 from app.models.user import User
+from app.services.session_revocation import revoke_session_token
 from app.schemas.auth import LoginRequest, LoginResponse, SessionUserOut, PasswordChangeRequest
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -37,14 +38,22 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_d
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(response: Response):
-    response.delete_cookie(
-        key=SESSION_COOKIE_NAME,
-        path="/",
-        secure=settings.app_env.lower() == "production",
-        httponly=True,
-        samesite="lax",
-    )
+def logout(request: Request, response: Response,
+           token: str = Depends(get_request_token),
+           claims: dict = Depends(get_session_claims),
+           actor: User = Depends(get_authenticated_user),
+           db: Session = Depends(get_db)):
+    # Authentication selects the caller's exact token. A different independent
+    # browser cookie must not be deleted when an explicit bearer is signed out.
+    revoke_session_token(db, token, expires_at=claims["exp"], actor_id=actor.id)
+    if request.cookies.get(SESSION_COOKIE_NAME) == token:
+        response.delete_cookie(
+            key=SESSION_COOKIE_NAME,
+            path="/",
+            secure=settings.app_env.lower() == "production",
+            httponly=True,
+            samesite="lax",
+        )
 
 
 @router.get("/me", response_model=SessionUserOut)

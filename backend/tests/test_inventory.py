@@ -479,3 +479,71 @@ def test_read_only_count_access_keeps_blind_stock_private(client):
     })
     assert visible.status_code == 201
     assert visible.json()["lines"][0]["system_quantity"] == "5.0000"
+
+
+def test_named_count_form_rejects_replacement_employee_before_any_mutation(client):
+    """A shared-tablet draft is not the next signed-in employee's count."""
+    from app.core.security import hash_password
+    from app.db.session import SessionLocal
+    from app.models.user import User
+    from app.models.pass6 import OperationalAccessScope
+
+    original = login(client)
+    item, location, _ = setup_master(client, original)
+    actor = client.get("/api/v1/auth/me", headers=original).json()["id"]
+    bound = {"X-Inventory-Count-Actor": actor}
+    body = {"location_id": location["id"], "notes": "fixture old desk"}
+    count = client.post("/api/v1/counts", headers={**original, **bound}, json=body)
+    assert count.status_code == 201, count.text
+    count_id = count.json()["id"]
+    path = f"/api/v1/counts/{count_id}"
+    detail = client.get(path + "/detail", headers=original).json()
+    assert detail["rendered_actor_id"] == actor
+    before = client.get("/api/v1/counts", headers=original).json()
+
+    with SessionLocal() as db:
+        replacement = User(email="count-replacement@example.com", full_name="Replacement Counter",
+                           password_hash=hash_password("password123"), role="inventory_manager")
+        db.add(replacement)
+        db.flush()
+        db.add(OperationalAccessScope(user_id=replacement.id, location_id=location["id"], approval_limit=0))
+        replacement_id = replacement.id
+        db.commit()
+
+    new_login = client.post("/api/v1/auth/login", json={
+        "email": "count-replacement@example.com", "password": "password123",
+    })
+    assert new_login.status_code == 200, new_login.text
+    # Real browser cookie has changed, but the previous rendered header has not.
+    assert client.get("/api/v1/auth/me").json()["id"] == replacement_id
+    headers = {"X-Requested-With": "HiddenOasisInventory", **bound}
+    attempts = [
+        ("POST", "/api/v1/counts", body),
+        ("PUT", path + "/entries", {"lines": [{"item_id": item["id"], "counted_quantity": "1"}]}),
+        ("POST", path + "/submit", None),
+        ("POST", path + "/approve-guided", None),
+        ("POST", path + "/cancel-guided", None),
+        ("POST", path + "/handoff-observations", None),
+        ("POST", path + "/return-survey", {"reason": "fixture"}),
+        ("POST", path + "/recount", {"item_ids": [item["id"]], "reason": "fixture"}),
+    ]
+    for method, endpoint, payload in attempts:
+        response = client.request(method, endpoint, headers=headers, json=payload)
+        assert response.status_code == 409, (endpoint, response.text)
+        assert "signed-in account changed" in response.json()["detail"]
+    assert client.get("/api/v1/counts", headers=original).json() == before
+    still_open = client.get(path + "/detail", headers=original).json()
+    assert still_open["status"] == "open"
+    assert still_open["progress"]["counted_lines"] == 0
+
+    # Reopening under the newly authorized employee binds the actual actor.
+    reopened = client.get(path + "/detail").json()
+    assert reopened["rendered_actor_id"] == replacement_id
+    saved = client.put(path + "/entries", headers={
+        "X-Requested-With": "HiddenOasisInventory", "X-Inventory-Count-Actor": replacement_id,
+    }, json={"lines": [{"item_id": item["id"], "counted_quantity": "1"}]})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["rendered_actor_id"] == replacement_id
+    # Existing bearer API integrations need no browser-form header.
+    legacy = client.post("/api/v1/counts", headers=original, json={"location_id": location["id"]})
+    assert legacy.status_code == 201, legacy.text

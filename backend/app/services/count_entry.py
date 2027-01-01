@@ -1,5 +1,6 @@
 """Count-safe unit choices. Never infer density, pack size or edible yield."""
 from decimal import Decimal
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.models.inventory import CountException, Item, UnitOfMeasure
@@ -8,6 +9,16 @@ from app.models.audit_log import AuditLog
 
 METRIC = {"G": ("mass", Decimal("1")), "KG": ("mass", Decimal("1000")),
           "ML": ("volume", Decimal("1")), "L": ("volume", Decimal("1000"))}
+
+
+def check_count_actor(user_id: str, expected_actor: str | None) -> None:
+    """An interactive count must not be attributed to a replacement employee.
+
+    This is an additional stale-form guard; existing API clients may omit the
+    header and continue using their independent authenticated bearer/session.
+    """
+    if expected_actor is not None and expected_actor != user_id:
+        raise HTTPException(409, "Your signed-in account changed. Reopen Counts before saving.")
 
 
 def has_pending_observations(db: Session, count_id: str) -> bool:

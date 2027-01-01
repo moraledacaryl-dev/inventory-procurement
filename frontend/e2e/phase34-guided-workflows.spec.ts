@@ -236,3 +236,33 @@ test("recipe costing identifies unresolved evidence and never carries margin acr
   await expect(page.getByLabel("Costing location")).toHaveValue("cost-missing");
   await expect(review).toBeVisible();
 });
+
+test("Operations request continuation displays only the original receipt and clears it on account change",async({page})=>{
+  await signIn(page);
+  const user=await (await page.request.get("/api/v1/auth/me")).json();
+  const ref="86abcfaa-f36c-4dd2-8e8b-fd740687e021";
+  let switched=false,lookup=0,creates=0;
+  await page.route(/\/api\/v1\/staff-stock-requests(?:\/resume-operations)?$/,async route=>{
+    const request=route.request();
+    if(!request.url().endsWith("/resume-operations")){
+      if(request.method()==="POST")creates++;
+      return route.fulfill({status:403,json:{detail:"Unexpected request creation"}});
+    }
+    lookup++;
+    expect(request.headers()["x-inventory-request-actor"]).toBe(user.id);
+    expect(request.postDataJSON()).toEqual({client_reference:ref});
+    return route.fulfill(switched?{status:409,json:{detail:"Your signed-in account changed."}}:{json:{
+      id:"fictional-original",reference:"PR-OP-fictional-original",status:"submitted",location_name:"Reception store",note:"Low stock",lines:[{item_id:"fictional-pen",item_name:"Pen",quantity:"2",unit:"PC"}]
+    }});
+  });
+  await page.goto("/stock-requests/resume?ref="+ref);
+  await expect(page.getByText("PR-OP-fictional-original",{exact:true})).toBeVisible();
+  await expect(page.getByText("Pen × 2 PC")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Send request"})).toHaveCount(0);
+  switched=true;
+  await page.getByRole("button",{name:"Check again"}).click();
+  await expect(page.getByRole("region",{name:"Original request"}).getByRole("alert")).toContainText("Your signed-in account changed");
+  await expect(page.getByText("PR-OP-fictional-original",{exact:true})).toHaveCount(0);
+  expect(lookup).toBeGreaterThanOrEqual(2);
+  expect(creates).toBe(0);
+});

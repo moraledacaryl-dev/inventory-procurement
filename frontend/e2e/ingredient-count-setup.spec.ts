@@ -25,7 +25,7 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
     location_name:location.name, status:"open", notes:null, blind_count:true, approval_threshold:"0",
     created_by_user_id:"counter1", approved_by_user_id:null, approved_at:null, created_at:"2026-12-01T08:00:00Z", posted_document_id:null };
   const fixtureRows = [["eggs","Synthetic eggs","PC"],["flour","Synthetic flour","G"],["sauce","Synthetic sauce","G"],["long","Long synthetic product name with batch, package and shelf description that must wrap on narrow tablets","container-equivalent-unavailable"]];
-  const detail = () => ({...header, progress:progress(), exceptions:[], lines:fixtureRows.map(([id,name,unit])=>
+  const detail = () => ({...header, rendered_actor_id:"counter1", progress:progress(), exceptions:[], lines:fixtureRows.map(([id,name,unit])=>
     ({id,item_id:id,sku:id.toUpperCase(),item_name:name,base_unit_code:unit,unit_choices:[],barcodes:[],lots:[],
       system_quantity:null,snapshot_quantity:null,live_quantity:null,counted_quantity:quantities.get(id)??null,
       variance_quantity:null,live_drift_quantity:null,note:null}))});
@@ -78,6 +78,7 @@ test("counter opens a blind count, enters pieces, sets up two weigh methods, and
       return logoutSucceeds?route.fulfill({status:204}):reply({detail:"Synthetic logout outage"},503);
     }
     if(method==="PUT"&&path===counts+"/entries"){
+      expect(route.request().headers()["x-inventory-count-actor"]).toBe("counter1");
       if(expireOnSave)return reply({detail:"Synthetic expired session"},401);
       const body=route.request().postDataJSON(); writes.push({path,body});
       for(const line of body.lines) {

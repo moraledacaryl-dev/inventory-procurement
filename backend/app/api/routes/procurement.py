@@ -16,6 +16,7 @@ from app.schemas.procurement import *
 from app.services.controls import add_audit, add_notification, enqueue_event, next_document_number
 from app.services.supplier_source_reference import claim_reference
 from app.services.inventory import InventoryError, post_document
+from app.services.integration_worker import capture_purchase_return_credit
 from app.services.operational_authorization import require_purchase_approval, require_scoped_locations, visible_location_ids, require_requisition_location, require_global_operational_access
 
 router=APIRouter(tags=['procurement'])
@@ -425,6 +426,6 @@ def create_return(po_id:str,p:ReturnCreate,db:Session=Depends(get_db),user:User=
     try:
         doc=post_document(db,kind='purchase_return',actor_id=user.id,entries=entries,reference=po.purchase_order_number,notes=p.reason,idempotency_key=p.idempotency_key,commit=False)
         for x in p.lines: lines[x.purchase_order_line_id].returned_quantity=Decimal(lines[x.purchase_order_line_id].returned_quantity)+x.quantity
-        row=PurchaseReturn(return_number=next_document_number(db,'PRTN'),purchase_order_id=po.id,stock_document_id=doc.id,reason=p.reason,created_by_user_id=user.id,request_fingerprint=fingerprint); db.add(row); db.flush(); add_audit(db,actor_user_id=user.id,action='purchase_return.posted',entity_type='purchase_return',entity_id=row.id,details={'purchase_order_id':po.id}); enqueue_event(db,destination_system='accounting',event_type='procurement.purchase_return.posted',aggregate_type='purchase_return',aggregate_id=row.id,idempotency_key=f'purchase-return:{row.id}',payload={'purchase_return_id':row.id,'return_number':row.return_number,'purchase_order_id':po.id,'reason':row.reason}); db.commit(); db.refresh(row); return row
-    except (InventoryError,IntegrityError) as exc:
-        db.rollback(); fail(409,str(exc) if isinstance(exc,InventoryError) else 'Purchase return could not be posted')
+        row=PurchaseReturn(return_number=next_document_number(db,'PRTN'),purchase_order_id=po.id,stock_document_id=doc.id,reason=p.reason,created_by_user_id=user.id,request_fingerprint=fingerprint); db.add(row); db.flush(); add_audit(db,actor_user_id=user.id,action='purchase_return.posted',entity_type='purchase_return',entity_id=row.id,details={'purchase_order_id':po.id}); enqueue_event(db,destination_system='accounting',event_type='procurement.purchase_return.posted',aggregate_type='purchase_return',aggregate_id=row.id,idempotency_key=f'purchase-return:{row.id}',payload={'purchase_return_id':row.id,'return_number':row.return_number,'purchase_order_id':po.id,'reason':row.reason,**capture_purchase_return_credit(po,doc,db.get(Supplier,po.supplier_id))}); db.commit(); db.refresh(row); return row
+    except (InventoryError,IntegrityError,ValueError) as exc:
+        db.rollback(); fail(409,str(exc) if isinstance(exc,(InventoryError,ValueError)) else 'Purchase return could not be posted')

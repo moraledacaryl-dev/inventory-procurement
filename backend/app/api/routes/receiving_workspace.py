@@ -18,6 +18,7 @@ from app.models.procurement import GoodsReceipt, GoodsReceiptLine, PurchaseOrder
 from app.models.user import User
 from app.services.controls import add_audit, add_notification, enqueue_event, next_document_number
 from app.services.inventory import InventoryError, post_document
+from app.services.integration_worker import capture_purchase_return_credit
 from app.services.operational_authorization import require_scoped_locations, visible_location_ids
 
 from app.services.supplier_source_reference import claim_reference
@@ -534,10 +535,10 @@ def post_controlled_return(po_id: str, payload: ControlledReturnCreate, db: Sess
         db.flush()
         add_audit(db, actor_user_id=user.id, action="purchase_return.controlled_posted", entity_type="purchase_return", entity_id=row.id, details={"purchase_order_id": po.id, "supplier_reference": payload.supplier_reference, "line_count": len(payload.lines)})
         add_notification(db, title="Supplier return posted", message=f"{row.return_number} was posted against {po.purchase_order_number}.", severity="info")
-        enqueue_event(db, destination_system="accounting", event_type="procurement.purchase_return.posted", aggregate_type="purchase_return", aggregate_id=row.id, idempotency_key=f"purchase-return:{row.id}", payload={"purchase_return_id": row.id, "return_number": row.return_number, "purchase_order_id": po.id, "supplier_id": po.supplier_id, "reason": row.reason, "supplier_reference": payload.supplier_reference})
+        enqueue_event(db, destination_system="accounting", event_type="procurement.purchase_return.posted", aggregate_type="purchase_return", aggregate_id=row.id, idempotency_key=f"purchase-return:{row.id}", payload={"purchase_return_id": row.id, "return_number": row.return_number, "purchase_order_id": po.id, "supplier_id": po.supplier_id, "reason": row.reason, "supplier_reference": payload.supplier_reference, **capture_purchase_return_credit(po, document, db.get(Supplier, po.supplier_id))})
         db.commit()
         db.refresh(row)
         return return_payload(db, row)
-    except (InventoryError, IntegrityError) as exc:
+    except (InventoryError, IntegrityError, ValueError) as exc:
         db.rollback()
-        fail(409, str(exc) if isinstance(exc, InventoryError) else "Purchase return could not be posted")
+        fail(409, str(exc) if isinstance(exc, (InventoryError, ValueError)) else "Purchase return could not be posted")

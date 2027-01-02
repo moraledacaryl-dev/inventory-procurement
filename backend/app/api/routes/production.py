@@ -337,6 +337,8 @@ def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depe
                 keys=sale_line.inventory_modifier_keys
                 if mapping.modifier_recipe_ids and 'inventory_modifier_keys' not in sale_line.model_fields_set:
                     fail(422,'POS must send an explicit inventory modifier selection for this configured SKU')
+                if any('|' in key or not key.strip() for key in keys):
+                    fail(422,'Send each inventory modifier as a separate nonblank key')
                 if len(set(keys))!=len(keys):fail(422,'Duplicate inventory modifier keys')
                 route='|'.join(sorted(keys))
                 recipe_id=mapping.modifier_recipe_ids.get(route) if keys else mapping.recipe_id

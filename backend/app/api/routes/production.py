@@ -32,6 +32,12 @@ def fail(code:int,message:str): raise HTTPException(code,message)
 def now(): return datetime.now(timezone.utc)
 
 
+def _pos_sale_line_key(line: PosSaleLine):
+    # Compare immutable original product and exact modifier combination, not
+    # current mappings or a joined key that can conflate separate modifiers.
+    return line.external_product_id, tuple(sorted(line.inventory_modifier_keys))
+
+
 class ResolveRecipeReview(BaseModel):
     resolved_blockers:list[str]=Field(min_length=1)
     evidence:str=Field(min_length=20,max_length=3000)
@@ -273,11 +279,11 @@ def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depe
         # consumed; a resellable finished item needs a separate controlled receipt.
         if any(line.inventory_disposition not in {'restore_stock','waste'} for line in p.lines):
             fail(422,'Every physical return line requires restore_stock or waste disposition')
-        original_lines=original.payload.get('lines',[]) if isinstance(original.payload,dict) else []
+        original_lines=PosSaleEventIn.model_validate(original.payload).lines
         sold={}
         for line in original_lines:
-            key=line['external_product_id']
-            sold[key]=sold.get(key,Decimal('0'))+Decimal(str(line['quantity']))
+            key=_pos_sale_line_key(line)
+            sold[key]=sold.get(key,Decimal('0'))+line.quantity
         previous=db.scalars(select(PosSaleEvent).where(
             PosSaleEvent.pos_system==p.pos_system,
             PosSaleEvent.external_sale_id==p.external_sale_id,
@@ -297,15 +303,17 @@ def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depe
                         or any(line.inventory_disposition != 'waste' for line in recorded.lines)):
                     raise ValueError
                 for line in recorded.lines:
-                    key = line.external_product_id
+                    key = _pos_sale_line_key(line)
                     returned[key] = returned.get(key, Decimal('0')) + line.quantity
+                    if key not in sold or returned[key] > sold[key]:
+                        raise ValueError
             except (ValueError, TypeError, KeyError, AttributeError, ArithmeticError):
                 fail(409, 'Prior physical return evidence requires review')
         for line in p.lines:
-            key=line.external_product_id
+            key=_pos_sale_line_key(line)
             returned[key]=returned.get(key,Decimal('0'))+line.quantity
             if key not in sold or returned[key]>sold[key]:
-                fail(409,f'Returned quantity exceeds sold quantity for {key}')
+                fail(409,f'Returned quantity exceeds sold quantity for {line.external_product_id} and its original modifiers')
         # This integration consumes recipe ingredients at sale time. Returning
         # a prepared item cannot reconstruct those ingredients. Record physical
         # waste disposition without a second stock movement or COGS reversal.
@@ -383,15 +391,15 @@ def process_pos_event(p:PosSaleEventIn,db:Session=Depends(get_db),user:User=Depe
             if any(line.inventory_disposition not in {None, 'waste'} for line in p.lines):
                 fail(409, 'Financial refunds and voids cannot restore recipe ingredients; use a controlled stock correction')
             sold = {}
-            for line in (original.payload or {}).get('lines', []):
-                key = line['external_product_id']
-                sold[key] = sold.get(key, Decimal('0')) + Decimal(str(line['quantity']))
+            for line in PosSaleEventIn.model_validate(original.payload).lines:
+                key = _pos_sale_line_key(line)
+                sold[key] = sold.get(key, Decimal('0')) + line.quantity
             requested = {}
             for line in p.lines:
-                key = line.external_product_id
+                key = _pos_sale_line_key(line)
                 requested[key] = requested.get(key, Decimal('0')) + line.quantity
                 if key not in sold or requested[key] > sold[key]:
-                    fail(409, f'Refunded or voided quantity exceeds sold quantity for {key}')
+                    fail(409, f'Refunded or voided quantity exceeds sold quantity for {line.external_product_id} and its original modifiers')
             row = PosSaleEvent(external_event_id=p.external_event_id, event_type=p.event_type,
                 external_sale_id=p.external_sale_id, pos_system=p.pos_system,
                 payload={**p.model_dump(mode='json'),REVERSAL_EVIDENCE_KEY:reversal_evidence}, stock_document_id=None,
